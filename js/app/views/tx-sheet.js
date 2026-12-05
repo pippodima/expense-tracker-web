@@ -20,12 +20,14 @@ function frequentTransactions(limit) {
     .slice(0, limit || 5);
 }
 
-function openTxSheet(existing) {
+/** `preset` prefills a new transaction (Record a refund uses it). */
+function openTxSheet(existing, preset) {
   if (DB.state.accounts.length === 0) return toast('Create an account first');
-  const draft = existing ? { ...existing } : {
+  existing = rawTx(existing);   // stats hand over ledger() copies; edit the stored row
+  const draft = existing ? { ...existing } : Object.assign({
     id: null, type: 'expense', amount: 0, date: U.todayISO(),
     categoryId: '', accountId: DB.state.accounts[0].id, note: ''
-  };
+  }, preset || {});
   let manualCat = !!existing; // don't auto-override an existing/manual choice
 
   openSheet(existing ? 'Edit transaction' : 'New transaction', (body, api) => {
@@ -40,7 +42,10 @@ function openTxSheet(existing) {
       bInc.className = draft.type === 'income' ? 'active inc' : '';
       bTrf.className = draft.type === 'transfer' ? 'active' : '';
       const isTrf = draft.type === 'transfer';
-      catField.style.display = isTrf ? 'none' : '';
+      // A linked refund takes its expense's category, so there's nothing to pick
+      const linkedTo = draft.type === 'income' ? refundTarget() : null;
+      catField.style.display = isTrf || (linkedTo && linkedTo.categoryId) ? 'none' : '';
+      refundField.style.display = draft.type === 'income' ? '' : 'none';
       // Only expenses draw on the budget, so only they can be held back from it
       budgetField.style.display = draft.type === 'expense' ? '' : 'none';
       noteField.querySelector('label').textContent = isTrf ? 'Note (optional)' : 'Note';
@@ -64,7 +69,8 @@ function openTxSheet(existing) {
     // Amount
     const amount = el('input', {
       type: 'text', inputmode: 'decimal', placeholder: '0,00', autocomplete: 'off',
-      value: existing ? existing.amount.toFixed(2).replace('.', ',') : ''
+      value: existing ? existing.amount.toFixed(2).replace('.', ',')
+        : preset && preset.amount ? preset.amount.toFixed(2).replace('.', ',') : ''
     });
     // While inside a foreign-currency trip, type the price as it appears locally
     const fxTrip = existing
@@ -197,6 +203,9 @@ function openTxSheet(existing) {
           draft.categoryId = null;      // transfers are not spending
           delete draft.needsReview;
         } else {
+          // A linked refund files under its expense's category
+          const linkedTo = draft.type === 'income' ? refundTarget() : null;
+          if (linkedTo && linkedTo.categoryId) draft.categoryId = linkedTo.categoryId;
           if (!draft.categoryId) return toast('Pick a category');
           delete draft.toAccountId;
           delete draft.needsReview;     // manually edited = reviewed
@@ -213,6 +222,19 @@ function openTxSheet(existing) {
           draft.amount = Math.round(val * 100) / 100;
           delete draft.origAmount; delete draft.origCurrency; delete draft.rate;
         }
+        // Only an income can be a refund, and only of an expense that still exists.
+        // It can't give back more than is left on that expense.
+        const linkedTo = draft.type === 'income' ? refundTarget() : null;
+        if (linkedTo) {
+          const left = refundRemaining(linkedTo, draft.id);
+          if (draft.amount > left + 0.005) {
+            return toast(left >= 0.01
+              ? 'Only ' + fmtEUR(left) + ' left to refund on this expense'
+              : 'That expense is already fully refunded');
+          }
+        } else {
+          delete draft.refundOf;
+        }
         // An imported row whose date/amount/type you changed keeps your values on
         // every later import (see applyBankSync).
         if (existing && existing.externalId && (draft.date !== existing.date ||
@@ -223,7 +245,8 @@ function openTxSheet(existing) {
         if (draft.categoryId) await rememberCategoryPick(draft.categoryId);
         await bumpChanges(1);
         api.close();
-        toast(existing ? 'Saved' : 'Added ' + fmtEUR(draft.amount));
+        toast(existing ? 'Saved' : linkedTo ? 'Refund of ' + fmtEUR(draft.amount) + ' linked'
+          : 'Added ' + fmtEUR(draft.amount));
         render();
       }
     });
@@ -235,6 +258,88 @@ function openTxSheet(existing) {
       [el('label', { text: 'Note' }), note, suggest]);
     const toField = el('div', { class: 'field', style: 'display:none' },
       [el('label', { text: 'To account' }), toChips]);
+
+    /* Refunds. An income can say which expense it gives money back on; it then
+       stops counting as income and comes off that expense instead (refunds.js). */
+    const refundTarget = () => {
+      if (!draft.refundOf) return null;
+      const e = DB.state.transactions.find((x) => x.id === draft.refundOf);
+      return e && e.type === 'expense' ? e : null;
+    };
+    const refundField = el('div', { class: 'field', style: 'display:none' });
+    const drawRefund = () => {
+      refundField.innerHTML = '';
+      const e = refundTarget();
+      if (!e) {
+        refundField.append(el('button', {
+          class: 'btn block ghost', text: '↩ It’s a refund of an expense ›',
+          onclick: () => openRefundPickSheet(draft, CSV.parseAmount(amount.value) || 0, (exp) => {
+            draft.refundOf = exp.id;
+            if (exp.categoryId) { draft.categoryId = exp.categoryId; manualCat = true; }
+            const c = DB.category(exp.categoryId);
+            if (!note.value.trim()) {
+              note.value = draft.note = 'Refund · ' + (exp.note || (c ? c.name : 'expense'));
+            }
+            if (!(CSV.parseAmount(amount.value) > 0)) {
+              amount.value = refundRemaining(exp, draft.id).toFixed(2).replace('.', ',');
+              syncFx();
+            }
+            suggest.textContent = '';
+            drawRefund(); drawCats(); syncSeg();
+          })
+        }));
+        return;
+      }
+      const c = DB.category(e.categoryId);
+      refundField.append(
+        el('label', { text: 'Refund of' }),
+        el('div', { class: 'refund-of' }, [
+          el('button', { class: 'refund-of-main', onclick: () => openTxSheet(e) }, [
+            el('span', { class: 'tx-title', text: (c ? c.icon + ' ' : '') +
+              (e.note || (c ? c.name : 'Expense')) }),
+            el('span', { class: 'tx-sub', text: U.fmtDate(e.date) + ' · ' + fmtEUR(e.amount) +
+              (c ? ' · ' + c.name : '') })
+          ]),
+          el('button', { class: 'btn small ghost', text: 'Unlink', onclick: () => {
+            delete draft.refundOf; drawRefund(); syncSeg();
+          } })
+        ]));
+    };
+    drawRefund();
+
+    /* On an expense: what has come back so far, and a shortcut to record more. */
+    let refundsBlock = null;
+    if (existing && existing.type === 'expense') {
+      const refunds = refundsOf(existing.id);
+      const left = refundRemaining(existing);
+      if (refunds.length || left >= 0.01) {
+        refundsBlock = el('div', { class: 'field refund-block' });
+        if (refunds.length) {
+          refundsBlock.append(el('label', { text: 'Refunds' }));
+          refunds.forEach((r) => refundsBlock.append(el('button', {
+            class: 'refund-of-main', onclick: () => openTxSheet(r)
+          }, [
+            el('span', { class: 'tx-title', text: '↩ ' + fmtEUR(r.amount) + ' · ' + U.fmtDate(r.date) }),
+            el('span', { class: 'tx-sub', text: (r.note || 'Refund') +
+              (DB.account(r.accountId) ? ' · ' + DB.account(r.accountId).name : '') })
+          ])));
+        }
+        if (left >= 0.01) {
+          const c = DB.category(existing.categoryId);
+          refundsBlock.append(el('button', {
+            class: 'btn block ghost', text: '↩ Record a refund', onclick: () => {
+              api.close();
+              openTxSheet(null, {
+                type: 'income', amount: left, date: U.todayISO(),
+                accountId: existing.accountId, categoryId: existing.categoryId,
+                note: 'Refund · ' + (existing.note || (c ? c.name : 'expense')),
+                refundOf: existing.id
+              });
+            }
+          }));
+        }
+      }
+    }
 
     /* Counts toward the daily budget. Reflects the rules when the user hasn't
        spoken, so a charge caught by a category or keyword shows as already out;
@@ -311,10 +416,12 @@ function openTxSheet(existing) {
       el('div', { class: 'field' }, [el('label', { text: 'Date' }), date]),
       el('div', { class: 'field' }, [acctLabel, acctChips]),
       toField,
+      refundField,
       catField,
       noteField,
       budgetField,
-      save
+      save,
+      refundsBlock
     );
     syncSeg();   // apply per-type field visibility now that fields exist
 

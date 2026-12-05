@@ -36,7 +36,7 @@ function statsTrends(root) {
   const months = trendMonths(ui.stats.trendWindow);
   const idx = new Map(months.map((m, i) => [m.key, i]));
   const from = months[0].from, to = months[months.length - 1].to;
-  const txs = DB.state.transactions.filter(
+  const txs = ledger().filter(        // net of linked refunds
     (t) => t.date >= from && t.date <= to && countsInStats(t));
   const exp = txs.filter((t) => t.type === 'expense');
 

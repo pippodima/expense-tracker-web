@@ -59,7 +59,7 @@ function openMerchantDetail(g, rg) {
   const biggest = g.txs.reduce((mx, t) => (!mx || t.amount > mx.amount ? t : mx), null);
   // Lifetime figures, not just the selected period
   const lifetime = groupByMerchant(
-    DB.state.transactions.filter((t) => t.type === 'expense' && merchantKey(t.note) === g.key));
+    ledger().filter((t) => t.type === 'expense' && merchantKey(t.note) === g.key));
   const life = lifetime[0] || { total: 0, count: 0 };
   openSheet(g.label, (body) => {
     body.append(el('div', { class: 'cat-detail-head' }, [
@@ -84,9 +84,11 @@ function openMerchantDetail(g, rg) {
       body.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
         el('div', { class: 'cat-tx-main' }, [
           el('div', { class: 'cat-tx-note', text: t.note || g.label }),
-          el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) })
+          el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) }),
+          refundTag(t)
         ]),
-        el('div', { class: 'cat-tx-amt', text: '− ' + fmtEUR(t.amount) })
+        // The original amount, as charged; refundTag says what came back
+        el('div', { class: 'cat-tx-amt', text: '− ' + fmtEUR(rawTx(t).amount) })
       ]));
     });
   }, { tall: true });

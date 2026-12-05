@@ -1,6 +1,6 @@
 # Design — groups, linked refunds, the year table, and importing a yearly sheet
 
-*Status: proposal, nothing built. Written 2026-12-05, after comparing the app with a Google
+*Status: phase 0 and phase 1 (linked refunds) built; the rest is a proposal. Written 2026-12-05, after comparing the app with a Google
 Sheets "Budget annuale" template filled with fake data (`test_files/Budget annuale 2025.xlsx`).
 All decisions are made; see §1 and §8.*
 
@@ -133,7 +133,8 @@ the amount if it was partial.
 - Linking more than what's left is refused: "Only 4,00 € left to refund on this expense."
 - Only `type: 'expense'` can be refunded. Transfers can't be refunds or be refunded.
 - Deleting the expense unlinks its refunds, which turn back into plain income. Undo restores
-  the link.
+  the link. *(Built: no write happens. A refund counts as linked only while its target exists
+  and is an expense, so the delete and its undo need nothing extra.)*
 - A trip expense in a foreign currency: the refund is entered in EUR like everything else. The
   original-currency fields stay on the expense.
 
@@ -158,7 +159,9 @@ checking against the bank statement confusing. It's styled as a refund, not as i
      Refund of Amazon · 3 mar
 ```
 
-Tapping it opens the original expense.
+Tapping it opens the refund's own sheet, whose "Refund of" row opens the expense. *(Built that
+way: the refund needs its own sheet anyway, to edit or unlink it.)* Activity's per-day totals
+stay a cash view (money in and out that day), like the account balance.
 
 ### 2.7 Suggesting links on import (later phase)
 

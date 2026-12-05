@@ -7,7 +7,7 @@ function renderDashboard() {
   const root = $('#view-dashboard');
   root.innerHTML = '';
   const r = periodRange();
-  const txs = DB.state.transactions.filter((t) => inRange(t, r) && countsInStats(t));
+  const txs = ledger().filter((t) => inRange(t, r) && countsInStats(t));
   const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
   const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
 
@@ -224,11 +224,12 @@ function openCategoryDetail(cat, range, rangeLabel) {
   const r = range || periodRange();
   const label = rangeLabel || periodLabel();
   const catId = cat ? cat.id : null;
-  const all = DB.state.transactions.filter((t) => t.categoryId === catId && inRange(t, r));
+  const txs = ledger();                 // net of linked refunds
+  const all = txs.filter((t) => t.categoryId === catId && inRange(t, r));
   const expenses = all.filter((t) => t.type === 'expense');
   const spent = expenses.reduce((s, t) => s + t.amount, 0);
   const income = all.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-  const monthExp = DB.state.transactions
+  const monthExp = txs
     .filter((t) => t.type === 'expense' && inRange(t, r))
     .reduce((s, t) => s + t.amount, 0);
   const pct = monthExp > 0 ? Math.round((spent / monthExp) * 100) : 0;
@@ -291,10 +292,12 @@ function openCategoryDetail(cat, range, rangeLabel) {
       return el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
         el('div', { class: 'cat-tx-main' }, [
           el('div', { class: 'cat-tx-note', text: t.note || (cat ? cat.name : 'Transaction') }),
-          el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) + (acct ? ' · ' + acct.name : '') })
+          el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) + (acct ? ' · ' + acct.name : '') }),
+          refundTag(t)
         ]),
+        // The amount as charged; the totals above are net of refunds
         el('div', { class: 'cat-tx-amt' + (t.type === 'income' ? ' pos' : ''),
-          text: (t.type === 'income' ? '+ ' : '− ') + fmtEUR(t.amount) })
+          text: (t.type === 'income' ? '+ ' : '− ') + fmtEUR(rawTx(t).amount) })
       ]);
     };
 

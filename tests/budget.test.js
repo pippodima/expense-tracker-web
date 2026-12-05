@@ -36,9 +36,10 @@ function world({ today, budget, mode = 'daily', trips = [], txs = [], period }) 
   };
   const ui = { period: period || { type: 'month', y: Number(today.slice(0, 4)),
     m0: Number(today.slice(5, 7)) - 1 } };
-  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object,
+  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, Set,
     U, DB, ui, merchantKey: (s) => String(s || '').toUpperCase().split(/\s+/)[0] });
   vm.runInContext([
+    require('./app-source').refundCore,
     'const tripSettings = () => Object.assign({ excludeFromStats: true }, DB.state.meta.tripSettings || {});',
     extract('tripForDate'), extract('isProtectedRecurring'), extract('tripExpenseOf'),
     extract('budgetSkipCfg'), extract('budgetSkipReason'),

@@ -73,6 +73,9 @@ afterthought — the app actively nudges you to export.
   default. Trips can carry a **foreign currency** and a hand-entered rate — you type prices
   in the local currency and the trip talks back to you in it, while EUR stays canonical
   underneath. Each trip gets its own day-by-day, category and pace charts.
+- **Linked refunds**: mark an income as the refund of an expense and it stops counting as
+  income; it comes off that expense instead, in its own category and month. The expense keeps
+  its original amount and shows *↩ Refunded 8,00 € · net 4,99 €* underneath.
 - **Subscriptions** detected from repeating charges, and confirmed ones treated as fixed costs
   everywhere it matters.
 
@@ -173,7 +176,7 @@ key/value store — all carry a stable `id`.
 | Path | What it does |
 |------|--------------|
 | `core/` | Shared plumbing: UI `state`, `navigation` (tabs, re-render, period helpers), bottom `sheets`, emoji `icons`, rearrangeable `blocks` |
-| `budget.js` · `trips.js` · `categories.js` · `merchants.js` · `subscriptions.js` | The money model: allowance and limits, trips and their currency, categories and rules, place grouping, the subscription radar |
+| `budget.js` · `refunds.js` · `trips.js` · `categories.js` · `merchants.js` · `subscriptions.js` | The money model: allowance and limits, linked refunds (`ledger()`, the list stats count from), trips and their currency, categories and rules, place grouping, the subscription radar |
 | `privacy.js` · `onboarding.js` | Private mode; the getting-started checklist |
 | `views/` | One file per screen: `dashboard`, `search`, `stats` (+ `stats-trends`, `stats-calendar`, `stats-places`), `transactions`, `tx-sheet`, `accounts`, `settings` |
 | `data/` | Getting data in and out: `backup`, `autosave`, `encryption`, `reminders`, `statement-import`, `review`, `csv-wizard` |

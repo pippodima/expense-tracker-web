@@ -71,7 +71,7 @@ function renderStats() {
   const root = $('#view-stats');
   root.innerHTML = '';
   const rg = statsRange();
-  const txs = DB.state.transactions.filter(
+  const txs = ledger().filter(        // net of linked refunds
     (t) => t.date >= rg.from && t.date <= rg.to && countsInStats(t));
   const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
   const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
@@ -275,7 +275,7 @@ function statsOverview(root, rg, txs, income, expense, days) {
     spending all belongs to a trip that stats deliberately hide, a month holding
     only transfers, and an empty app. Say which one it is, and offer the way out. */
 function statsEmptyNote(rg) {
-  const inRange = DB.state.transactions.filter((t) => t.date >= rg.from && t.date <= rg.to);
+  const inRange = ledger().filter((t) => t.date >= rg.from && t.date <= rg.to);
   const hidden = inRange.filter((t) => !countsInStats(t));
   const box = el('div', { class: 'card empty-note' });
   const head = (icon, title, msg) => box.append(
@@ -320,7 +320,7 @@ function statsEmptyNote(rg) {
   }
 
   // Nothing at all in range — point at the month that does have something
-  const counted = DB.state.transactions.filter((t) => t.type !== 'transfer' && countsInStats(t));
+  const counted = ledger().filter((t) => t.type !== 'transfer' && countsInStats(t));
   const latest = counted.reduce((mx, t) => (t.date > mx ? t.date : mx), '');
   if (latest && latest < rg.from) {
     const ly = Number(latest.slice(0, 4)), lm = Number(latest.slice(5, 7)) - 1;
@@ -362,9 +362,10 @@ function previousRange(rg) {
 
 function comparisonCard(rg) {
   const prev = previousRange(rg);
-  const curTx = DB.state.transactions.filter(
+  const txs = ledger();
+  const curTx = txs.filter(
     (t) => t.type === 'expense' && t.date >= rg.from && t.date <= rg.to && countsInStats(t));
-  const prevTx = DB.state.transactions.filter(
+  const prevTx = txs.filter(
     (t) => t.type === 'expense' && t.date >= prev.from && t.date <= prev.to && countsInStats(t));
   if (!prevTx.length && !curTx.length) return null;
   const cur = curTx.reduce((s, t) => s + t.amount, 0);

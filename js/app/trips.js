@@ -46,7 +46,8 @@ function countsInStats(t) {
 function tripBudgetStatus(trip) {
   if (!trip || !trip.budget) return null;
   // An expense excluded from the budget is excluded from whichever pot it lands in
-  const txs = DB.state.transactions.filter(
+  const all = ledger();
+  const txs = all.filter(
     (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to &&
       !isProtectedRecurring(t) && !budgetSkipReason(t));
   const spent = txs.reduce((s, t) => s + t.amount, 0);
@@ -68,7 +69,7 @@ function tripBudgetStatus(trip) {
   /* Money spent on the trip that deliberately doesn't draw on its pot. Reported so
      the meter can say why it disagrees with the trip's own total, instead of the
      two numbers silently differing. */
-  const excluded = DB.state.transactions.filter(
+  const excluded = all.filter(
     (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to &&
       !isProtectedRecurring(t) && budgetSkipReason(t))
     .reduce((s, t) => s + t.amount, 0);
@@ -113,7 +114,7 @@ const trips = () => (DB.state.meta.trips || []).slice()
    way to say "this isn't my normal spending". Both are left out here, in the charts
    and in the budget meter alike, so the sheet never shows two totals for one trip. */
 function tripTotals(trip) {
-  const txs = DB.state.transactions.filter(
+  const txs = ledger().filter(
     (t) => t.date >= trip.from && t.date <= trip.to &&
       !isProtectedRecurring(t) && !budgetSkipReason(t));
   const spent = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
@@ -277,9 +278,11 @@ function openTripAttachSheet(trip, onDone) {
   }, { tall: true });
 }
 
-function tripTagged(trip) {
+/** Expenses tagged to a trip. Stored rows by default (the attach picker writes
+    them); pass ledger() to count them net of refunds. */
+function tripTagged(trip, txs) {
   if (!trip || !trip.id) return [];
-  return DB.state.transactions
+  return (txs || DB.state.transactions)
     .filter((t) => t.type === 'expense' && t.tripId === trip.id)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -298,7 +301,7 @@ function countsAsTripSpending(trip, t) {
    left in the budget is *not* here, because the date rule already counted it and
    adding it again would double it. */
 function tripBookedAhead(trip) {
-  return tripTagged(trip).filter((t) => !countsAsTripSpending(trip, t));
+  return tripTagged(trip, ledger()).filter((t) => !countsAsTripSpending(trip, t));
 }
 
 function detectTrips() {
@@ -704,7 +707,8 @@ function openTripDetail(trip) {
    trip's own currency, since that's what you were reading off price tags. */
 function tripCharts(body, trip) {
   // Exactly the set tripTotals counts, so the charts add up to the headline
-  const exp = DB.state.transactions.filter(
+  const all = ledger();
+  const exp = all.filter(
     (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to &&
       !isProtectedRecurring(t) && !budgetSkipReason(t));
   if (!exp.length) {
@@ -715,7 +719,7 @@ function tripCharts(body, trip) {
   /* Spending inside the dates that isn't travel. Reported below rather than simply
      vanishing — the trip total is narrower than "everything charged that week", and
      the difference should be visible somewhere. */
-  const inDates = DB.state.transactions.filter(
+  const inDates = all.filter(
     (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to);
   const skippedSubs = inDates.filter(isProtectedRecurring)
     .reduce((s, t) => s + t.amount, 0);

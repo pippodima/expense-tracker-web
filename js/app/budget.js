@@ -12,12 +12,13 @@ function budgetStatus() {
   const { y, m0 } = ui.period;
   const D = new Date(y, m0 + 1, 0).getDate();
   const r = U.monthRange(y, m0);
-  const exp = DB.state.transactions.filter(
+  const txs = ledger();                 // refunds come off the expense they refund
+  const exp = txs.filter(
     (t) => t.type === 'expense' && t.date >= r.from && t.date <= r.to &&
       countsInBudget(t));
   const spentMonth = exp.reduce((s, t) => s + t.amount, 0);
   // Kept out of the allowance but still spent: shown so the meter stays believable
-  const excludedMonth = DB.state.transactions.filter(
+  const excludedMonth = txs.filter(
     (t) => t.type === 'expense' && t.date >= r.from && t.date <= r.to &&
       budgetSkipReason(t)).reduce((s, t) => s + t.amount, 0);
   const today = U.todayISO();
@@ -102,13 +103,14 @@ function budgetOutliers() {
   const p = new Date(ui.period.y, ui.period.m0 - 6, 1);
   const priorFrom = p.getFullYear() + '-' +
     String(p.getMonth() + 1).padStart(2, '0') + '-01';
-  const candidates = DB.state.transactions.filter(
+  const txs = ledger();
+  const candidates = txs.filter(
     (t) => t.type === 'expense' && t.date >= r.from && t.date <= r.to &&
       t.excludeFromBudget === undefined && !budgetSkipReason(t) && t.categoryId);
   if (!candidates.length) return [];
 
   const history = new Map();       // categoryId -> past amounts, this month excluded
-  for (const t of DB.state.transactions) {
+  for (const t of txs) {
     if (t.type !== 'expense' || !t.categoryId) continue;
     if (t.date >= r.from || t.date < priorFrom) continue;
     if (!history.has(t.categoryId)) history.set(t.categoryId, []);
@@ -144,7 +146,7 @@ function catBudgetStatus(catId, range) {
   const limit = catBudgets()[catId];
   if (!limit) return null;
   const r = range || periodRange();
-  const spent = DB.state.transactions
+  const spent = ledger()
     .filter((t) => t.type === 'expense' && t.categoryId === catId && inRange(t, r) &&
       countsInBudget(t))
     .reduce((s, t) => s + t.amount, 0);
@@ -350,7 +352,8 @@ function budgetCard(bs, heroShowsToday) {
     const c = DB.category(o.tx.categoryId);
     const row = el('div', { class: 'budget-outlier' });
     const apply = async (exclude) => {
-      await DB.put('transactions', Object.assign({}, o.tx, { excludeFromBudget: exclude }));
+      // o.tx may be a ledger() copy (a partly refunded expense): write the stored row
+      await DB.put('transactions', Object.assign({}, rawTx(o.tx), { excludeFromBudget: exclude }));
       await bumpChanges(1);
       render();
       if (exclude) toast('Left out of the daily budget');

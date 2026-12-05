@@ -6,7 +6,7 @@
 function statsCalendar(root) {
   const y = ui.stats.y, m0 = ui.stats.m0;
   const r = U.monthRange(y, m0);
-  const exp = DB.state.transactions.filter(
+  const exp = ledger().filter(         // net of linked refunds
     (t) => t.type === 'expense' && t.date >= r.from && t.date <= r.to);
   const byDay = new Map();
   exp.forEach((t) => byDay.set(t.date, (byDay.get(t.date) || 0) + t.amount));
@@ -103,7 +103,9 @@ function statsShiftMonth(delta) {
 function openDayDetail(iso) {
   const txs = DB.state.transactions.filter((t) => t.date === iso)
     .sort((a, b) => b.amount - a.amount);
-  const spent = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  // The rows are the stored ones; the total is what the day really cost
+  const spent = ledger().filter((t) => t.date === iso && t.type === 'expense')
+    .reduce((s, t) => s + t.amount, 0);
   openSheet(U.fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' }), (body) => {
     body.append(el('div', { class: 'cat-detail-head' }, [
       el('div', { class: 'cat-detail-total', text: fmtEUR(spent) }),
@@ -118,7 +120,8 @@ function openDayDetail(iso) {
       body.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
         el('div', { class: 'cat-tx-main' }, [
           el('div', { class: 'cat-tx-note', text: t.note || 'Transaction' }),
-          el('div', { class: 'cat-tx-sub', text: c ? c.icon + ' ' + c.name : '—' })
+          el('div', { class: 'cat-tx-sub', text: c ? c.icon + ' ' + c.name : '—' }),
+          refundTag(t)
         ]),
         el('div', { class: 'cat-tx-amt' + (t.type === 'income' ? ' pos' : ''),
           text: (t.type === 'income' ? '+ ' : '− ') + fmtEUR(t.amount) })

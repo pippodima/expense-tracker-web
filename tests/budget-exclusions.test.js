@@ -40,8 +40,10 @@ function world({ today = '2026-09-15', txs = [], meta = {}, trips = [] } = {}) {
   };
   const ui = { period: { type: 'month', y: Number(today.slice(0, 4)),
     m0: Number(today.slice(5, 7)) - 1 } };
-  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, U, DB, ui });
+  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, Set,
+    U, DB, ui });
   vm.runInContext([
+    require('./app-source').refundCore,
     'const tripSettings = () => Object.assign({ excludeFromStats: true }, DB.state.meta.tripSettings || {});',
     'const merchantKey = (s) => String(s || "").toUpperCase().split(/\\s+/)[0];',
     extract('median'),

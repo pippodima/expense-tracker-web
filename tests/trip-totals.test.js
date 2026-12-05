@@ -34,9 +34,10 @@ function extract(name) {
    the source rather than trusting a copy of it that could drift. */
 function chartFilterSource() {
   const fn = extract('tripCharts');
-  const i = fn.indexOf('const exp = DB.state.transactions.filter(');
-  if (i < 0) throw new Error('tripCharts no longer filters the way this test assumes');
-  return fn.slice(i, fn.indexOf(';', i) + 1);
+  const i = fn.indexOf('const all = ledger();');
+  const j = fn.indexOf('const exp = all.filter(', i);
+  if (i < 0 || j < 0) throw new Error('tripCharts no longer filters the way this test assumes');
+  return fn.slice(i, fn.indexOf(';', j) + 1);
 }
 
 const TRIP = { id: 'tr', name: 'Istanbul', from: '2026-09-01', to: '2026-09-10', budget: 1000 };
@@ -51,6 +52,7 @@ function world(txs, confirmed) {
   const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, U, DB,
     ui: { period: { type: 'month', y: 2026, m0: 8 } } });
   vm.runInContext([
+    require('./app-source').refundCore,
     'const tripSettings = () => ({ excludeFromStats: true });',
     extract('merchantKey').replace('GENERIC_WORDS.has(tokens[0])', 'false'),
     'const PROCESSOR_PREFIXES = [];',

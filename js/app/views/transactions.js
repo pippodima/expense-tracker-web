@@ -183,10 +183,16 @@ function buildList(wrap, list) {
 }
 
 function txRow(t) {
+  t = rawTx(t);                 // a row is always the stored transaction, never a ledger copy
   const cat = DB.category(t.categoryId);
   const acct = DB.account(t.accountId);
   const isTrf = t.type === 'transfer';
   const toAcct = isTrf ? DB.account(t.toAccountId) : null;
+  // Refunded expense: original amount, plus a line saying what came back.
+  // Linked refund: muted, since it no longer counts as income.
+  const rf = isTrf ? null : refundLine(t);
+  const amtCls = (t.type === 'income' ? ' pos' : isTrf ? ' neutral' : '') +
+    (rf && rf.refund ? ' refund' : '') + (rf && rf.full ? ' struck' : '');
   const row = el('div', { class: 'tx-row' }, [
     el('span', {
       class: 'tx-icon', text: isTrf ? '⇄' : (cat ? cat.icon : '❓'),
@@ -197,10 +203,11 @@ function txRow(t) {
         (isTrf ? 'Transfer' : (cat ? cat.name : 'Transaction')) }),
       el('span', { class: 'tx-sub', text: isTrf
         ? (acct ? acct.name : '—') + ' → ' + (toAcct ? toAcct.name : '—')
-        : (cat ? cat.name : '—') + ' · ' + (acct ? acct.name : '—') })
+        : (cat ? cat.name : '—') + ' · ' + (acct ? acct.name : '—') }),
+      rf ? el('span', { class: 'tx-refund' + (rf.full ? ' full' : ''), text: rf.text }) : null
     ]),
     el('span', {
-      class: 'tx-amt' + (t.type === 'income' ? ' pos' : isTrf ? ' neutral' : ''),
+      class: 'tx-amt' + amtCls,
       text: (isTrf ? '⇄ ' : t.type === 'income' ? '+ ' : '− ') + fmtEUR(t.amount)
     })
   ]);

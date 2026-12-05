@@ -86,7 +86,8 @@ function build({ today, trip, txs, confirmed }) {
     // user held back from the budget. This suite is about drawing, not that rule.
     budgetSkipReason: (t) => (t.excludeFromBudget === true ? 'once' : null)
   });
-  vm.runInContext(extract('tripCharts') + '\nglobalThis.__draw = tripCharts;', ctx);
+  vm.runInContext(require('./app-source').refundCore + '\n' +
+    extract('tripCharts') + '\nglobalThis.__draw = tripCharts;', ctx);
   const body = node('div');
   rafQueue.length = 0;
   ctx.__draw(body, trip);

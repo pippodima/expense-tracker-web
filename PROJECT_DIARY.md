@@ -1649,3 +1649,48 @@ valid UTF-8. The raw bytes are handed on too, for the `.xlsx` reader to come.
 
 `tests/encoding.test.js` covers UTF-8, Windows-1252 with È, Ù and €, both BOMs, ASCII and an
 empty file. Cache `v58`.
+
+### Chapter 57 — A refund comes off what it refunds (2026-12-05)
+Until now a refund was just income. Return a 12,99 € purchase for 8 € and the app saw 8 € more
+income and 12,99 € of Shopping, so the category, the budget and the savings rate were all a
+little wrong. Now an income can be **linked to the expense it refunds**.
+
+- **The rule:** a linked refund isn't income any more; it is negative spending on its expense,
+  in that expense's category, month and trip. Net doesn't move, because income and spending both
+  drop by the same amount. The savings rate stops being inflated. A refund arriving in March for a
+  February purchase reduces February, so March's allowance isn't paid for by February's money.
+- **The refund stays its own row** (`refundOf: <expense id>`). Balances need it dated when the
+  money came back, and a bank re-import would bring a deleted row back anyway.
+- **How it counts:** `ledger()` in the new `js/app/refunds.js` is the list "as spending sees
+  it": linked refunds dropped, refunded expenses replaced by copies at their net amount
+  (carrying `gross` and `refunded`), fully refunded ones gone. A refund bigger than what's left
+  keeps the excess as income, so no money disappears. Budgets, trips, Home, Stats, Trends,
+  Calendar and Places read it; balances, Activity, search, subscriptions and every write keep
+  the stored rows. **With nothing linked it returns `DB.state.transactions` itself.** That is why
+  all fifteen existing suites pass untouched, apart from being handed the real `ledger()`.
+- **Copies never get written back.** `rawTx()` maps one to its stored row. `openTxSheet`,
+  `txRow` and the "leave it out of the budget" prompt go through it, so editing a partly
+  refunded expense from a Stats list edits the real thing, not its net copy.
+- **Linking:** in the add sheet, Income shows *↩ It's a refund of an expense ›*. The picker puts
+  the same place first, then anything big enough, then the most recent, and hides expenses
+  already fully refunded. The refund takes the expense's category, so the category chips go
+  away. From the other side, an expense's sheet lists its refunds and offers *Record a refund*,
+  prefilled with what's left. Refunding more than is left is refused.
+- **Rows:** the expense keeps its original amount, with *↩ Refunded 8,00 € · 5 dic · net
+  4,99 €* underneath (or *Fully refunded*, amount struck through). The refund row is muted and
+  says *↩ Refund of AMAZON · 2 dic*. That line wraps rather than truncates, because the net
+  amount is at its end.
+- **Deleting the expense unlinks without a write:** a link only counts while its target exists
+  and is an expense. Undo links it again.
+- **A trap in merge:** `mergeBackup()` gives every transaction a new id, which would have cut
+  every link. It now keeps a backup-id → device-id map, including rows skipped as duplicates, and
+  remaps `refundOf` in a second pass. A refund whose expense isn't found arrives as plain income.
+  Bank upserts already spread the existing row, so they keep the link.
+
+`tests/refunds.test.js` covers partial, multiple, full and excess refunds, broken links, the
+foreign-currency amount, the expense's month in the budget, the daily allowance, a trip, the row
+lines, and merge (new ids, refund listed before its expense, duplicate expense). The whole flow
+was also driven in headless Chrome on the real app. That covers the picker ranking, the hidden
+category, saving the link, Home income, the Activity rows, *Record a refund* prefilled with
+4,99, the refusal of 6 €, the full refund, and unlinking by delete, with no page errors. Cache
+`v59`.

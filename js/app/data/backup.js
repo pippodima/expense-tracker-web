@@ -127,16 +127,27 @@ async function mergeBackup(data) {
     await DB.put('presets', { name: p.name, mapping: p.mapping });
   }
 
-  const byExt = new Set(DB.state.transactions.filter((t) => t.externalId).map((t) => t.externalId));
-  const dupKeys = DB.existingDupKeys();
+  /* Every merged transaction gets a new id, so a refund's `refundOf` must follow
+     its expense: to the expense's new id, or to the row already here when the
+     expense was skipped as a duplicate. txRemap is backup id → id on this device. */
+  const byExt = new Map(DB.state.transactions.filter((t) => t.externalId)
+    .map((t) => [t.externalId, t.id]));
+  const byKey = new Map(DB.state.transactions.map((t) =>
+    [DB.dupKey(t.date, t.type === 'income' ? t.amount : -t.amount, t.note), t.id]));
+  const txRemap = new Map();
   const toAdd = [];
   let added = 0, skipped = 0;
   for (const t of (data.transactions || [])) {
-    if (t.externalId && byExt.has(t.externalId)) { skipped++; continue; }
+    if (t.externalId && byExt.has(t.externalId)) {
+      txRemap.set(t.id, byExt.get(t.externalId)); skipped++; continue;
+    }
     const signed = t.type === 'income' ? t.amount : -t.amount;
     const key = DB.dupKey(t.date, signed, t.note);
-    if (dupKeys.has(key)) { skipped++; continue; }
+    if (byKey.has(key)) { txRemap.set(t.id, byKey.get(key)); skipped++; continue; }
+    const id = U.uid();
+    txRemap.set(t.id, id);
     toAdd.push({
+      id, refundOf: t.refundOf,
       externalId: t.externalId, date: t.date, amount: t.amount, type: t.type,
       categoryId: catRemap.get(t.categoryId) || t.categoryId,
       accountId: acctRemap.get(t.accountId) || t.accountId,
@@ -147,8 +158,15 @@ async function mergeBackup(data) {
       // without these a merged trip loses the amounts as they were actually paid.
       origAmount: t.origAmount, origCurrency: t.origCurrency, rate: t.rate
     });
-    if (t.externalId) byExt.add(t.externalId);
-    dupKeys.add(key); added++;
+    if (t.externalId) byExt.set(t.externalId, id);
+    byKey.set(key, id); added++;
+  }
+  // A refund whose expense can't be found is merged as plain income, not left
+  // pointing at nothing.
+  for (const o of toAdd) {
+    if (!o.refundOf) { delete o.refundOf; continue; }
+    const to = txRemap.get(o.refundOf);
+    if (to) o.refundOf = to; else delete o.refundOf;
   }
   if (toAdd.length) await DB.bulkPut('transactions', toAdd);
 
