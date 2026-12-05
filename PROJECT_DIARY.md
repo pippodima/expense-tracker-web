@@ -1621,3 +1621,31 @@ after the keyboard is down, never typed, sideways and upward swipes, a focused c
 the suggested rule. The sheet fix was also checked in headless Chromium with emulated touch on
 the real "New transaction" sheet: swipe down while typing keeps the sheet and the amount, and the
 second swipe closes it; same for taps above the sheet. Cache `v57`.
+
+### Chapter 56 — Reading files as bytes, and a plan for the spreadsheet year (2026-12-05)
+A Google Sheets "Budget annuale" template, filled with fake data, set the agenda for the next
+few releases. It has things the app lacks: groups of categories, a categories × months grid
+with totals and averages, income broken down by source, and the end-of-month balance across
+the year. It also counts refunds as income, which the app did too. The comparison and every
+decision are in `docs/design/annual-overview.md`:
+
+- **Linked refunds:** a refund points at the expense it refunds, stops being income and reduces
+  that expense's category, in the expense's month. The expense keeps its original amount and
+  shows "refunded …" underneath.
+- **Category groups**, strictly opt-in: with none defined, nothing looks different.
+- **A year table in Trends:** calendar year, income, expenses, net and end balance, then the
+  grids, with an export in the same shape the import reads.
+- **Importing a yearly sheet** from Excel or CSV: one category per line, file groups become app
+  groups, and an explicit choice between a *monthly recap* (kept out of every view that works
+  by day) and *one payment per cell* on a chosen day.
+
+The first step is shared by both imports, and fixes a bug that was already there.
+**`pickFile()` used `readAsText()`, which always assumes UTF-8.** A CSV saved by Excel on
+Windows is Windows-1252, so `CAFFÈ` arrived as `CAFF�` and `€` vanished. Files are now read as
+bytes and decoded by `decodeFileBytes()`: a byte-order mark decides when there is one (UTF-8,
+UTF-16 LE/BE); otherwise strict UTF-8, falling back to Windows-1252 when the bytes aren't valid
+UTF-8. That fallback can't misfire on a real UTF-8 file, because accented 1252 text is never
+valid UTF-8. The raw bytes are handed on too, for the `.xlsx` reader to come.
+
+`tests/encoding.test.js` covers UTF-8, Windows-1252 with È, Ù and €, both BOMs, ASCII and an
+empty file. Cache `v58`.

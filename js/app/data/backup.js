@@ -212,6 +212,25 @@ function copyAddLink() {
   }
 }
 
+/** Bytes → text, without assuming UTF-8. readAsText() always decoded UTF-8, so a CSV
+    saved by Excel on Windows (Windows-1252) arrived with every € and accented letter
+    as �: "CAFFÈ" became "CAFF�". A byte-order mark decides when there is one;
+    otherwise strict UTF-8, and Windows-1252 when the bytes aren't valid UTF-8. A file
+    that is valid UTF-8 can't be mistaken: 1252 text with accents is never valid UTF-8. */
+function decodeFileBytes(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) return new TextDecoder('utf-8').decode(b.subarray(3));
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b.subarray(2));
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b.subarray(2));
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(b);
+  } catch {
+    return new TextDecoder('windows-1252').decode(b);
+  }
+}
+
+/** Opens the file chooser and hands back (text, filename, bytes). The raw bytes are
+    there for formats that aren't text at all (an .xlsx is a zip). */
 function pickFile(accept, onText) {
   const input = el('input', { type: 'file', accept, style: 'display:none' });
   document.body.appendChild(input);
@@ -220,8 +239,8 @@ function pickFile(accept, onText) {
     input.remove();
     if (!f) return;
     const reader = new FileReader();
-    reader.onload = () => onText(String(reader.result), f.name);
-    reader.readAsText(f);
+    reader.onload = () => onText(decodeFileBytes(reader.result), f.name, reader.result);
+    reader.readAsArrayBuffer(f);
   });
   input.click();
 }
