@@ -102,10 +102,32 @@ async function mergeBackup(data) {
   const acctRemap = new Map();
   let newCats = 0, newAccts = 0, newRules = 0;
 
+  /* Category groups, matched by name like categories. A category joins the
+     backup's group when it has none here; one already grouped on this device
+     keeps its grouping, the same "this device wins" rule as every other setting. */
+  const groupRemap = new Map();
+  const groupsHere = [...(DB.state.meta.categoryGroups || [])];
+  for (const g of ((data.meta || {}).categoryGroups || [])) {
+    const hit = groupsHere.find((x) => x.name.toLowerCase() === (g.name || '').toLowerCase());
+    if (hit) { groupRemap.set(g.id, hit.id); continue; }
+    const added = { id: U.uid(), name: g.name, icon: g.icon, color: g.color };
+    groupsHere.push(added); groupRemap.set(g.id, added.id);
+  }
+  if (groupRemap.size) await DB.setMeta('categoryGroups', groupsHere);
+
   for (const c of (data.categories || [])) {
     const hit = DB.state.categories.find((x) => x.name.toLowerCase() === (c.name || '').toLowerCase());
-    if (hit) { catRemap.set(c.id, hit.id); continue; }
-    const added = await DB.put('categories', { name: c.name, icon: c.icon, color: c.color });
+    if (hit) {
+      catRemap.set(c.id, hit.id);
+      const gid = c.groupId && groupRemap.get(c.groupId);
+      if (gid && !groupsHere.some((g) => g.id === hit.groupId)) {
+        await DB.put('categories', { ...hit, groupId: gid });
+      }
+      continue;
+    }
+    const cat = { name: c.name, icon: c.icon, color: c.color };
+    if (c.groupId && groupRemap.has(c.groupId)) cat.groupId = groupRemap.get(c.groupId);
+    const added = await DB.put('categories', cat);
     catRemap.set(c.id, added.id); newCats++;
   }
   for (const a of (data.accounts || [])) {

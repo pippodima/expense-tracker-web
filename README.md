@@ -76,6 +76,9 @@ afterthought — the app actively nudges you to export.
 - **Linked refunds**: mark an income as the refund of an expense and it stops counting as
   income; it comes off that expense instead, in its own category and month. The expense keeps
   its original amount and shows *↩ Refunded 8,00 € · net 4,99 €* underneath.
+- **Category groups**, optional: gather categories under a heading (Casa › Affitto,
+  Condominio). Settings lists them by group, the picker finds a category by its group, and
+  Stats can total by group. Adding stays the same, and with no groups nothing changes.
 - **Subscriptions** detected from repeating charges, and confirmed ones treated as fixed costs
   everywhere it matters.
 
@@ -176,7 +179,7 @@ key/value store — all carry a stable `id`.
 | Path | What it does |
 |------|--------------|
 | `core/` | Shared plumbing: UI `state`, `navigation` (tabs, re-render, period helpers), bottom `sheets`, emoji `icons`, rearrangeable `blocks` |
-| `budget.js` · `refunds.js` · `trips.js` · `categories.js` · `merchants.js` · `subscriptions.js` | The money model: allowance and limits, linked refunds (`ledger()`, the list stats count from), trips and their currency, categories and rules, place grouping, the subscription radar |
+| `budget.js` · `refunds.js` · `trips.js` · `categories.js` · `groups.js` · `merchants.js` · `subscriptions.js` | The money model: allowance and limits, linked refunds (`ledger()`, the list stats count from), trips and their currency, categories and rules, optional category groups, place grouping, the subscription radar |
 | `privacy.js` · `onboarding.js` | Private mode; the getting-started checklist |
 | `views/` | One file per screen: `dashboard`, `search`, `stats` (+ `stats-trends`, `stats-calendar`, `stats-places`), `transactions`, `tx-sheet`, `accounts`, `settings` |
 | `data/` | Getting data in and out: `backup`, `autosave`, `encryption`, `reminders`, `statement-import`, `review`, `csv-wizard` |

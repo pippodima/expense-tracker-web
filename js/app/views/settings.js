@@ -124,27 +124,40 @@ function renderSettings() {
     }));
 
   /* ---------- Categories (compact grid) ---------- */
+  const nGroups = categoryGroups().length;
   root.append(settingsSection('categories', '🏷', 'Categories',
-    DB.state.categories.length + ' total', (b) => {
-      const grid = el('div', { class: 'cat-grid' });
+    DB.state.categories.length + ' total' +
+      (nGroups ? ' · ' + nGroups + (nGroups === 1 ? ' group' : ' groups') : ''), (b) => {
       const counts = new Map();
       DB.state.transactions.forEach((t) =>
         counts.set(t.categoryId, (counts.get(t.categoryId) || 0) + 1));
-      [...DB.state.categories]
-        .sort((a, b2) => (counts.get(b2.id) || 0) - (counts.get(a.id) || 0))
-        .forEach((c) => {
-          grid.append(el('button', { class: 'cat-cell', onclick: () => openCategorySheet(c) }, [
-            el('span', { class: 'cat-cell-icon', text: c.icon,
-              style: 'background:' + U.tintOf(c.color) }),
-            el('span', { class: 'cat-cell-main' }, [
-              el('span', { class: 'cat-cell-name', text: c.name }),
-              el('span', { class: 'cat-cell-count', text: (counts.get(c.id) || 0) + ' tx' })
-            ])
-          ]));
+      const cell = (c) => el('button', { class: 'cat-cell', onclick: () => openCategorySheet(c) }, [
+        el('span', { class: 'cat-cell-icon', text: c.icon,
+          style: 'background:' + U.tintOf(c.color) }),
+        el('span', { class: 'cat-cell-main' }, [
+          el('span', { class: 'cat-cell-name', text: c.name }),
+          el('span', { class: 'cat-cell-count', text: (counts.get(c.id) || 0) + ' tx' })
+        ])
+      ]);
+      const byUse = (a, b2) => (counts.get(b2.id) || 0) - (counts.get(a.id) || 0);
+      if (hasGroups()) {
+        // One heading per group, ungrouped last; most used first inside each
+        groupSections(DB.state.categories).forEach(({ group, cats }) => {
+          b.append(el('div', { class: 'group-head' }, [
+            el('span', { text: group ? group.icon + ' ' + group.name : 'Not grouped' }),
+            el('span', { class: 'muted', text: String(cats.length) })
+          ]), el('div', { class: 'cat-grid' }, [...cats].sort(byUse).map(cell)));
         });
-      b.append(grid, el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block', text: '+ Add category',
-          onclick: () => openCategorySheet(null) }));
+      } else {
+        b.append(el('div', { class: 'cat-grid' }, [...DB.state.categories].sort(byUse).map(cell)));
+      }
+      b.append(el('div', { class: 'spacer' }),
+        el('div', { class: 'field-row' }, [
+          el('button', { class: 'btn', style: 'flex:1', text: '+ Add category',
+            onclick: () => openCategorySheet(null) }),
+          el('button', { class: 'btn', style: 'flex:1', text: nGroups ? 'Groups (' + nGroups + ')' : 'Groups…',
+            onclick: openGroupsSheet })
+        ]));
     }));
 
   /* ---------- Rules (searchable, grouped by category) ---------- */

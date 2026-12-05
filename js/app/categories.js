@@ -30,8 +30,10 @@ function openCategoryPickSheet(currentId, onPick) {
     const draw = () => {
       grid.innerHTML = '';
       const q = catKey(input.value);
+      // Search finds a category by its group too: "casa" lists everything in Casa
       orderedCategories()
-        .filter((c) => !q || catKey(c.name).includes(q))
+        .filter((c) => !q || catKey(c.name).includes(q) ||
+          (groupOf(c) && catKey(groupOf(c).name).includes(q)))
         .forEach((c) => grid.append(el('button', {
           class: 'cat-cell' + (c.id === currentId ? ' selected' : ''),
           onclick: () => { api.close(); onPick(c); }
@@ -39,7 +41,8 @@ function openCategoryPickSheet(currentId, onPick) {
           el('span', { class: 'cat-cell-icon', text: c.icon,
             style: 'background:' + U.tintOf(c.color) }),
           el('span', { class: 'cat-cell-main' }, [
-            el('span', { class: 'cat-cell-name', text: c.name })
+            el('span', { class: 'cat-cell-name', text: c.name }),
+            groupOf(c) ? el('span', { class: 'cat-cell-count', text: groupOf(c).name }) : null
           ])
         ])));
       none.hidden = grid.children.length > 0;
@@ -87,6 +90,7 @@ function openCategorySheet(existing) {
       el('div', { class: 'field' }, [el('label', { text: 'Name' }), name]),
       el('div', { class: 'field' }, [el('label', { text: 'Icon' }), emojiGrid]),
       el('div', { class: 'field' }, [el('label', { text: 'Color' }), swatches]),
+      groupPickField(draft),     // only once a group exists (groups.js)
       el('button', {
         class: 'btn block primary', text: existing ? 'Save changes' : 'Add category',
         onclick: async () => {

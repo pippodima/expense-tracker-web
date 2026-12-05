@@ -1694,3 +1694,36 @@ was also driven in headless Chrome on the real app. That covers the picker ranki
 category, saving the link, Home income, the Activity rows, *Record a refund* prefilled with
 4,99, the refusal of 6 €, the full refund, and unlinking by delete, with no page errors. Cache
 `v59`.
+
+### Chapter 58 — Categories in groups, if you want them (2026-12-05)
+The spreadsheet files ~100 lines under 15 headings: *Casa › Condominio*, *Trasporti ›
+Autostrada*. The app had one flat list. Groups bring that second level, but **only for whoever
+makes one**: the decision was that nothing may change for anyone else.
+
+- **The model is two small things:** `meta.categoryGroups` (an ordered list of `{ id, name,
+  icon, color }`) and an optional `groupId` on a category. A meta key rather than a new store, so
+  there's no IndexedDB version bump. Transactions still point at a category, limits stay per
+  category, and the quick chips in the add sheet are untouched.
+- **`hasGroups()` is the gate:** true only when a group exists *and* holds a category (one
+  that still exists). Every view that offers a group level checks it first.
+- **Where groups show:** Settings → Categories gets a *Groups…* button. Once groups are in use,
+  the grid is sectioned by group, with "Not grouped" last. A group's sheet edits its name, icon,
+  colour and members in one place, because that's where you think "Casa is these five". Ticking a
+  category that sits in another group moves it. The category sheet shows group chips once a
+  group exists. The full picker shows each category's group and finds categories by group name
+  ("casa" lists everything in Casa). In Stats → Overview, spending by category gets a
+  **Categories / Groups** toggle. It defaults to Categories. A group row expands into its
+  categories, and ungrouped categories stay as themselves, so both views add up to the same
+  total.
+- **Deleting a group** keeps its categories, just ungrouped.
+- **Backups:** `categoryGroups` joins the payload whitelist (restore already writes back every
+  meta key). Merge matches groups by name. A category new to this device joins its group, and so
+  does an existing one that has no group here. One already grouped here keeps its grouping, the
+  usual "this device wins" rule.
+- Budgets per group were deliberately left for later.
+
+`tests/groups.test.js` covers the opt-in gate (no groups, empty groups, a stale `groupId`),
+section order, the backup payload, and three merge cases. In headless Chrome on the real app:
+no toggle before any group; a group made through the sheets with two members; Settings sections;
+picker search by group; the category sheet's chips; Stats default, group totals and expanding;
+deleting the group, after which Stats is back to plain categories. No page errors. Cache `v60`.

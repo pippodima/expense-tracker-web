@@ -1324,6 +1324,16 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
 .pick-check { color: var(--accent); font-weight: 700; width: 16px; text-align: right; }
 
 .catbar.dim { opacity: 0.38; }
+/* Category groups (groups.js): a group's categories, opened under its row in Stats */
+.catbar.sub { padding-left: 22px; }
+.catbar.sub .catbar-icon { width: 28px; height: 28px; font-size: 0.9rem; }
+.group-head { display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 0.8rem; font-weight: 600; color: var(--ink-2); margin: 14px 2px 8px; }
+.group-head:first-child { margin-top: 2px; }
+.group-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.group-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  text-align: left; font: inherit; color: inherit; background: var(--surface-2); border: 0;
+  border-radius: 12px; padding: 8px 10px; min-height: var(--tap); }
 
 /* Title-row icon button (global search) */
 .title-right { display: flex; align-items: center; gap: 10px; }

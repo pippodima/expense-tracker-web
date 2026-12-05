@@ -180,19 +180,40 @@ function statsOverview(root, rg, txs, income, expense, days) {
     return netCard;
   };
 
-  // Spending by category (donut)
+  // Spending by category (donut). With category groups in use, a toggle totals by
+  // group instead; a group row expands into its categories. Categories that sit in
+  // no group stay as themselves, so the two views always add up to the same total.
   const categoriesBlock = () => {
     const byCat = new Map();
     txs.filter((t) => t.type === 'expense').forEach((t) => {
       byCat.set(t.categoryId, (byCat.get(t.categoryId) || 0) + t.amount);
     });
-    let items = [...byCat.entries()]
-      .map(([id, value]) => {
-        const c = DB.category(id);
-        return { id, value, label: c ? c.name : 'Uncategorized', icon: c ? c.icon : '❓',
-                 color: U.colorOf(c ? c.color : 'blue') };
-      })
-      .sort((a, b) => b.value - a.value);
+    const grouped = hasGroups() && ui.stats.catMode === 'groups';
+    const catEntry = ([id, value]) => {
+      const c = DB.category(id);
+      return { id, value, cat: c, label: c ? c.name : 'Uncategorized', icon: c ? c.icon : '❓',
+               colorKey: c ? c.color : 'blue' };
+    };
+    let entries = [...byCat.entries()].map(catEntry);
+    if (grouped) {
+      const byGroup = new Map();
+      const loose = [];
+      entries.forEach((e) => {
+        const g = groupOf(e.cat);
+        if (!g) { loose.push(e); return; }
+        if (!byGroup.has(g.id)) {
+          byGroup.set(g.id, { id: 'g:' + g.id, value: 0, group: g, label: g.name, icon: g.icon,
+            colorKey: g.color, children: [] });
+        }
+        const ge = byGroup.get(g.id);
+        ge.value += e.value; ge.children.push(e);
+      });
+      byGroup.forEach((ge) => ge.children.sort((a, b) => b.value - a.value));
+      entries = [...byGroup.values(), ...loose];
+    }
+    entries.sort((a, b) => b.value - a.value);
+    let items = entries.map((e) => ({ id: e.id, value: e.value, label: e.label, icon: e.icon,
+      color: U.colorOf(e.colorKey) }));
     if (items.length > 8) {
       const rest = items.slice(7);
       items = items.slice(0, 7);
@@ -204,10 +225,23 @@ function statsOverview(root, rg, txs, income, expense, days) {
     // (the old separate legend + "All categories" card said the same thing twice)
     const donutCard = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: 'Spending by category' }),
-        el('span', { class: 'muted', text: byCat.size + ' categories' })
+        el('h2', { text: grouped ? 'Spending by group' : 'Spending by category' }),
+        el('span', { class: 'muted', text: grouped ? (() => {
+          const nG = entries.filter((e) => e.group).length, nL = entries.length - nG;
+          return nG + (nG === 1 ? ' group' : ' groups') + (nL ? ' · ' + nL + ' ungrouped' : '');
+        })() : byCat.size + ' categories' })
       ])
     ]);
+    if (hasGroups()) {
+      const mode = el('div', { class: 'seg', style: 'margin:0 0 12px' });
+      [['cats', 'Categories'], ['groups', 'Groups']].forEach(([key, label]) => {
+        mode.append(el('button', {
+          class: (grouped ? 'groups' : 'cats') === key ? 'active' : '', text: label,
+          onclick: () => { ui.stats.catMode = key; ui.stats.donutSel = null; renderStats(); }
+        }));
+      });
+      donutCard.append(mode);
+    }
     if (!items.length) {
       donutCard.append(el('div', { class: 'empty', html:
         '<span class="big">○</span>No expenses in this period' }));
@@ -216,10 +250,27 @@ function statsOverview(root, rg, txs, income, expense, days) {
     if (ui.stats.donutSel && !items.some((d) => d.id === ui.stats.donutSel)) ui.stats.donutSel = null;
     const wrap = el('div', { class: 'chart-wrap' });
     const list = el('div');
-    const allCats = [...byCat.entries()]
-      .map(([id, value]) => ({ cat: DB.category(id), id, value }))
-      .sort((a, b) => b.value - a.value);
-    const maxV = allCats[0].value;
+    const maxV = entries[0].value;
+    const openCat = (cat) => openCategoryDetail(cat, { from: rg.from, to: rg.to }, rg.label);
+    if (!ui.stats.groupOpen) ui.stats.groupOpen = new Set();
+
+    const bar = (e, opts) => el('button', {
+      class: 'catbar' + (opts.sub ? ' sub' : '') + (opts.dim ? ' dim' : ''), onclick: opts.onclick
+    }, [
+      el('span', { class: 'catbar-icon', text: e.icon, style: 'background:' + U.tintOf(e.colorKey) }),
+      el('div', { class: 'catbar-main' }, [
+        el('div', { class: 'catbar-top' }, [
+          el('span', { class: 'catbar-name', text: e.label }),
+          el('span', { class: 'catbar-val', text: fmtEUR(e.value) })
+        ]),
+        el('div', { class: 'catbar-track' }, [
+          el('div', { class: 'catbar-fill', style: 'width:' + (maxV > 0 ? (e.value / maxV) * 100 : 0) +
+            '%;background:' + U.colorOf(e.colorKey) })
+        ])
+      ]),
+      el('span', { class: 'catbar-pct', text: (expense > 0 ? Math.round((e.value / expense) * 100) : 0) + '%' }),
+      el('span', { class: 'catbar-chev', text: opts.chev || '›' })
+    ]);
 
     const draw = () => {
       const sel = items.find((d) => d.id === ui.stats.donutSel);
@@ -230,30 +281,19 @@ function statsOverview(root, rg, txs, income, expense, days) {
         centerValue: fmtEUR(sel ? sel.value : expense)
       });
       list.innerHTML = '';
-      allCats.forEach(({ cat, id, value }) => {
-        const color = U.colorOf(cat ? cat.color : 'blue');
-        const share = expense > 0 ? Math.round((value / expense) * 100) : 0;
-        const dim = ui.stats.donutSel && ui.stats.donutSel !== id &&
-          items.some((d) => d.id === id);
-        list.append(el('button', {
-          class: 'catbar' + (dim ? ' dim' : ''),
-          onclick: () => openCategoryDetail(cat, { from: rg.from, to: rg.to }, rg.label)
-        }, [
-          el('span', { class: 'catbar-icon', text: cat ? cat.icon : '?',
-            style: 'background:' + U.tintOf(cat ? cat.color : 'blue') }),
-          el('div', { class: 'catbar-main' }, [
-            el('div', { class: 'catbar-top' }, [
-              el('span', { class: 'catbar-name', text: cat ? cat.name : 'Uncategorized' }),
-              el('span', { class: 'catbar-val', text: fmtEUR(value) })
-            ]),
-            el('div', { class: 'catbar-track' }, [
-              el('div', { class: 'catbar-fill',
-                style: 'width:' + (maxV > 0 ? (value / maxV) * 100 : 0) + '%;background:' + color })
-            ])
-          ]),
-          el('span', { class: 'catbar-pct', text: share + '%' }),
-          el('span', { class: 'catbar-chev', text: '›' })
-        ]));
+      entries.forEach((e) => {
+        const dim = ui.stats.donutSel && ui.stats.donutSel !== e.id &&
+          items.some((d) => d.id === e.id);
+        if (!e.group) {
+          list.append(bar(e, { dim, onclick: () => openCat(e.cat) }));
+          return;
+        }
+        const open = ui.stats.groupOpen.has(e.id);
+        list.append(bar(e, { dim, chev: open ? '⌄' : '›', onclick: () => {
+          if (open) ui.stats.groupOpen.delete(e.id); else ui.stats.groupOpen.add(e.id);
+          draw();
+        } }));
+        if (open) e.children.forEach((c) => list.append(bar(c, { sub: true, onclick: () => openCat(c.cat) })));
       });
     };
     draw();

@@ -49,6 +49,7 @@ function buildBackupPayload() {
       bankAccountMap: m.bankAccountMap || null,
       budgetSkip: m.budgetSkip || null,
       categoryBudgets: m.categoryBudgets || null,
+      categoryGroups: m.categoryGroups || null,
       trips: m.trips || null,
       tripSettings: m.tripSettings || null,
       subscriptions: m.subscriptions || null,
