@@ -132,6 +132,11 @@ Setting it up from Home suggests a daily amount (the median of your last 3 month
 spending, per day) and offers to leave out **fixed costs**: categories that cost the same,
 within 2 % or 1 €, in at least 3 of the last 4 months.
 
+**Plan by month** (Budget → Plan by month): any month can have its own budget, its own
+category limits and a note, like a holiday August or a December with presents. Every other
+month keeps the default. Home, the "why" sheet, category limits, Trends' pace line and the
+calendar all read the month's own figures, so a planned big month isn't shown as over budget.
+
 **Stats:** a dedicated analytics page with a **Month / Year / All / Custom** timeframe
 selector (auto day/month/year bucketing). Shows summary tiles (In / Out / Net / Avg per day),
 **Income vs Expenses** grouped bars, a **Net over time** line (with zero baseline for negative
@@ -246,7 +251,10 @@ These have been discussed or are natural next steps — nothing here is committe
 - Multi-currency (currently EUR-only).
 - Per-category budgets (in addition to the overall monthly budget).
 - **A simpler app** (`docs/design/simpler-app.md`): all five phases are built (Chapters
-  62–66). Next on that track: the monthly plan (`docs/design/monthly-plan.md`).
+  62–66).
+- **The monthly plan** (`docs/design/monthly-plan.md`): phase 1 is built (Chapter 67), a
+  month's own budget and category limits. Next: planned income and a "plan vs actual" view of
+  the year (phase 2), then suggestions from history and importing an Excel plan (phase 3).
 - Transfer-between-accounts as a first-class transaction type.
 - Optional passcode / Face ID gate (client-side only).
 
@@ -2092,3 +2100,70 @@ by amount) and the Other split (8 stay, 9 fold two, 20 → 7 + 13). Checked in t
 px, dark and light: the tab bar fitting, Overview's 8 rows and the open Other, each tab's
 control, Activity's days and folded months, a month opened, "Show more (312 left)" at a limit
 of 20, the export label following a category filter, and Home's headings. Cache `v69`.
+
+### Chapter 67 — Plan by month (2026-12-07)
+Phase 1 of `docs/design/monthly-plan.md`. Real years aren't flat. Leisure is 150 € most months
+and 900 € in August, and December has presents. With one budget for every month, the month
+you planned for was the one the app shouted about: August read as 400 € over, and the daily
+figure shrank for spending decided months before.
+
+- **A month can have its own budget, category limits and a note.** Only exceptions are
+  stored, in `meta.plan.months['YYYY-MM']`. A month you don't touch keeps the default, and a
+  month with nothing left to say is deleted (`cleanPlanMonth()`).
+- **Everything that shows a budget asks for that month's figure.**
+  - `budgetAmountFor(y, m0)` takes a planned month's amount first. It was already the one
+    place Home, Trends' pace line and the calendar read the budget from, so those followed
+    for free.
+  - The new `catLimitFor(catId, y, m0)` does the same for category limits, and
+    `catBudgetStatus()` uses it.
+  - The allowance maths didn't change: it spreads August's number in August.
+  - A planned month works even with no default budget.
+- **Budget → Plan by month** (also in Settings → Budget) opens the year:
+  - twelve rows with each month's budget;
+  - only planned months say why (their category limits, the note, a budgeted trip) and get
+    a ●;
+  - "Budgeted in 2026" under them;
+  - ‹ › to step the year.
+- **A month's sheet** has:
+  - the budget, empty meaning the default;
+  - a note;
+  - the category limits that have a default or a plan, with "Add a limit for…" for any
+    other;
+  - **Same as default** to clear it.
+- **Raising a category offers to raise the month,** ticked: "Also raise the month's budget by
+  300,00 € (to 1.100,00 €)". Without it the limit says yes and the daily allowance still says
+  no. It only appears while you haven't typed a budget yourself. It counts only what you
+  changed in this sheet, so opening and saving a month twice doesn't raise it twice.
+- **Trips:** a trip with its own budget overlapping the month gets a note in the sheet. Its
+  spending already comes out of the trip's pot, so raising the month for it would plan the
+  money twice.
+- **Home:**
+  - the month card takes the note as its name ("Natale" instead of "This month");
+  - the "why" sheet adds "Planned for this month (Natale): 1.100,00 € instead of 800,00 €";
+  - a planned month drops the default's per-day figure, since its total is its own.
+- **Settings' budget line** adds "· 1 month planned" (this month and later ones).
+- **Backups carry the plan.** It is in `buildBackupPayload()`. A merge adds months planned
+  only in the backup, remapping their category ids, and leaves months planned here alone
+  (`mergePlans()`).
+
+Decisions from the design, taken as recommended:
+- one budget mode for every month;
+- raising a category offers to raise the month, ticked.
+
+Phase 0, the Windows-1252 fix, was already in place (`decodeFileBytes()`).
+
+New `tests/plan.test.js` has 29 checks:
+- which budget and which limit a month has, with a monthly and a per-day default;
+- August with 1.200 € spent: 400 € over without the plan, 950 € left with it, today's
+  figure spread over the 22 days left;
+- a planned month with no default;
+- category status against the month's limit;
+- what gets stored;
+- counting planned months;
+- the backup merge.
+
+Checked in the app at 375 px. December 2026 was planned with Dining 300 € and the note
+"Natale". The raise offer read 300 → 1.100 €. The year sheet marked December, with a total of
+9.900 €. Home showed 23,96 € left today on the 1.100 € plan, with "Natale" on the card; the
+"why" sheet showed the planned row; the backup payload carried the plan. "Same as default" then
+took it all back. New file `js/app/plan.js`. Cache `v70`.

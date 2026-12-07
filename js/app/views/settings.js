@@ -119,6 +119,9 @@ function renderSettings() {
         el('button', { class: 'btn block primary', text: bud ? 'Edit budget' : 'Set a budget',
           onclick: openBudgetSheet }),
         el('div', { class: 'spacer' }),
+        el('button', { class: 'btn block', text: 'Plan by month' +
+          (plannedMonthsAhead() ? ' (' + plannedMonthsAhead() + ')' : ''), onclick: () => openPlanSheet() }),
+        el('div', { class: 'spacer' }),
         el('button', { class: 'btn block', text: 'Category limits' +
           (Object.keys(catBudgets()).length ? ' (' + Object.keys(catBudgets()).length + ')' : ''),
           onclick: openCategoryBudgetsSheet }),

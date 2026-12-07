@@ -70,6 +70,8 @@ afterthought — the app actively nudges you to export.
   Spread per day, whatever's left is redistributed evenly across the days remaining, so
   underspending today grows tomorrow; or a flat monthly cap. With no budget yet, Home asks
   for one and suggests an amount from your history, leaving fixed costs out if you like.
+  Any month can have its own budget and category limits (a holiday August, a December with
+  presents); the rest keep the default.
   Per-category monthly limits on top.
 - **Trips**: a date range with an optional budget of its own, kept out of monthly stats by
   default. Trips can carry a **foreign currency** and a hand-entered rate — you type prices

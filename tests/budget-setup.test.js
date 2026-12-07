@@ -43,7 +43,7 @@ function world({ today = '2026-12-07', txs = [], meta = {} } = {}) {
     extract('median'), extract('budgetSkipCfg'), extract('budgetSkipReason'),
     extract('tripForDate'), extract('isProtectedRecurring'), extract('isMonthlyTotal'), extract('tripExpenseOf'),
     extract('countsInBudget'), extract('recentSpendMonths'), extract('fixedCategoryCandidates'),
-    extract('suggestDailyBudget'), extract('budgetSummary'),
+    extract('suggestDailyBudget'), extract('plannedMonthsAhead'), extract('budgetSummary'),
     'globalThis.api = { recentSpendMonths, fixedCategoryCandidates, suggestDailyBudget, budgetSummary };'
   ].join('\n'), ctx);
   return ctx.api;

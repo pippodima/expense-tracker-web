@@ -208,6 +208,9 @@ async function mergeBackup(data) {
     }
     await DB.setMeta('categoryBudgets', next);
   }
+  // The plan merges per month: months planned only in the backup come in, months
+  // planned here stay as they are
+  if (m.plan) await DB.setMeta('plan', mergePlans(DB.state.meta.plan, m.plan, catRemap));
   if (m.budgetSkip && !DB.state.meta.budgetSkip) {
     await DB.setMeta('budgetSkip', {
       categories: (m.budgetSkip.categories || []).map((id) => catRemap.get(id) || id),

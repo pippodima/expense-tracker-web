@@ -3,9 +3,15 @@
 
 /* ======================= Budget ======================= */
 
-/** The month's budget in euros. A budget set per day stays per day, so a 31-day
-    month holds more than a 28-day one; a monthly amount is the same every month. */
-function budgetAmountFor(y, m0) {
+/** The month's budget in euros. A month planned on its own (meta.plan, plan.js)
+    has its own amount; any other month takes the default. A default set per day stays
+    per day, so a 31-day month holds more than a 28-day one; a monthly amount is the
+    same every month. `ignorePlan` gives the default even for a planned month. */
+function budgetAmountFor(y, m0, ignorePlan) {
+  const plan = DB.state.meta.plan;
+  const pm = !ignorePlan && plan && plan.months &&
+    plan.months[y + '-' + String(m0 + 1).padStart(2, '0')];
+  if (pm && pm.budget > 0) return pm.budget;
   const b = DB.state.meta.budget;
   if (!b) return 0;
   if (b.perDay > 0) return Math.round(b.perDay * new Date(y, m0 + 1, 0).getDate() * 100) / 100;
@@ -16,11 +22,15 @@ function budgetAmountFor(y, m0) {
    the days still remaining in the month. Underspend today and every remaining day
    (including tomorrow) grows by leftover / days-left; overspend and they shrink. */
 function budgetStatus() {
-  const b = DB.state.meta.budget;
-  if (!b || ui.period.type !== 'month') return null;
+  if (ui.period.type !== 'month') return null;
   const { y, m0 } = ui.period;
   const amount = budgetAmountFor(y, m0);
   if (!amount) return null;
+  // A planned month works even with no default budget; the mode is always the default's
+  const b = DB.state.meta.budget || { mode: 'daily' };
+  const plan = DB.state.meta.plan;
+  const pm = (plan && plan.months && plan.months[y + '-' + String(m0 + 1).padStart(2, '0')]) || null;
+  const planned = !!(pm && pm.budget > 0);
   const D = new Date(y, m0 + 1, 0).getDate();
   const r = U.monthRange(y, m0);
   const txs = ledger();                 // refunds come off the expense they refund
@@ -36,7 +46,10 @@ function budgetStatus() {
   const isCurrent = today >= r.from && today <= r.to;
   const out = {
     amount, mode: b.perDay > 0 ? 'daily' : (b.mode || 'monthly'), D, spentMonth, excludedMonth,
-    perDay: b.perDay > 0 ? b.perDay : null,
+    // A planned month has its own total, so the default's per-day figure doesn't apply
+    perDay: b.perDay > 0 && !planned ? b.perDay : null,
+    planned, planNote: (pm && pm.note) || '',
+    defaultAmount: planned ? budgetAmountFor(y, m0, true) : amount,
     // Every month has a base, not just the current one: a past month in daily mode
     // used to print "0,00 €/day base"
     dailyBase: amount / D,
@@ -221,19 +234,29 @@ function suggestDailyBudget(extraSkip) {
 /** One line for Settings: "25,00 € a day" or "800,00 € a month · monthly cap". */
 function budgetSummary() {
   const b = DB.state.meta.budget;
-  if (!b || !(b.perDay > 0 || b.amount > 0)) return null;
-  if (b.perDay > 0) return fmtEUR(b.perDay) + ' a day';
-  return fmtEUR(b.amount) + ' a month · ' + (b.mode === 'daily' ? 'spread per day' : 'monthly cap');
+  const n = plannedMonthsAhead();
+  const planned = n ? ' · ' + n + (n === 1 ? ' month planned' : ' months planned') : '';
+  if (!b || !(b.perDay > 0 || b.amount > 0)) return n ? 'No default' + planned : null;
+  if (b.perDay > 0) return fmtEUR(b.perDay) + ' a day' + planned;
+  return fmtEUR(b.amount) + ' a month · ' + (b.mode === 'daily' ? 'spread per day' : 'monthly cap') + planned;
 }
 
 /* ---- Per-category budgets: { categoryId: monthlyAmount } ---- */
 const catBudgets = () => DB.state.meta.categoryBudgets || {};
 
+/** A category's limit in one month: that month's plan if it sets one, else the default. */
+function catLimitFor(catId, y, m0) {
+  const plan = DB.state.meta.plan;
+  const pm = plan && plan.months && plan.months[y + '-' + String(m0 + 1).padStart(2, '0')];
+  if (pm && pm.cats && pm.cats[catId] > 0) return pm.cats[catId];
+  return catBudgets()[catId] || null;
+}
+
 /** Spend vs limit for one category in the given month range. */
 function catBudgetStatus(catId, range) {
-  const limit = catBudgets()[catId];
-  if (!limit) return null;
   const r = range || periodRange();
+  const limit = catLimitFor(catId, Number(r.from.slice(0, 4)), Number(r.from.slice(5, 7)) - 1);
+  if (!limit) return null;
   const spent = ledger()
     .filter((t) => t.type === 'expense' && t.categoryId === catId && inRange(t, r) &&
       countsInBudget(t))
@@ -435,7 +458,8 @@ function budgetBlock(bs, opts) {
       ]),
       el('button', { class: 'bud-month', onclick: () => openBudgetWhySheet(bs) }, [
         el('div', { class: 'bud-month-row' }, [
-          el('span', { class: 'bud-month-name', text: 'This month' }),
+          // A planned month goes by its note ("Holidays"), so the card says why it's bigger
+          el('span', { class: 'bud-month-name', text: bs.planned ? (bs.planNote || 'Planned month') : 'This month' }),
           el('span', { class: 'bud-month-amt', text: fmtEUR(bs.spentMonth) + ' of ' + fmtEUR(bs.amount) })
         ]),
         meter(bs.spentMonth, bs.amount),
@@ -451,7 +475,8 @@ function budgetBlock(bs, opts) {
     wrap.append(
       meter(bs.spentMonth, bs.amount),
       el('div', { class: 'bud-meta' }, [
-        el('span', { class: 'bud-month-amt', text: fmtEUR(bs.spentMonth) + ' spent of ' + fmtEUR(bs.amount) }),
+        el('span', { class: 'bud-month-amt', text: fmtEUR(bs.spentMonth) + ' spent of ' + fmtEUR(bs.amount) +
+          (bs.planned ? ' · ' + (bs.planNote || 'planned') : '') }),
         bs.isCurrent ? el('span', { text: daysText }) : null
       ]),
       details
@@ -480,6 +505,10 @@ function openBudgetWhySheet(bs) {
         row('Tomorrow', bs.tomorrowBudget != null ? fmtEUR(bs.tomorrowBudget) : 'Last day of the month'),
         el('p', { class: 'muted why-note', text: 'Whatever you don’t spend today is shared ' +
           'over the days left, so tomorrow grows. Spend more and the days left shrink.' }));
+    }
+    if (bs.planned) {
+      parts.push(row('Planned for this month' + (bs.planNote ? ' (' + bs.planNote + ')' : ''),
+        fmtEUR(bs.amount) + (bs.defaultAmount ? ' instead of ' + fmtEUR(bs.defaultAmount) : '')));
     }
     parts.push(
       row('Spent this month', fmtEUR(bs.spentMonth) + ' of ' + fmtEUR(bs.amount)),
@@ -652,6 +681,10 @@ function openBudgetSheet() {
       el('div', { class: 'spacer' }),
       el('button', { class: 'btn block', text: 'What’s kept out' + (skipCount ? ' (' + skipCount + ')' : ''),
         onclick: openBudgetSkipSheet }),
+      el('div', { class: 'spacer' }),
+      el('button', { class: 'btn block', text: 'Plan by month' +
+        (plannedMonthsAhead() ? ' (' + plannedMonthsAhead() + ')' : ''),
+        onclick: () => { api.close(); openPlanSheet(); } }),
       el('div', { class: 'spacer' }),
       el('button', { class: 'btn block primary', text: 'Save budget', onclick: async () => {
         const nb = inputs.read();
