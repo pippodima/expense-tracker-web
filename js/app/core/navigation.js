@@ -5,6 +5,8 @@
 
 function show(view) {
   ui.view = view;
+  // The + only where you'd add a transaction; CSS hides it on Accounts and Settings
+  document.body.dataset.view = view;
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
   $$('.tabbar [data-tab]').forEach((b) =>
     b.classList.toggle('active', b.dataset.tab === view));

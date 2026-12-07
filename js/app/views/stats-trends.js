@@ -51,10 +51,15 @@ function statsTrends(root) {
   root.append(wseg);
 
   if (!exp.length) {
-    root.append(el('div', { class: 'empty', html:
-      '<span class="big">📈</span>No spending in the last ' + months.length + ' months' }));
-    // The year table has its own stepper, so it can still reach a year with data
-    if (!blockPrefs('stats-trends').hidden.year) root.append(yearCard());
+    // The year table has its own stepper, so it can still reach a year with data;
+    // with it showing, the big empty state would only push it down the screen
+    const showYear = !blockPrefs('stats-trends').hidden.year;
+    root.append(showYear
+      ? el('p', { class: 'muted chart-note solo', text: 'No spending in the last ' + months.length +
+        ' months. The year below can step back to earlier years.' })
+      : el('div', { class: 'empty', html:
+        '<span class="big">📈</span>No spending in the last ' + months.length + ' months' }));
+    if (showYear) root.append(yearCard());
     return;
   }
 
@@ -189,7 +194,7 @@ function statsTrends(root) {
             text: fmtEUR(r.base) + ' avg → ' + fmtEUR(r.cur) })
         ]),
         Charts.sparkline(r.arr, { color: catColor(r.id) }),
-        el('span', { class: 'mover-diff ' + (r.diff > 0 ? 'neg' : 'pos'),
+        el('span', { class: 'mover-diff ' + (r.diff < 0 ? 'pos' : ''),
           text: (r.diff > 0 ? '+' : '−') + fmtEUR(Math.abs(r.diff)) +
             (pct === null ? '' : '\n' + (pct > 0 ? '+' : '') + pct + '%') })
       ]));
@@ -254,7 +259,7 @@ function statsTrends(root) {
     const wrap = el('div', { class: 'chart-wrap' });
     card.append(wrap);
     card.append(el('div', { class: 'trend-cap' }, [
-      el('span', { class: diff > 0 ? 'neg' : 'pos',
+      el('span', { class: diff > 0 ? '' : 'pos',
         text: fmtEUR(Math.abs(diff)) + (diff > 0 ? ' ahead of ' : ' behind ') }),
       el('span', { class: 'muted', text: prev.label + ' at the same day' })
     ]));

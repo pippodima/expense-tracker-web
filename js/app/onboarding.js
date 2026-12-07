@@ -89,9 +89,8 @@ function maybeShowSwipeHint(wrap) {
   DB.setMeta('tutorial', Object.assign(tutorialCfg(), { swipeShown: true }));
   const row = wrap.querySelector('.tx-row');
   if (!row) return;
-  const caption = el('div', { class: 'swipe-hint muted',
-    text: 'Tip: swipe a row right to edit, left to delete.' });
-  wrap.parentNode.insertBefore(caption, wrap.nextSibling);
+  // A toast rather than a caption wedged between the first two rows
+  toast('Tip: swipe a row right to edit, left to delete.', 6000);
   setTimeout(() => {
     wrap.classList.add('dir-right', 'swiping');
     row.style.transition = 'transform .45s ease';
@@ -104,5 +103,4 @@ function maybeShowSwipeHint(wrap) {
       }, 500);
     }, 850);
   }, 600);
-  setTimeout(() => caption.remove(), 9000);
 }

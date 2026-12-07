@@ -148,6 +148,8 @@ h2 { font-size: 1.05rem; }
 @media (min-width: 561px) {
   .fab-corner { right: calc(50% - 280px + 16px); }
 }
+body[data-view="accounts"] .fab-corner,
+body[data-view="settings"] .fab-corner { display: none; }
 
 /* ============ Buttons & inputs ============ */
 .btn {
@@ -950,8 +952,9 @@ h2 { font-size: 1.05rem; }
   display: flex; align-items: center; justify-content: center;
   font-size: 0.85rem; flex: 0 0 auto;
 }
+.cmp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .cmp-name {
-  flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 500;
+  font-size: 0.88rem; font-weight: 500;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .cmp-vals { font-size: 0.72rem; white-space: nowrap; }
@@ -1166,7 +1169,6 @@ h2 { font-size: 1.05rem; }
 .setup-foot { font-size: 0.74rem; padding-top: 10px; }
 
 /* One-time nudge showing what a swipe does */
-.swipe-hint { font-size: 0.78rem; text-align: center; padding: 6px 0 10px; }
 
 /* Help section */
 .help-h { font-size: 0.9rem; font-weight: 700; margin: 14px 0 4px; }
@@ -1491,6 +1493,7 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
 /* Month totals: a line under the calendar, a note under day bars, the edit sheet */
 .cal-monthly { font-size: 0.8rem; margin-top: 10px; }
 .chart-note { font-size: 0.75rem; margin-top: 6px; }
+.chart-note.solo { margin: 0 4px 16px; line-height: 1.5; }
 .monthly-when { font-weight: 600; padding: 10px 0 4px; }
 
 /* ============ Home: the budget block (budget.js) ============
@@ -1560,4 +1563,7 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
   font-size: 0.82rem; color: var(--ink-2);
 }
 .notice-row .n-main { flex: 1; }
+/* The + floats over the bottom right; Home is often shorter than the screen, so the
+   notice's button stays left of it */
+#view-dashboard .notice-row { padding-right: 68px; }
 .menu-icon { width: 26px; text-align: center; }

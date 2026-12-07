@@ -131,7 +131,8 @@ function statsOverview(root, rg, txs, income, expense, days) {
     ]),
     el('div', { class: 'tile' }, [
       el('div', { class: 't-label', text: 'Expenses' }),
-      el('div', { class: 't-value neg', text: fmtEUR(expense) })
+      // Spending is normal, not an error: red is kept for warnings (a negative net)
+      el('div', { class: 't-value', text: fmtEUR(expense) })
     ]),
     el('div', { class: 'tile' }, [
       el('div', { class: 't-label', text: 'Net' }),
@@ -151,9 +152,17 @@ function statsOverview(root, rg, txs, income, expense, days) {
   }
 
   const buckets = bucketize(txs, rg.from, rg.to, rg.gran);
+  /* A month made only of monthly totals (a yearly sheet) has nothing for day bars or
+     a day-by-day net line: two empty charts with a 0–10 axis said nothing. One line
+     says why instead, and the net chart steps aside. */
+  const noDays = rg.gran === 'day' && !txs.some((t) => !isMonthlyTotal(t));
 
   // Income vs Expenses (grouped bars)
   const inoutBlock = () => {
+    if (noDays) {
+      return el('div', { class: 'muted chart-note solo', text: '📅 Only monthly totals in ' +
+        rg.label + ', so there are no day-by-day charts. The figures above include them.' });
+    }
     const gbCard = el('div', { class: 'card' }, [
       el('h2', { text: 'Income vs expenses' }),
       el('div', { class: 'legend-inline' }, [
@@ -180,6 +189,7 @@ function statsOverview(root, rg, txs, income, expense, days) {
 
   // Net over time (line)
   const netBlock = () => {
+    if (noDays) return null;
     const netCard = el('div', { class: 'card' }, [el('h2', { text: 'Net over time' })]);
     const netWrap = el('div', { class: 'chart-wrap' });
     netCard.append(netWrap);
@@ -440,7 +450,8 @@ function comparisonCard(rg) {
       el('span', { class: 'muted', text: fmtEUR(old) + ' → ' + fmtEUR(cur) })
     ]),
     el('div', { class: 'cmp-head' }, [
-      el('span', { class: 'cmp-delta ' + (diff > 0 ? 'neg' : diff < 0 ? 'pos' : ''), text:
+      // Spending more than last time is plain text, not a warning; less is money kept
+      el('span', { class: 'cmp-delta ' + (diff < 0 ? 'pos' : ''), text:
         (diff > 0 ? '+' : diff < 0 ? '−' : '') + fmtEUR(Math.abs(diff)) }),
       el('span', { class: 'muted', text: pct === null ? 'no comparison data'
         : (diff > 0 ? '+' : '') + pct + '% ' + (diff > 0 ? 'more spent' : 'less spent') })
@@ -452,9 +463,12 @@ function comparisonCard(rg) {
       card.append(el('div', { class: 'cmp-row' }, [
         el('span', { class: 'cmp-icon', text: m.cat ? m.cat.icon : '❓',
           style: 'background:' + U.tintOf(m.cat ? m.cat.color : 'blue') }),
-        el('span', { class: 'cmp-name', text: m.cat ? m.cat.name : 'Uncategorized' }),
-        el('span', { class: 'cmp-vals muted', text: fmtEUR(m.before) + ' → ' + fmtEUR(m.now) }),
-        el('span', { class: 'cmp-diff ' + (m.diff > 0 ? 'neg' : 'pos'), text:
+        // Name over the before → after line, so the name gets the full width
+        el('span', { class: 'cmp-main' }, [
+          el('span', { class: 'cmp-name', text: m.cat ? m.cat.name : 'Uncategorized' }),
+          el('span', { class: 'cmp-vals muted', text: fmtEUR(m.before) + ' → ' + fmtEUR(m.now) })
+        ]),
+        el('span', { class: 'cmp-diff ' + (m.diff < 0 ? 'pos' : ''), text:
           (m.diff > 0 ? '+' : '−') + fmtEUR(Math.abs(m.diff)) })
       ]));
     });

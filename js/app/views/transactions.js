@@ -209,8 +209,12 @@ function txRow(t) {
         (isTrf ? 'Transfer' : (cat ? cat.name : 'Transaction')) }),
       el('span', { class: 'tx-sub', text: isTrf
         ? (acct ? acct.name : '—') + ' → ' + (toAcct ? toAcct.name : '—')
-        : (isMonthlyTotal(t) ? '📅 Monthly total · ' : '') +
-          (cat ? cat.name : '—') + ' · ' + (acct ? acct.name : '—') }),
+        : [isMonthlyTotal(t) ? 'Monthly total' : null,
+          // The title already is the category when the note is its name (a yearly
+          // sheet's line): "Affitto/mutuo · Affitto/mutuo" said it twice
+          cat && t.note && t.note.trim().toLowerCase() === cat.name.toLowerCase() ? null
+            : (cat ? cat.name : '—'),
+          acct ? acct.name : '—'].filter(Boolean).join(' · ') }),
       rf ? el('span', { class: 'tx-refund' + (rf.full ? ' full' : ''), text: rf.text }) : null
     ]),
     el('span', {

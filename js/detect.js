@@ -331,6 +331,7 @@ const Detect = (() => {
     let s = String(value == null ? '' : value).trim();
     if (!s) return null;
     let neg = false;
+    s = s.replace(/\u2212/g, '-');             // a typographic minus, as the app shows it
     if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
     s = s.replace(/[€$£]|eur|usd|gbp|chf/gi, '').replace(/\s/g, '');
     if (s.startsWith('+')) s = s.slice(1);

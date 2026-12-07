@@ -2,34 +2,42 @@
 'use strict';
 
 const U = (() => {
-  const eurFmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
-  const eurFmtNoCents = new Intl.NumberFormat('it-IT', {
+  /* Italian formatting leaves the thousands dot off 4-digit numbers ("2278,69 €" next
+     to "14.055,16 €"), which reads as two different formats side by side, so grouping
+     is forced on. An engine that only knows true/false reads 'always' as true and
+     falls back to the locale's default, which is harmless. Negatives get a real minus
+     sign (U+2212) instead of Intl's hyphen, the same width as a plus. */
+  const G = { useGrouping: 'always' };
+  const eurFmt = new Intl.NumberFormat('it-IT', Object.assign({ style: 'currency', currency: 'EUR' }, G));
+  const eurFmtNoCents = new Intl.NumberFormat('it-IT', Object.assign({
     style: 'currency', currency: 'EUR', maximumFractionDigits: 0
-  });
-  const numFmt = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
+  }, G));
+  const numFmt = new Intl.NumberFormat('it-IT', Object.assign({ maximumFractionDigits: 0 }, G));
+  const minus = (s) => s.replace('-', '\u2212');
 
   function uid() {
     if (crypto && crypto.randomUUID) return crypto.randomUUID();
     return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   }
 
-  const fmtEUR = (n) => eurFmt.format(n || 0);
+  const fmtEUR = (n) => minus(eurFmt.format(n || 0));
   /** Format in any ISO currency code (falls back to "12,34 XYZ" if unknown). */
   const curCache = {};
   function fmtCur(n, code) {
     if (!code || code === 'EUR') return fmtEUR(n);
     try {
       if (!curCache[code]) {
-        curCache[code] = new Intl.NumberFormat('it-IT', { style: 'currency', currency: code });
+        curCache[code] = new Intl.NumberFormat('it-IT',
+          Object.assign({ style: 'currency', currency: code }, G));
       }
-      return curCache[code].format(n || 0);
+      return minus(curCache[code].format(n || 0));
     } catch {
-      return new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2 }).format(n || 0) +
-        ' ' + code;
+      return minus(new Intl.NumberFormat('it-IT', Object.assign({ minimumFractionDigits: 2 }, G))
+        .format(n || 0)) + ' ' + code;
     }
   }
-  const fmtEURShort = (n) => (Math.abs(n) >= 1000 ? eurFmtNoCents.format(n) : eurFmt.format(n || 0));
-  const fmtNum = (n) => numFmt.format(n || 0);
+  const fmtEURShort = (n) => (Math.abs(n) >= 1000 ? minus(eurFmtNoCents.format(n)) : fmtEUR(n));
+  const fmtNum = (n) => minus(numFmt.format(n || 0));
 
   /** Parse an exchange rate. Unlike money, a rate never groups thousands, so
       both '.' and ',' are decimal points — "0.018" must stay 0,018 and not
@@ -127,7 +135,7 @@ const U = (() => {
   }
 
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     let t = $('#toast');
     if (!t) {
       t = el('div', { id: 'toast', class: 'toast' });
@@ -136,7 +144,7 @@ const U = (() => {
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2200);
   }
 
   /** Toast with an action button (used for Undo instead of confirm dialogs). */

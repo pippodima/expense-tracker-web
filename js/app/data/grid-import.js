@@ -571,8 +571,11 @@ function openGridMapping(st, grid, skip, closeWizard) {
         toast(st.year + ': ' + diff.add.length + ' added' +
           (diff.update.length ? ', ' + diff.update.length + ' updated' : '') +
           (diff.remove.length ? ', ' + diff.remove.length + ' removed' : ''));
-        // Land on the year table, where the result can be checked against the sheet
+        // Land on the year table, where the result can be checked against the sheet,
+        // and point the period at that year's December so Overview and Calendar show
+        // the imported months instead of an empty current month
         ui.stats.view = 'trends'; ui.stats.yearY = st.year;
+        ui.stats.range = 'month'; ui.stats.y = st.year; ui.stats.m0 = 11; ui.stats.donutSel = null;
         show('stats');
       } finally { busy = false; }
     }

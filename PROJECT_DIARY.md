@@ -92,7 +92,7 @@ installed copies pick up changes.
 round **+** button for adding a transaction from anywhere.
 
 **Home:** always the current month, and built around the budget. The title row has the
-combined balance (tap → Accounts) and a ⋯ menu (Import Wallet notifications, Search, Hide
+combined balance (tap → Accounts), a Wallet sync button, and a ⋯ menu (Search, Hide
 amounts, Arrange). Under it, the one big number: **left to spend today** with today's bar
 and tomorrow's figure, then a "This month" card that opens a sheet explaining why the number
 is what it is. With no budget set, that spot asks "How much can you spend a day?" with an
@@ -230,9 +230,9 @@ These have been discussed or are natural next steps — nothing here is committe
 - Search & filters on the Stats page; export the current Stats view.
 - Multi-currency (currently EUR-only).
 - Per-category budgets (in addition to the overall monthly budget).
-- **A simpler app** (`docs/design/simpler-app.md`): phase 1, the budget-first Home, is built.
-  Next: quick fixes (amount formatting, red only for warnings, no empty charts), one Import
-  button, Settings as grouped lists, then calmer Stats and Activity.
+- **A simpler app** (`docs/design/simpler-app.md`): phases 1 (the budget-first Home) and 2
+  (quick fixes) are built. Next: one Import button, Settings as grouped lists, then calmer
+  Stats and Activity.
 - Transfer-between-accounts as a first-class transaction type.
 - Optional passcode / Face ID gate (client-side only).
 
@@ -1932,3 +1932,39 @@ Checked in the app at 375 px:
 - Start, the ⋯ menu, and Hide amounts blurring the balance and the month figures.
 
 Cache `v65`.
+
+### Chapter 63 — Quick fixes: amounts, colour, empty charts (2026-12-07)
+Phase 2 of `docs/design/simpler-app.md`: small changes that touch every screen.
+
+- **Amounts look the same everywhere.**
+  - Italian formatting leaves the thousands dot off 4-digit numbers. "2278,69 €" sat next
+    to "14.055,16 €", and the year table had "3192" next to "34.417".
+  - Every formatter in `js/util.js` now groups always (`useGrouping: 'always'`).
+  - Negatives get a real minus sign (U+2212) instead of Intl's hyphen: −6.588 €.
+  - `CSV.parseAmount` and `Detect.parseAmountSmart` read that minus back.
+- **Red means a warning.** Stats showed spending in red: the Expenses tile, "+362,80 €" vs
+  last month, every rising category in Biggest changes and What changed, "ahead of" in Pace.
+  Spending is normal, so all of those are plain text now. Green stays for income and for
+  spending less. Red stays for a negative net or balance, over budget, and a trip running
+  ahead of its budget. Chart series colours are unchanged.
+- **No empty charts.** A month made only of monthly totals (a yearly sheet) drew two full
+  charts on a 0–10 axis. Now it gets one line: "Only monthly totals in Dicembre 2025, so
+  there are no day-by-day charts. The figures above include them." In Trends, an empty
+  window above the year table is one line instead of a big empty state.
+- **After a yearly import,** Stats points at that year's December, so Trends, Overview and
+  Calendar show the imported months instead of an empty current month.
+- **Smaller things.**
+  - The + button is hidden on Accounts and Settings, where it had nothing to add.
+  - Home's bottom notice keeps its button clear of the +.
+  - Activity rows stop repeating the name: "Monthly total · Checking", not
+    "📅 Monthly total · Affitto/mutuo · Checking" under a title that already says Affitto/mutuo.
+  - Biggest changes puts "20,00 € → 366,40 €" under the name, so names no longer get cut
+    off ("Arreda…").
+  - The swipe tip is a toast, not a caption wedged between the first two rows.
+  - Wallet sync is back as its own button on Home, next to ⋯, because it's used every
+    day and shouldn't take two taps. The ⋯ menu keeps Search, Hide amounts and Arrange.
+
+New `tests/format.test.js` covers grouping, the minus sign and reading it back. Checked in the
+app at 375 px: Stats Overview for December 2025 (tiles, comparison card, the one-line note in
+place of the charts), Trends, the year table (`−6.588`, `3.192`), Activity, and Accounts
+without the +. Cache `v66`.

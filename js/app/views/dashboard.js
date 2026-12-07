@@ -20,6 +20,12 @@ function renderDashboard() {
     el('div', { class: 'title-right' }, [
       el('button', { class: 'total-chip', 'aria-label': 'Balance across accounts',
         text: fmtEUR(DB.totalBalance()), onclick: () => show('accounts') }),
+      // Wallet sync is used daily, so it keeps its own one-tap button
+      el('button', { class: 'icon-btn', 'aria-label': 'Import Wallet notifications',
+        onclick: importWalletNotifications,
+        html: '<svg viewBox="0 0 24 24"><path d="M19.5 9.5A8 8 0 0 0 5.2 7.4"/>' +
+          '<path d="M5 3.5v4h4"/><path d="M4.5 14.5a8 8 0 0 0 14.3 2.1"/>' +
+          '<path d="M19 20.5v-4h-4"/></svg>' }),
       el('button', { class: 'icon-btn', 'aria-label': 'More', onclick: openHomeMenu,
         html: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/>' +
           '<circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>' })
@@ -322,13 +328,13 @@ function openCategoryDetail(cat, range, rangeLabel) {
   }, { tall: true });
 }
 
-/** Home's ⋯: the things that used to be four unlabeled icons in the title row. */
+/** Home's ⋯: Search, Hide amounts and Arrange, which used to be icons in the title
+    row. Wallet sync keeps its own button there. */
 function openHomeMenu() {
   openSheet('Home', (body, api) => {
     const item = (icon, label, fn) => el('button', { class: 'pick-row', onclick: () => { api.close(); fn(); } }, [
       el('span', { class: 'menu-icon', text: icon }), el('span', { text: label })]);
     body.append(
-      item('📲', 'Import Wallet notifications', importWalletNotifications),
       item('🔍', 'Search', openGlobalSearch),
       item(privacyCfg().on ? '👁' : '🙈', privacyCfg().on ? 'Show amounts' : 'Hide amounts', togglePrivacy),
       item('↕️', 'Arrange Home', () => openArrangeSheet('dashboard'))

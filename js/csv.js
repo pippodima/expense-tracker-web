@@ -81,6 +81,7 @@ const CSV = (() => {
     let str = String(s).trim();
     if (!str) return null;
     let negative = false;
+    str = str.replace(/\u2212/g, '-');             // a typographic minus, as the app shows it
     if (/^\(.*\)$/.test(str)) { negative = true; str = str.slice(1, -1); }
     str = str.replace(/[€$£\s]/g, '');
     if (str.startsWith('+')) str = str.slice(1);
