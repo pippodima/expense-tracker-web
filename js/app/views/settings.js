@@ -73,9 +73,11 @@ function renderSettings() {
         'The app makes no network calls, so it cannot fetch rates for you.'
       ]);
       topic('Importing', [
-        'Settings \u2192 Import transactions takes a CSV or JSON export from almost any bank ' +
-        'or money app. Columns are detected from their names and their contents, so unnamed ' +
-        'or unusual files usually still work \u2014 you confirm before anything is added.',
+        'Settings \u2192 Import \u2192 Import a file takes an Excel, CSV or JSON export from ' +
+        'almost any bank or money app, your Wallet notifications, a yearly budget sheet or a ' +
+        'backup, and works out which it is. Columns are detected from their names and their ' +
+        'contents, so unnamed or unusual files usually still work \u2014 you confirm before ' +
+        'anything is added.',
         'If the file has its own category column, matching names are reused and the rest can ' +
         'be created in one step. Re-importing the same file is safe: duplicates are skipped.'
       ]);
@@ -230,41 +232,26 @@ function renderSettings() {
     }));
 
   /* ---------- Import (bank sync + CSV) ---------- */
-  root.append(settingsSection('import', '📥', 'Import transactions',
-    reviewN > 0 ? reviewN + ' waiting for a category' : 'Wallet · Bank sync · CSV', (b) => {
+  root.append(settingsSection('import', '📥', 'Import',
+    reviewN > 0 ? reviewN + ' waiting for a category' : 'Bank exports · Wallet · Excel · CSV', (b) => {
       const walletAt = DB.state.meta.walletImportedAt;
-      b.append(el('div', { class: 'sub-title', text: 'Wallet notifications' }),
+      // Native append() prints a null as the text "null", so absent parts are filtered
+      b.append(...[
         el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-          'Pick the text file your Wallet notifications are saved to. Only new payments are ' +
-          'added — import the same file as often as you like. Each card goes to the account ' +
-          'with its name, created the first time a card shows up.' +
-          (walletAt ? ' Last import: ' + new Date(walletAt).toLocaleDateString('it-IT',
-            { day: 'numeric', month: 'short' }) + '.' : '') }),
-        el('button', { class: 'btn block primary', text: 'Import Wallet notifications',
-          onclick: importWalletNotifications }),
-        el('hr', { class: 'sep' }),
-        el('div', { class: 'sub-title', text: 'Statement file' }),
-        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-          'Paste your bank statement into a text file, convert it with sync/paste_to_sync.py ' +
-          '(runs on this phone in a-Shell — see sync/README.md), then import the result here. ' +
-          'Re-imports merge — never duplicate.' }),
-        el('button', { class: 'btn block', text: 'Import statement file',
-          onclick: importBankSync }));
+          'A bank or card export, your Wallet notifications, a yearly budget sheet or a ' +
+          'backup, as Excel, CSV or JSON. The app works out what the file is, and ' +
+          'importing the same file again never makes duplicates.' }),
+        el('button', { class: 'btn block primary', text: 'Import a file', onclick: importAnyFile }),
+        walletAt ? el('p', { class: 'muted', style: 'margin-top:8px', text: 'Wallet notifications last ' +
+          'imported ' + new Date(walletAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) +
+          '. The sync button on Home does it in one tap.' }) : null,
+        el('button', { class: 'btn block ghost', text: 'What can I import?', onclick: openImportHelp })
+      ].filter(Boolean));
       if (reviewN > 0) {
         b.append(el('div', { class: 'spacer' }),
           el('button', { class: 'btn block', text: 'Review queue (' + reviewN + ')',
             onclick: openReviewSheet }));
       }
-      b.append(el('hr', { class: 'sep' }),
-        el('div', { class: 'sub-title', text: 'Any bank or app export' }),
-        el('button', { class: 'btn block', text: 'Import CSV or JSON', onclick: openCsvWizard }),
-        el('hr', { class: 'sep' }),
-        el('div', { class: 'sub-title', text: 'Yearly budget sheet' }),
-        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:8px', text:
-          'A spreadsheet with your categories down the side and the months across: an Excel ' +
-          'workbook (.xlsx), a sheet saved as CSV, or a year exported from Stats. Each amount ' +
-          'becomes a month\'s total.' }),
-        el('button', { class: 'btn block', text: 'Import a yearly sheet', onclick: openGridImport }));
       if (DB.state.presets.length) {
         b.append(el('div', { class: 'muted', style: 'margin-top:10px', text: 'Saved presets:' }));
         DB.state.presets.forEach((p) => {

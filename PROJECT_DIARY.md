@@ -129,6 +129,10 @@ selector (auto day/month/year bucketing). Shows summary tiles (In / Out / Net / 
 **Income vs Expenses** grouped bars, a **Net over time** line (with zero baseline for negative
 months), and a tappable **Spending by category** donut.
 
+**Import (one button):** Settings → Import → **Import a file** takes any file — a bank
+export, Wallet notifications, a yearly sheet, a statement file or a backup, as Excel, CSV,
+JSON or text — and `routeImportFile()` sends it to the right flow by its contents.
+
 **CSV import:** file picker → column-mapping step (auto-detects Italian/English headers),
 supports single signed-amount *and* separate debit/credit layouts, DD/MM/YYYY parsing,
 sign inversion, **duplicate detection** on re-import (date + amount + description), and
@@ -168,8 +172,8 @@ link, since the Lock Screen only accepts widgets).
 **Statement import (buddybank / UniCredit, phone-only):** `sync/paste_to_sync.py` runs **on the
 iPhone** in the free a-Shell (or iSH) terminal app — no Mac, no server, no API, no keys. You
 copy the transaction list out of the bank app, paste it into a text file, and the script turns
-it into `bank-sync-YYYY-MM-DD.json`; the app imports it under Settings → Import transactions →
-**Import statement file**. Every row carries a stable `externalId`, so the import
+it into `bank-sync-YYYY-MM-DD.json`; the app imports it with Settings → Import →
+**Import a file**. Every row carries a stable `externalId`, so the import
 **upserts** — re-importing the same file is idempotent, manual entries (no externalId) are
 untouched, and a bank row matching a manual entry by date+amount is *adopted* rather than
 duplicated. Unmatched descriptions land in **Uncategorized** and a **review queue** (Home
@@ -178,7 +182,7 @@ that immediately sweeps the rest of the queue. (The earlier GoCardless PSD2 API 
 removed in Chapter 21 — this converter is the workflow actually in use.)
 
 **Notification log import (Wallet + buddybank app):** an iOS automation appends Wallet and
-buddybank app notifications to one text file; Home's ↻ button (or Settings → Import transactions)
+buddybank app notifications to one text file; Home's ↻ button (or Settings → Import → Import a file)
 re-reads the whole file. Only payments are imported: Wallet amounts and the bank's `conferma op.`
 confirmations; stamps, card messages and 3-D Secure approval requests are skipped and counted.
 A payment seen by both Wallet and the bank app becomes one transaction. If you change an
@@ -230,9 +234,9 @@ These have been discussed or are natural next steps — nothing here is committe
 - Search & filters on the Stats page; export the current Stats view.
 - Multi-currency (currently EUR-only).
 - Per-category budgets (in addition to the overall monthly budget).
-- **A simpler app** (`docs/design/simpler-app.md`): phases 1 (the budget-first Home) and 2
-  (quick fixes) are built. Next: one Import button, Settings as grouped lists, then calmer
-  Stats and Activity.
+- **A simpler app** (`docs/design/simpler-app.md`): phases 1–3 (the budget-first Home, quick
+  fixes, one Import button) are built. Next: Settings as grouped lists, then calmer Stats and
+  Activity.
 - Transfer-between-accounts as a first-class transaction type.
 - Optional passcode / Face ID gate (client-side only).
 
@@ -1968,3 +1972,36 @@ New `tests/format.test.js` covers grouping, the minus sign and reading it back. 
 app at 375 px: Stats Overview for December 2025 (tiles, comparison card, the one-line note in
 place of the charts), Trends, the year table (`−6.588`, `3.192`), Activity, and Accounts
 without the +. Cache `v66`.
+
+### Chapter 64 — One Import button (2026-12-07)
+Phase 3 of `docs/design/simpler-app.md`. Settings → Import had five buttons: Import CSV or
+JSON, Import a yearly sheet, Import statement file, Import Wallet notifications, and (under
+Backup) Import backup. You had to know what kind of file you held before you could pick one.
+
+- **One button, Import a file.** It takes `.csv`, `.json`, `.txt` and `.xlsx`. `importKind()`
+  looks at the contents, not the name:
+  - an Excel zip (or an old `.xls`, so it can say why it can't be read) → Excel;
+  - JSON with `app: 'expense-tracker'` or the encrypted marker → backup restore (merge or
+    replace, as before);
+  - JSON with `kind: 'bank-sync'` → the statement-file import;
+  - other JSON → the column mapper;
+  - text with `Titolo:`/`Title:` and `Data:`/`Date:` lines → Wallet notifications;
+  - everything else is CSV: a yearly grid goes to the grid wizard, the rest to the mapper.
+- **"What can I import?"** opens a sheet with one short paragraph per kind, in place of the
+  paragraphs that used to sit above each button.
+- **Getting started** uses the same button ("A bank export, Excel or CSV — the app works out
+  what it is").
+- **Wallet keeps its shortcut.** Home's sync button still imports the notification file in one
+  tap; Settings says when it last ran.
+- **Gone:** `openCsvWizard`, `openGridImport` and `importBankSync`. The plan said to keep them
+  as internal entry points, but nothing called them any more. The backup importer's body
+  became `handleBackupText(text)` so the router can call it with a file it has already read.
+- Detecting a Wallet log by its header lines, rather than by running the Wallet parser, keeps
+  the check cheap and means a CSV with a "Data" column never looks like one.
+
+New `tests/import-route.test.js` runs the real `importKind` on 13 samples: xlsx by header
+(also renamed), old xls, plain and encrypted backups, bank-sync, other JSON, broken JSON,
+Wallet logs in Italian and English, a bank CSV, a yearly sheet as CSV, and a CSV whose first
+line starts with "Data:". In the app at 375 px: the Import section, the help sheet, and a Wallet
+log, a backup, a CSV, a JSON array and the real `Budget annuale 2025.xlsx` each reaching the
+right flow (handlers stubbed, so no data changed). Cache `v67`.

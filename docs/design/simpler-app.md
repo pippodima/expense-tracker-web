@@ -1,6 +1,6 @@
 # Plan: a budget-first Home, and a calmer app
 
-*Status: phases 1–2 built (diary Chapters 62–63); phases 3–5 to do. Written 2026-12-07. The plan comes from walking every
+*Status: phases 1–3 built (diary Chapters 62–64); phases 4–5 to do. Written 2026-12-07. The plan comes from walking every
 screen at iPhone size (375 × 812, dark mode) with the 2025 test workbook imported, an 800 €
 daily budget, and six December expenses. Open choices are marked **▶ Decide**, each with a
 recommendation.*
@@ -212,7 +212,9 @@ One `importAnyFile()` picks the file, then routes it. Every route already exists
 - Getting started's "Import your history" and the ⋯ menu both point to `importAnyFile()`.
   Wallet import can keep a direct shortcut there.
 - `openCsvWizard`, `importBankSync`, `importWalletNotifications` and `openGridImport`
-  stay as internal entry points. Only the buttons go.
+  stay as internal entry points. Only the buttons go. *(Built: only
+  `importWalletNotifications` stayed, for Home's sync button; the others had no callers left
+  and were removed.)*
 - **Tests:** a routing table test that feeds a sample of each kind through the detector
   and checks the route. The fixtures already exist in `wallet.test.js`, `grid.test.js`
   and `xlsx.test.js`.

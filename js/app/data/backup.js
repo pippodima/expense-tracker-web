@@ -23,75 +23,79 @@ async function exportJSON() {
 }
 
 function importJSON() {
-  pickFile('.json,application/json', async (text) => {
-    let data;
-    try { data = JSON.parse(text); } catch { return toast('Not a valid JSON file'); }
-    // Encrypted backup: ask for the password, then continue as normal.
-    if (data && data.app === ENC_MAGIC) {
-      const pw = await askPassword('Encrypted backup',
-        'This file is password-protected. Enter the password you used when exporting it.',
-        'Decrypt', false);
-      if (!pw) return;
-      try {
-        data = JSON.parse(await decryptPayload(data, pw));
-      } catch {
-        return toast('Wrong password, or the file is damaged');
-      }
+  pickFile('.json,application/json', (text) => handleBackupText(text));
+}
+
+/** A backup file's text (plain or encrypted): asks to merge or replace. Also reached
+    from Import a file, which recognises a backup by its contents. */
+async function handleBackupText(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return toast('Not a valid JSON file'); }
+  // Encrypted backup: ask for the password, then continue as normal.
+  if (data && data.app === ENC_MAGIC) {
+    const pw = await askPassword('Encrypted backup',
+      'This file is password-protected. Enter the password you used when exporting it.',
+      'Decrypt', false);
+    if (!pw) return;
+    try {
+      data = JSON.parse(await decryptPayload(data, pw));
+    } catch {
+      return toast('Wrong password, or the file is damaged');
     }
-    // A bank-sync file also has transactions[]+accounts[] but a different shape —
-    // route it to the bank importer instead of storing its raw rows as a backup.
-    if (data && data.kind === 'bank-sync') {
-      toast('That’s a bank sync file — importing it the right way');
-      return handleBankSyncData(data);
-    }
-    if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.accounts)) {
-      return toast('Not an Expense Tracker backup');
-    }
-    openSheet('Import backup', (body, api) => {
-      body.append(
-        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text:
-          `This file has ${data.transactions.length} transactions and ${data.accounts.length} accounts. ` +
-          'Combine it with what’s already on this device, or replace everything?' }),
-        el('button', {
-          class: 'btn block primary', text: 'Merge with current data',
-          onclick: async () => {
-            api.close();
-            const res = await mergeBackup(data);
-            await repairData();
-            focusLatestData();
-            openSheet('Backup merged', (b2, a2) => {
-              b2.append(el('div', { class: 'import-summary card', html:
-                `<span class="ok">${res.added} new transactions added</span><br>` +
-                `<span class="dup">${res.skipped} already present (skipped)</span><br>` +
-                (res.newCats ? `${res.newCats} new categories<br>` : '') +
-                (res.newAccts ? `${res.newAccts} new accounts<br>` : '') +
-                (res.newRules ? `${res.newRules} new rules` : 'No new rules')
-              }),
-              el('button', { class: 'btn block', text: 'Done', onclick: () => { a2.close(); render(); } }));
-            });
-            render();
-          }
-        }),
-        el('p', { class: 'muted', style: 'text-align:center;margin:10px 0;font-size:0.8rem', text:
-          'Merge keeps both sets, matches categories & accounts by name, and skips duplicate transactions.' }),
-        el('hr', { class: 'sep' }),
-        el('button', {
-          class: 'btn block danger', text: 'Replace everything',
-          onclick: async () => {
-            api.close();
-            if (!(await confirmSheet(
-              'Replace ALL data on this device with the backup? Your current data here is lost.',
-              'Replace all data', true))) return;
-            await DB.replaceAll(data);
-            await DB.setMeta('changesSinceBackup', 0);
-            await DB.setMeta('installedAt', Date.now());
-            await repairData();
-            focusLatestData();
-            toast('Backup restored'); render();
-          }
-        })
-      );
-    });
+  }
+  // A bank-sync file also has transactions[]+accounts[] but a different shape —
+  // route it to the bank importer instead of storing its raw rows as a backup.
+  if (data && data.kind === 'bank-sync') {
+    toast('That’s a bank sync file — importing it the right way');
+    return handleBankSyncData(data);
+  }
+  if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.accounts)) {
+    return toast('Not an Expense Tracker backup');
+  }
+  openSheet('Import backup', (body, api) => {
+    body.append(
+      el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text:
+        `This file has ${data.transactions.length} transactions and ${data.accounts.length} accounts. ` +
+        'Combine it with what’s already on this device, or replace everything?' }),
+      el('button', {
+        class: 'btn block primary', text: 'Merge with current data',
+        onclick: async () => {
+          api.close();
+          const res = await mergeBackup(data);
+          await repairData();
+          focusLatestData();
+          openSheet('Backup merged', (b2, a2) => {
+            b2.append(el('div', { class: 'import-summary card', html:
+              `<span class="ok">${res.added} new transactions added</span><br>` +
+              `<span class="dup">${res.skipped} already present (skipped)</span><br>` +
+              (res.newCats ? `${res.newCats} new categories<br>` : '') +
+              (res.newAccts ? `${res.newAccts} new accounts<br>` : '') +
+              (res.newRules ? `${res.newRules} new rules` : 'No new rules')
+            }),
+            el('button', { class: 'btn block', text: 'Done', onclick: () => { a2.close(); render(); } }));
+          });
+          render();
+        }
+      }),
+      el('p', { class: 'muted', style: 'text-align:center;margin:10px 0;font-size:0.8rem', text:
+        'Merge keeps both sets, matches categories & accounts by name, and skips duplicate transactions.' }),
+      el('hr', { class: 'sep' }),
+      el('button', {
+        class: 'btn block danger', text: 'Replace everything',
+        onclick: async () => {
+          api.close();
+          if (!(await confirmSheet(
+            'Replace ALL data on this device with the backup? Your current data here is lost.',
+            'Replace all data', true))) return;
+          await DB.replaceAll(data);
+          await DB.setMeta('changesSinceBackup', 0);
+          await DB.setMeta('installedAt', Date.now());
+          await repairData();
+          focusLatestData();
+          toast('Backup restored'); render();
+        }
+      })
+    );
   });
 }
 

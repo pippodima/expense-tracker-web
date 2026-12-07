@@ -3,14 +3,6 @@
 
 /* ======================= Statement file import ======================= */
 
-function importBankSync() {
-  pickFile('.json,application/json', (text) => {
-    let data;
-    try { data = JSON.parse(text); } catch { return toast('Not a valid JSON file'); }
-    handleBankSyncData(data);
-  });
-}
-
 /** The Wallet notification log (see js/wallet.js). The file only grows, so the whole
     thing is re-read every time and the externalId upsert keeps it idempotent. */
 function importWalletNotifications() {

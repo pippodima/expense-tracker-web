@@ -231,28 +231,9 @@ async function readWorkbook(bytes, filename) {
   }
 }
 
-const NO_GRID = 'No month columns found: the sheet needs a row from January to December';
-
 /* ======================= The wizard ======================= */
 
-/** Settings → Import → "Import a yearly sheet". The ordinary CSV import routes
-    here too when the file turns out to be a grid. */
-function openGridImport() {
-  if (DB.state.accounts.length === 0) return toast('Create an account first');
-  pickFile('.xlsx,.csv,.txt,text/csv,text/plain', async (text, filename, bytes) => {
-    if (isExcelFile(bytes, filename)) {
-      const sheets = await readWorkbook(bytes, filename);
-      if (!sheets) return;
-      const grid = Detect.detectWorkbookGrid(sheets, filename);
-      return grid ? openGridWizard(grid, filename) : toast(NO_GRID);
-    }
-    const parsed = CSV.parse(text);
-    const grid = parsed.rows.length ? Detect.detectGrid(parsed.rows, filename) : null;
-    if (!grid) return toast(NO_GRID);
-    openGridWizard(grid, filename);
-  });
-}
-
+/** Import a file routes here when the file is a yearly sheet (see routeImportFile). */
 function openGridWizard(grid, filename) {
   if (grid.summary) {
     return toast('That looks like a summary sheet. Import the expenses and income sheets instead');

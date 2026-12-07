@@ -53,7 +53,7 @@ const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetW
   'tripTotals', 'tripBookedAhead', 'tripTagged', 'openTripAttachSheet',
   'handleWalletText', 'walletAccountMap', 'applyBankSync',
   'enableDragClose', 'typingIn', 'lowerKeyboard', 'openAssignSheet',
-  'openGridImport', 'openGridWizard', 'openGridMapping', 'planGridLines', 'gridCreations',
+  'importAnyFile', 'importKind', 'routeImportFile', 'handleBackupText', 'openGridWizard', 'openGridMapping', 'planGridLines', 'gridCreations',
   'gridTransactions', 'gridDiff', 'gridBusyMonths', 'buildList', 'openDayDetail',
   'detectSubscriptions', 'frequentTransactions', 'txWhen', 'readWorkbook'];
 /* Not guardable here: regex literals (catEmojiFor) read as identifiers because the

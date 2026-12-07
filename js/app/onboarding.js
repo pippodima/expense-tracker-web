@@ -26,8 +26,8 @@ function setupSteps() {
       go: () => openTxSheet(null) }),
     step({ key: 'import', essential: false, done: !!m.everImported,
       title: 'Import your bank history',
-      hint: 'A CSV or JSON export \u2014 columns are detected for you. Optional.',
-      go: openCsvWizard })
+      hint: 'A bank export, Excel or CSV \u2014 the app works out what it is. Optional.',
+      go: importAnyFile })
   ];
 }
 

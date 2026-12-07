@@ -75,65 +75,117 @@ function planImportCategories(rawNames, cats) {
 
 /** Import any bank CSV or another app's JSON export: the shape is worked out
     from the header names *and* the values, then shown for confirmation. */
-function openCsvWizard() {
-  if (DB.state.accounts.length === 0) return toast('Create an account first');
-  pickFile('.csv,.json,.txt,.xlsx,text/csv,application/json,text/plain', async (text, filename, bytes) => {
-    let rows = null;
-    if (isExcelFile(bytes, filename)) {
-      const sheets = await readWorkbook(bytes, filename);
-      if (!sheets) return;
-      // A yearly budget has its own wizard; otherwise the first sheet with data is
-      // a list of transactions, read like a CSV
-      const grid = Detect.detectWorkbookGrid(sheets, filename);
-      if (grid) return openGridWizard(grid, filename);
-      const sheet = sheets.find((s) => s.rows.some((r) => r.filter((c) => c !== '').length >= 2));
-      if (!sheet) return toast('That workbook has no rows to import');
-      rows = sheet.rows.map((r) => r.map((c) => String(c)))
-        .filter((r) => r.some((c) => c.trim() !== ''));
-      const hdr = Detect.findHeaderRow(rows);
-      if (hdr.headerIndex > 0) rows = rows.slice(hdr.headerIndex);
-      else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => 'Column ' + (i + 1)), ...rows];
-      if (rows.length < 2 || rows[0].length < 2) return toast('Could not find columns in that file');
-      return openMappingSheet(rows, filename);
-    }
-    const trimmed = text.trim();
+/* ---- One way in for every file ----
+   The app already recognises what a file is by its contents, so there's one
+   "Import a file" button instead of five. Each kind goes to the importer it always
+   had: a Wallet notification log, a bank-sync statement, an app backup, a yearly
+   budget sheet (Excel or CSV), or any other bank or app export (Excel, CSV or JSON),
+   which opens the column mapper. */
+// Named rather than quoted inside importKind: the tests find a function's end by
+// counting braces, and a quoted one would throw the count off
+const OPEN_BRACE = String.fromCharCode(123);
+const IMPORT_ACCEPT = '.csv,.json,.txt,.xlsx,text/csv,application/json,text/plain';
 
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-      let json;
-      try { json = JSON.parse(trimmed); } catch { return toast('That JSON could not be read'); }
-      // Our own formats have dedicated importers
-      if (json && json.kind === 'bank-sync') return handleBankSyncData(json);
-      if (json && json.app === 'expense-tracker') {
-        return toast('That is an app backup — use Backup → Import backup');
-      }
-      const records = Detect.findRecordArray(json);
-      if (!records || !records.length) return toast('No transactions found in that JSON');
-      // Flatten objects to rows so the same mapping UI works for JSON and CSV
-      const keys = [...records.reduce((set, r) => {
-        Object.keys(r || {}).forEach((k) => {
-          if (r[k] === null || typeof r[k] !== 'object') set.add(k);
-        });
-        return set;
-      }, new Set())];
-      rows = [keys, ...records.map((r) => keys.map((k) => (r && r[k] != null ? String(r[k]) : '')))];
-    } else {
-      const parsed = CSV.parse(text);
-      if (!parsed.rows.length) return toast('Could not read that file');
-      // A yearly sheet (categories × months) has its own wizard
-      const grid = Detect.detectGrid(parsed.rows, filename);
-      if (grid) return openGridWizard(grid, filename);
-      rows = parsed.rows;
-      // Drop preamble junk above the real header (many banks add account info)
-      const hdr = Detect.findHeaderRow(rows);
-      if (hdr.headerIndex > 0) rows = rows.slice(hdr.headerIndex);
-      else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => 'Column ' + (i + 1)), ...rows];
-    }
+function importAnyFile() {
+  pickFile(IMPORT_ACCEPT, (text, filename, bytes) => routeImportFile(text, filename, bytes));
+}
 
-    if (!rows || rows.length < 2 || rows[0].length < 2) {
-      return toast('Could not find columns in that file');
-    }
-    openMappingSheet(rows, filename);
+/** A Wallet notification log: blocks of "Titolo:/Corpo:/Data:" lines (or English). */
+const looksLikeWalletLog = (text) =>
+  /^\s*(?:titolo|title|corpo|body)\s*:/im.test(text) && /^\s*(?:data|date)\s*:/im.test(text);
+
+/** What kind of file this is, from its contents alone. Pure, so it's tested:
+    'excel' | 'backup' | 'bank-sync' | 'json' | 'bad-json' | 'wallet' | 'csv'. */
+function importKind(text, filename, bytes) {
+  if (isExcelFile(bytes, filename)) return 'excel';
+  const trimmed = String(text || '').trim();
+  if (trimmed.charAt(0) === OPEN_BRACE || trimmed.charAt(0) === '[') {
+    let json;
+    try { json = JSON.parse(trimmed); } catch { return 'bad-json'; }
+    if (json && (json.app === 'expense-tracker' || json.app === ENC_MAGIC)) return 'backup';
+    if (json && json.kind === 'bank-sync') return 'bank-sync';
+    return 'json';
+  }
+  if (looksLikeWalletLog(trimmed)) return 'wallet';
+  return 'csv';
+}
+
+/** The paragraphs each import button used to carry, kept for whoever wants them. */
+function openImportHelp() {
+  openSheet('What can I import?', (body) => {
+    const item = (title, text) => [el('div', { class: 'help-h', text: title }),
+      el('p', { class: 'help-p muted', text })];
+    body.append(
+      ...item('Any bank or app export', 'A CSV, Excel or JSON file from almost any bank or ' +
+        'money app. The columns are recognised for you; check them once and save the ' +
+        'mapping for next time. Rows you already have are skipped.'),
+      ...item('Wallet notifications', 'The text file your Wallet notifications are saved to. ' +
+        'Only new payments are added, so import the same file as often as you like. Each card ' +
+        'goes to the account with its name, created the first time a card shows up.'),
+      ...item('A yearly budget sheet', 'A spreadsheet with your categories down the side and ' +
+        'the months across: an Excel workbook, a sheet saved as CSV, or a year exported from ' +
+        'Stats. Each amount becomes a month\u2019s total.'),
+      ...item('A statement file', 'Your bank statement pasted into a text file and converted ' +
+        'with sync/paste_to_sync.py (it runs on this phone in a-Shell; see sync/README.md). ' +
+        'Re-imports merge, never duplicate.'),
+      ...item('A backup', 'A backup exported from this app, plain or encrypted. You choose ' +
+        'whether to merge it with what\u2019s here or replace everything.')
+    );
   });
+}
+
+async function routeImportFile(text, filename, bytes) {
+  const kind = importKind(text, filename, bytes);
+  if (kind === 'backup') return handleBackupText(text);
+  if (kind === 'wallet') return handleWalletText(text);
+  if (kind === 'bad-json') return toast('That JSON could not be read');
+  if (DB.state.accounts.length === 0) return toast('Create an account first');
+  if (kind === 'bank-sync') return handleBankSyncData(JSON.parse(text.trim()));
+
+  let rows = null;
+  if (kind === 'excel') {
+    const sheets = await readWorkbook(bytes, filename);
+    if (!sheets) return;
+    // A yearly budget has its own wizard; otherwise the first sheet with data is
+    // a list of transactions, read like a CSV
+    const grid = Detect.detectWorkbookGrid(sheets, filename);
+    if (grid) return openGridWizard(grid, filename);
+    const sheet = sheets.find((s) => s.rows.some((r) => r.filter((c) => c !== '').length >= 2));
+    if (!sheet) return toast('That workbook has no rows to import');
+    rows = sheet.rows.map((r) => r.map((c) => String(c)))
+      .filter((r) => r.some((c) => c.trim() !== ''));
+    const hdr = Detect.findHeaderRow(rows);
+    if (hdr.headerIndex > 0) rows = rows.slice(hdr.headerIndex);
+    else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => 'Column ' + (i + 1)), ...rows];
+  } else if (kind === 'json') {
+    const json = JSON.parse(text.trim());
+    const records = Detect.findRecordArray(json);
+    if (!records || !records.length) return toast('No transactions found in that JSON');
+    // Flatten objects to rows so the same mapping UI works for JSON and CSV
+    const keys = [...records.reduce((set, r) => {
+      Object.keys(r || {}).forEach((k) => {
+        if (r[k] === null || typeof r[k] !== 'object') set.add(k);
+      });
+      return set;
+    }, new Set())];
+    rows = [keys, ...records.map((r) => keys.map((k) => (r && r[k] != null ? String(r[k]) : '')))];
+  } else {
+    const parsed = CSV.parse(text);
+    if (!parsed.rows.length) return toast('Could not read that file');
+    // A yearly sheet (categories × months) has its own wizard
+    const grid = Detect.detectGrid(parsed.rows, filename);
+    if (grid) return openGridWizard(grid, filename);
+    rows = parsed.rows;
+    // Drop preamble junk above the real header (many banks add account info)
+    const hdr = Detect.findHeaderRow(rows);
+    if (hdr.headerIndex > 0) rows = rows.slice(hdr.headerIndex);
+    else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => 'Column ' + (i + 1)), ...rows];
+  }
+
+  if (!rows || rows.length < 2 || rows[0].length < 2) {
+    return toast('Could not find columns in that file');
+  }
+  openMappingSheet(rows, filename);
 }
 
 function openMappingSheet(rows, filename) {
