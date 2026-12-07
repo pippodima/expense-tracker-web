@@ -86,11 +86,10 @@ h2 { font-size: 1.05rem; }
 }
 .card h2 {
   margin-bottom: 12px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
+  font-size: 0.98rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  color: var(--ink);
 }
 
 /* ============ Bottom tab bar ============ */
@@ -468,6 +467,33 @@ body[data-view="settings"] .fab-corner { display: none; }
 }
 .refund-block { margin-top: 12px; }
 
+/* Activity: one block per day, hairlines between rows (starting at the text) */
+.tx-group {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.tx-group .swipe-wrap { border-radius: 0; margin-bottom: 0; }
+.tx-group .tx-row { border: 0; border-radius: 0; margin: 0; min-height: 52px; padding: 8px 14px; }
+.tx-group .swipe-wrap + .swipe-wrap::after {
+  content: ''; position: absolute; top: 0; left: 64px; right: 0; z-index: 2;
+  border-top: 1px solid var(--hairline); pointer-events: none;
+}
+/* An imported month, folded to one row */
+.tx-month {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 10px 14px; min-height: 56px; margin-top: 14px;
+}
+.tx-month:active { background: var(--surface-2); }
+.tx-month.open { margin-bottom: 6px; }
+.tx-month-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tx-month-title { font-size: 0.92rem; font-weight: 600; }
+.tx-month-sub { font-size: 0.75rem; color: var(--muted); }
+.tx-month-amt { font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tx-month-chev { color: var(--muted); font-size: 1.05rem; }
+
 /* Swipe-to-reveal actions on transaction rows */
 .swipe-wrap {
   position: relative;
@@ -665,7 +691,7 @@ body[data-view="settings"] .fab-corner { display: none; }
 /* Same control with more tabs than fit: sizes to content, scrolls if it must */
 .seg-scroll { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .seg-scroll::-webkit-scrollbar { display: none; }
-.seg-scroll button { flex: 1 0 auto; padding: 0 12px; font-size: 0.78rem; white-space: nowrap; }
+.seg-scroll button { flex: 1 0 auto; padding: 0 9px; font-size: 0.78rem; white-space: nowrap; }
 
 .budget-why { font-size: 0.76rem; line-height: 1.45; margin-top: 8px; text-align: center; }
 
@@ -816,8 +842,7 @@ body[data-view="settings"] .fab-corner { display: none; }
 .sect-body { display: none; padding: 2px 16px 18px; }
 .sect-body.show { display: block; }
 .sub-title {
-  font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.05em; color: var(--muted); margin-bottom: 8px;
+  font-size: 0.88rem; font-weight: 650; color: var(--ink); margin-bottom: 8px;
 }
 
 /* Categories as a compact 2-column grid */
@@ -1149,8 +1174,7 @@ body[data-view="settings"] .fab-corner { display: none; }
 
 /* Section headings inside a picker list */
 .pick-group {
-  font-size: 0.7rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.06em;
+  font-size: 0.8rem; font-weight: 600;
   padding: 14px 0 4px;
 }
 
@@ -1434,6 +1458,7 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
 .privacy-all .trip-amt,
 .privacy-all .cal-amt,
 .privacy-all .tx-day span:last-child,
+.privacy-all .tx-month-amt,
 .privacy-all .l-val {
   filter: blur(7px);
   transition: filter 0.18s ease;
@@ -1474,7 +1499,7 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
 .year-step-y { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: center; }
 .year-sub { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--ink-2); margin-top: 4px; }
 .year-sub-val { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
-.year-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+.year-label { font-size: 0.82rem; font-weight: 600;
   color: var(--muted); margin: 16px 0 6px; }
 .yt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; }
 .year-table { border-collapse: separate; border-spacing: 0; font-size: 0.78rem; width: max-content; min-width: 100%; }

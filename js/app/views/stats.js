@@ -86,7 +86,38 @@ function renderStats() {
     arrangeable ? el('div', { class: 'title-right' }, [arrangeButton(arrangeable)]) : null
   ]));
 
-  // One control row: ‹ period pill › — the pill opens the range picker
+  // Sub-tabs first, so they stay put while the control under them changes
+  const vseg = el('div', { class: 'seg seg-4 seg-scroll', style: 'margin-bottom:12px' });
+  [['overview', 'Overview'], ['trends', 'Trends'], ['calendar', 'Calendar'],
+   ['merchants', 'Places'], ['trips', 'Trips']].forEach(([val, lbl]) => {
+    vseg.append(el('button', {
+      class: ui.stats.view === val ? 'active' : '', text: lbl,
+      onclick: () => { ui.stats.view = val; renderStats(); }
+    }));
+  });
+  root.append(vseg);
+  // On a narrow screen the bar scrolls: keep the open tab in sight
+  requestAnimationFrame(() => {
+    const a = vseg.querySelector('.active');
+    if (a && vseg.scrollWidth > vseg.clientWidth) {
+      vseg.scrollLeft = Math.max(0, a.offsetLeft - (vseg.clientWidth - a.offsetWidth) / 2);
+    }
+  });
+
+  // Only the control that does something here: Trends has its own 6/12/24 window,
+  // Calendar steps a month at a time, the rest take the period
+  if (ui.stats.view === 'calendar') root.append(statsMonthStepper());
+  else if (ui.stats.view !== 'trends') root.append(statsPeriodBar(rg));
+
+  if (ui.stats.view === 'trends') return statsTrends(root);
+  if (ui.stats.view === 'calendar') return statsCalendar(root);
+  if (ui.stats.view === 'merchants') return statsMerchants(root, rg, txs);
+  if (ui.stats.view === 'trips') return statsTrips(root, rg);
+  statsOverview(root, rg, txs, income, expense, days);
+}
+
+/** ‹ period pill › — the pill opens the range picker. */
+function statsPeriodBar(rg) {
   const nav = el('div', { class: 'month-nav' });
   if (rg.nav) {
     const prev = el('button', { class: 'mn-btn', text: '‹' });
@@ -102,24 +133,18 @@ function renderStats() {
     next.addEventListener('click', () => statsShift(1));
     nav.append(next);
   }
-  root.append(nav);
+  return nav;
+}
 
-  // View switcher — keeps Stats focused instead of one endless page
-  const vseg = el('div', { class: 'seg seg-4 seg-scroll', style: 'margin-bottom:12px' });
-  [['overview', 'Overview'], ['trends', 'Trends'], ['calendar', 'Calendar'],
-   ['merchants', 'Places'], ['trips', 'Trips']].forEach(([val, lbl]) => {
-    vseg.append(el('button', {
-      class: ui.stats.view === val ? 'active' : '', text: lbl,
-      onclick: () => { ui.stats.view = val; renderStats(); }
-    }));
-  });
-  root.append(vseg);
-
-  if (ui.stats.view === 'trends') return statsTrends(root);
-  if (ui.stats.view === 'calendar') return statsCalendar(root);
-  if (ui.stats.view === 'merchants') return statsMerchants(root, rg, txs);
-  if (ui.stats.view === 'trips') return statsTrips(root, rg);
-  statsOverview(root, rg, txs, income, expense, days);
+/** ‹ month › for the calendar, which is always one month whatever the period. */
+function statsMonthStepper() {
+  const nav = el('div', { class: 'month-nav' });
+  const prev = el('button', { class: 'mn-btn', text: '‹' });
+  const next = el('button', { class: 'mn-btn', text: '›' });
+  prev.addEventListener('click', () => statsShiftMonth(-1));
+  next.addEventListener('click', () => statsShiftMonth(1));
+  nav.append(prev, el('div', { class: 'mn-label', text: U.monthLabel(ui.stats.y, ui.stats.m0) }), next);
+  return nav;
 }
 
 function statsOverview(root, rg, txs, income, expense, days) {
@@ -231,14 +256,15 @@ function statsOverview(root, rg, txs, income, expense, days) {
       entries = [...byGroup.values(), ...loose];
     }
     entries.sort((a, b) => b.value - a.value);
-    let items = entries.map((e) => ({ id: e.id, value: e.value, label: e.label, icon: e.icon,
-      color: U.colorOf(e.colorKey) }));
-    if (items.length > 8) {
-      const rest = items.slice(7);
-      items = items.slice(0, 7);
-      items.push({ id: '__other', value: rest.reduce((s, d) => s + d.value, 0),
-        label: 'Other', icon: '•', color: '#898781' });
-    }
+    /* The donut and the list below it both show the top 7 and one "Other" slice. The
+       list's Other row opens into the rest, so twenty rows don't print by default. */
+    const { top, rest } = splitOther(entries);
+    const OTHER_FILL = '#898781';
+    const other = rest.length ? { id: '__other', value: rest.reduce((s, d) => s + d.value, 0),
+      label: 'Other (' + rest.length + ')', icon: '•', tint: 'var(--surface-2)', fill: OTHER_FILL } : null;
+    const items = [...top, ...(other ? [other] : [])].map((e) => ({ id: e.id, value: e.value,
+      label: e.id === '__other' ? 'Other' : e.label, icon: e.icon,
+      color: e.fill || U.colorOf(e.colorKey) }));
 
     // One card: donut + the full category list, which doubles as the legend
     // (the old separate legend + "All categories" card said the same thing twice)
@@ -276,15 +302,16 @@ function statsOverview(root, rg, txs, income, expense, days) {
     const bar = (e, opts) => el('button', {
       class: 'catbar' + (opts.sub ? ' sub' : '') + (opts.dim ? ' dim' : ''), onclick: opts.onclick
     }, [
-      el('span', { class: 'catbar-icon', text: e.icon, style: 'background:' + U.tintOf(e.colorKey) }),
+      el('span', { class: 'catbar-icon', text: e.icon, style: 'background:' + (e.tint || U.tintOf(e.colorKey)) }),
       el('div', { class: 'catbar-main' }, [
         el('div', { class: 'catbar-top' }, [
           el('span', { class: 'catbar-name', text: e.label }),
           el('span', { class: 'catbar-val', text: fmtEUR(e.value) })
         ]),
         el('div', { class: 'catbar-track' }, [
-          el('div', { class: 'catbar-fill', style: 'width:' + (maxV > 0 ? (e.value / maxV) * 100 : 0) +
-            '%;background:' + U.colorOf(e.colorKey) })
+          // "Other" can add up to more than the biggest category
+          el('div', { class: 'catbar-fill', style: 'width:' + (maxV > 0 ? Math.min(100, (e.value / maxV) * 100) : 0) +
+            '%;background:' + (e.fill || U.colorOf(e.colorKey)) })
         ])
       ]),
       el('span', { class: 'catbar-pct', text: (expense > 0 ? Math.round((e.value / expense) * 100) : 0) + '%' }),
@@ -300,20 +327,28 @@ function statsOverview(root, rg, txs, income, expense, days) {
         centerValue: fmtEUR(sel ? sel.value : expense)
       });
       list.innerHTML = '';
-      entries.forEach((e) => {
-        const dim = ui.stats.donutSel && ui.stats.donutSel !== e.id &&
-          items.some((d) => d.id === e.id);
+      const selId = ui.stats.donutSel;
+      const row = (e, dim, sub) => {
         if (!e.group) {
-          list.append(bar(e, { dim, onclick: () => openCat(e.cat) }));
+          list.append(bar(e, { dim, sub, onclick: () => openCat(e.cat) }));
           return;
         }
         const open = ui.stats.groupOpen.has(e.id);
-        list.append(bar(e, { dim, chev: open ? '⌄' : '›', onclick: () => {
+        list.append(bar(e, { dim, sub, chev: open ? '⌄' : '›', onclick: () => {
           if (open) ui.stats.groupOpen.delete(e.id); else ui.stats.groupOpen.add(e.id);
           draw();
         } }));
         if (open) e.children.forEach((c) => list.append(bar(c, { sub: true, onclick: () => openCat(c.cat) })));
-      });
+      };
+      top.forEach((e) => row(e, selId && selId !== e.id, false));
+      if (other) {
+        const open = !!ui.stats.otherOpen;
+        const dimRest = selId && selId !== '__other';
+        list.append(bar(other, { dim: dimRest, chev: open ? '⌄' : '›', onclick: () => {
+          ui.stats.otherOpen = !open; draw();
+        } }));
+        if (open) rest.forEach((e) => row(e, dimRest, true));
+      }
     };
     draw();
     donutCard.append(wrap, list);
@@ -327,6 +362,13 @@ function statsOverview(root, rg, txs, income, expense, days) {
     net: netBlock,
     categories: categoriesBlock
   });
+}
+
+/** The donut's split: up to 8 entries show as they are; past that, the top 7 and the
+    rest folded into one "Other". Entries arrive sorted biggest first. */
+function splitOther(entries, keep = 7) {
+  if (entries.length <= keep + 1) return { top: entries, rest: [] };
+  return { top: entries.slice(0, keep), rest: entries.slice(keep) };
 }
 
 /** An all-zero Overview has four very different causes and used to look

@@ -37,10 +37,8 @@ function renderTransactions() {
   root.innerHTML = '';
   const list = filteredTransactions();
 
-  root.append(el('div', { class: 'view-title' }, [
-    el('h1', { text: 'Transactions' }),
-    el('button', { class: 'btn small', text: 'Export CSV', onclick: () => exportCSV(list) })
-  ]));
+  // Export lives in the Filter sheet, where it says how many rows it will write
+  root.append(el('div', { class: 'view-title' }, [el('h1', { text: 'Transactions' })]));
 
   /* One row — search plus a Filter button — instead of three rows of controls
      before the first transaction. What's filtered is never hidden though: every
@@ -118,11 +116,19 @@ function renderTransactions() {
       selSort.value = ui.tx.sort;
       const from = el('input', { type: 'date', value: ui.tx.from });
       const to = el('input', { type: 'date', value: ui.tx.to });
+      const exportBtn = el('button', { class: 'btn block', onclick: () => exportCSV(filteredTransactions()) });
+      const drawExport = () => {
+        const n = filteredTransactions().length;
+        exportBtn.textContent = 'Export ' + (n === DB.state.transactions.length ? 'all ' : 'these ') +
+          n + ' as CSV';
+        exportBtn.disabled = n === 0;
+      };
+      drawExport();
       [['accountId', selAcct], ['categoryId', selCat], ['sort', selSort],
        ['from', from], ['to', to]].forEach(([key, ctl]) => {
         ctl.addEventListener('change', () => {
           ui.tx[key] = ctl.value; ui.tx.limit = 100;
-          drawFilterState(); refreshList();
+          drawFilterState(); refreshList(); drawExport();
         });
       });
       body.append(
@@ -138,7 +144,10 @@ function renderTransactions() {
             sort: 'date-desc', limit: 100 });
           api.close(); drawFilterState(); refreshList();
         } }),
-        el('button', { class: 'btn block primary', text: 'Done', onclick: api.close })
+        el('div', { class: 'spacer' }),
+        el('button', { class: 'btn block primary', text: 'Done', onclick: api.close }),
+        el('hr', { class: 'sep' }),
+        exportBtn
       );
     });
   }
@@ -152,37 +161,71 @@ function renderTransactions() {
   }
 }
 
+/** The list in sections: one per day, and one per month of monthly totals (a yearly
+    sheet's lines), each with its net. Sorted by amount, it's one plain section. */
+function txSections(list, byDate) {
+  if (!byDate) return [{ key: 'all', kind: 'plain', items: list, net: null }];
+  const out = [];
+  let cur = null;
+  list.forEach((t) => {
+    const monthly = isMonthlyTotal(t);
+    const key = monthly ? 'm:' + t.date.slice(0, 7) : t.date;
+    if (!cur || cur.key !== key) {
+      cur = { key, kind: monthly ? 'month' : 'day', date: t.date, items: [], net: 0 };
+      out.push(cur);
+    }
+    cur.items.push(t);
+    cur.net += t.type === 'transfer' ? 0 : t.type === 'income' ? t.amount : -t.amount;
+  });
+  out.forEach((sec) => { sec.net = Math.round(sec.net * 100) / 100; });
+  return out;
+}
+
+/** Draws the list: a heading and one block of rows per day. An imported month is one
+    row until tapped, so a year of monthly totals doesn't bury the real days. At most
+    ui.tx.limit rows are drawn; a folded month counts as one. */
 function buildList(wrap, list) {
   wrap.innerHTML = '';
   if (list.length === 0) {
     wrap.append(el('div', { class: 'empty', html: '<span class="big">🧾</span>No transactions match' }));
     return;
   }
-  const shown = list.slice(0, ui.tx.limit);
-  let curDay = null;
-  let dayTotal = 0;
-  const groupByDay = ui.tx.sort.startsWith('date');
-  const dayOf = (x) => (isMonthlyTotal(x) ? 'm:' + x.date.slice(0, 7) : x.date);
-  shown.forEach((t, i) => {
-    if (groupByDay && dayOf(t) !== curDay) {
-      curDay = dayOf(t);
-      const dayTxs = list.filter((x) => dayOf(x) === curDay);
-      dayTotal = dayTxs.reduce((s, x) => s +
-        (x.type === 'transfer' ? 0 : x.type === 'income' ? x.amount : -x.amount), 0);
+  if (!ui.tx.monthsOpen) ui.tx.monthsOpen = new Set();
+  let room = ui.tx.limit, hidden = 0;
+  txSections(list, ui.tx.sort.startsWith('date')).forEach((sec) => {
+    if (room <= 0) { hidden += sec.items.length; return; }
+    if (sec.kind === 'month') {
+      const open = ui.tx.monthsOpen.has(sec.key);
+      const n = sec.items.length;
+      wrap.append(el('button', { class: 'tx-month' + (open ? ' open' : ''), onclick: () => {
+        if (open) ui.tx.monthsOpen.delete(sec.key); else ui.tx.monthsOpen.add(sec.key);
+        buildList(wrap, list);
+      } }, [
+        el('span', { class: 'tx-month-main' }, [
+          el('span', { class: 'tx-month-title', text: '📅 ' + monthOfTx(sec.items[0]) }),
+          el('span', { class: 'tx-month-sub', text: n + (n === 1 ? ' monthly total' : ' monthly totals') })
+        ]),
+        el('span', { class: 'tx-month-amt', text: fmtEUR(sec.net) }),
+        el('span', { class: 'tx-month-chev', text: open ? '⌄' : '›' })
+      ]));
+      room -= 1;
+      if (!open) return;
+    } else if (sec.kind === 'day') {
       wrap.append(el('div', { class: 'tx-day' }, [
-        el('span', { text: isMonthlyTotal(t)
-          ? '📅 ' + monthOfTx(t) + ' · monthly totals'
-          : U.fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' }) }),
-        el('span', { text: fmtEUR(dayTotal) })
+        el('span', { text: U.fmtDate(sec.date, { weekday: 'long', day: 'numeric', month: 'long' }) }),
+        el('span', { text: fmtEUR(sec.net) })
       ]));
     }
-    wrap.append(txRow(t));
+    const rows = sec.items.slice(0, room);
+    hidden += sec.items.length - rows.length;
+    room -= rows.length;
+    wrap.append(el('div', { class: 'tx-group' }, rows.map(txRow)));
   });
   // First time anyone sees a list, show what a row can do
   maybeShowSwipeHint(wrap.querySelector('.swipe-wrap'));
-  if (list.length > shown.length) {
+  if (hidden > 0) {
     wrap.append(el('button', {
-      class: 'btn block', text: `Show more (${list.length - shown.length} left)`,
+      class: 'btn block', style: 'margin-top:12px', text: `Show more (${hidden} left)`,
       onclick: () => { ui.tx.limit += 100; buildList(wrap, list); }
     }));
   }

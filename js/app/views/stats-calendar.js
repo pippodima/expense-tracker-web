@@ -17,19 +17,7 @@ function statsCalendar(root) {
   const max = Math.max(0, ...byDay.values());
   const dailyBase = budgetAmountFor(y, m0) / D;
 
-  /* The calendar is inherently monthly, but when the period selector is already
-     showing a month, its ‹ › drive the very same y/m0 — a second identical nav
-     right underneath was pure duplication. Only Year/All/Custom need one here. */
-  if (ui.stats.range !== 'month') {
-    const nav = el('div', { class: 'month-nav' });
-    const prev = el('button', { class: 'mn-btn', text: '‹' });
-    const next = el('button', { class: 'mn-btn', text: '›' });
-    prev.addEventListener('click', () => { statsShiftMonth(-1); });
-    next.addEventListener('click', () => { statsShiftMonth(1); });
-    nav.append(prev, el('div', { class: 'mn-label', text: U.monthLabel(y, m0) }), next);
-    root.append(nav);
-  }
-
+  // Its ‹ month › bar is drawn by renderStats (statsMonthStepper), in place of the period
   const card = el('div', { class: 'card' }, [
     el('div', { class: 'card-head' }, [
       el('h2', { text: 'Spending calendar' }),

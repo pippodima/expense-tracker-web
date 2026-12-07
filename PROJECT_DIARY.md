@@ -105,7 +105,9 @@ amount field (comma decimals), date, quick account & category chips, and a note 
 **auto-suggests a category** from keyword rules as you type.
 
 **Transaction rows:** **swipe right → Edit, swipe left → Delete** (short swipe reveals the
-action, long swipe fires it); tap to edit.
+action, long swipe fires it); tap to edit. Activity groups them into one block per day with
+hairlines between rows. A month of imported monthly totals is one row ("📅 Dicembre 2025 · 27
+monthly totals") until tapped. Export CSV is in the Filter sheet and exports what's filtered.
 
 **Sheets:** every bottom sheet can be **dragged down to dismiss**, not just closed by button.
 
@@ -133,7 +135,10 @@ within 2 % or 1 €, in at least 3 of the last 4 months.
 **Stats:** a dedicated analytics page with a **Month / Year / All / Custom** timeframe
 selector (auto day/month/year bucketing). Shows summary tiles (In / Out / Net / Avg per day),
 **Income vs Expenses** grouped bars, a **Net over time** line (with zero baseline for negative
-months), and a tappable **Spending by category** donut.
+months), and a tappable **Spending by category** donut. Its list shows the top 7 and an
+"Other" row that opens into the rest. Sub-tabs come first, and under them only the control that
+tab uses: the period (Overview, Places, Trips), the 6/12/24 window (Trends) or the month
+(Calendar).
 
 **Import (one button):** Settings → Import → **Import a file** takes any file — a bank
 export, Wallet notifications, a yearly sheet, a statement file or a backup, as Excel, CSV,
@@ -240,9 +245,8 @@ These have been discussed or are natural next steps — nothing here is committe
 - Search & filters on the Stats page; export the current Stats view.
 - Multi-currency (currently EUR-only).
 - Per-category budgets (in addition to the overall monthly budget).
-- **A simpler app** (`docs/design/simpler-app.md`): phases 1–4 (the budget-first Home, quick
-  fixes, one Import button, Settings as grouped lists) are built. Next: calmer Stats and
-  Activity.
+- **A simpler app** (`docs/design/simpler-app.md`): all five phases are built (Chapters
+  62–66). Next on that track: the monthly plan (`docs/design/monthly-plan.md`).
 - Transfer-between-accounts as a first-class transaction type.
 - Optional passcode / Face ID gate (client-side only).
 
@@ -2051,3 +2055,40 @@ The new functions joined the scope-check list. Checked in the app at 375 px, dar
 - a test rule added and deleted while the sheet was open, with the list going 39 → 40 → 39.
 
 Cache `v68`.
+
+### Chapter 66 — Calmer Stats and Activity (2026-12-07)
+Phase 5, the last one in `docs/design/simpler-app.md`.
+
+**Stats**
+- **Sub-tabs first,** then only the control that tab uses:
+  - the period bar on Overview, Places and Trips;
+  - the 6/12/24 window alone on Trends, where the period bar did nothing;
+  - a plain ‹ month › on Calendar. It used to show the period pill on top of its own month
+    stepper when the period was a year.
+- **All five tabs fit at 375 px** (padding 12 → 9 px), and a narrower screen scrolls the open
+  tab into view.
+- **The category list matches the donut:** the top 7 and "Other (14)". Tapping Other opens
+  the rest as indented rows. November 2025 went from 21 rows to 8. `splitOther()` is the one
+  rule for both, so the donut and the list can't disagree.
+- **Headings in normal case.** Card headings, sheet sub-headings ("Snapshots on this phone"),
+  picker group names and the year table's labels lost their spaced capitals and grey. Activity's
+  day headers keep them, since they're for scanning.
+
+**Activity**
+- **One block per day** with hairlines between rows, instead of a bordered card per row. An
+  open month of 27 totals shows about 12 rows a screen instead of 8.
+- **An imported month is one row:** "📅 Dicembre 2025 · 27 monthly totals · 2.278,69 €".
+  Tap to open, tap again to close. Twelve imported months used to fill the list with 325
+  rows. Now the six real December days come first and the year sits under them as 12 rows.
+- `txSections()` builds the sections (one per day, one per imported month, each with its net),
+  and `buildList()` draws them. "Show more" counts a folded month as one row.
+- **Export CSV moved into Filter,** as "Export all 331 as CSV" or "Export these 15 as CSV",
+  updating as the filters change. The title row is just the title now.
+- Reset all and Done in the Filter sheet got a gap between them.
+
+New `tests/activity.test.js` checks the sections (two days and two imported months, nets with
+income and a transfer, every transaction in exactly one section, the plain list when sorted
+by amount) and the Other split (8 stay, 9 fold two, 20 → 7 + 13). Checked in the app at 375
+px, dark and light: the tab bar fitting, Overview's 8 rows and the open Other, each tab's
+control, Activity's days and folded months, a month opened, "Show more (312 left)" at a limit
+of 20, the export label following a category filter, and Home's headings. Cache `v69`.
