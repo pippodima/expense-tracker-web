@@ -55,7 +55,8 @@ const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetW
   'enableDragClose', 'typingIn', 'lowerKeyboard', 'openAssignSheet',
   'importAnyFile', 'importKind', 'routeImportFile', 'handleBackupText', 'openGridWizard', 'openGridMapping', 'planGridLines', 'gridCreations',
   'gridTransactions', 'gridDiff', 'gridBusyMonths', 'buildList', 'openDayDetail',
-  'detectSubscriptions', 'frequentTransactions', 'txWhen', 'readWorkbook'];
+  'detectSubscriptions', 'frequentTransactions', 'txWhen', 'readWorkbook',
+  'settingsSection', 'settingsGroup', 'openRulesSheet', 'openBackupOptionsSheet', 'reminderSettingsBody'];
 /* Not guardable here: regex literals (catEmojiFor) read as identifiers because the
    checker strips strings but not regexes, and destructured parameters (makeSwipeable's
    { onTap, onEdit, onDelete }) aren't seen as declarations, and method shorthand

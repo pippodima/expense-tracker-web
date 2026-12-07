@@ -1,6 +1,6 @@
 # Plan: a budget-first Home, and a calmer app
 
-*Status: phases 1–3 built (diary Chapters 62–64); phases 4–5 to do. Written 2026-12-07. The plan comes from walking every
+*Status: phases 1–4 built (diary Chapters 62–65); phase 5 to do. Written 2026-12-07. The plan comes from walking every
 screen at iPhone size (375 × 812, dark mode) with the 2025 test workbook imported, an 800 €
 daily budget, and six December expenses. Open choices are marked **▶ Decide**, each with a
 recommendation.*

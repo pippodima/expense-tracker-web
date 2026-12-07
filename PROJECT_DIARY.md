@@ -109,6 +109,12 @@ action, long swipe fires it); tap to edit.
 
 **Sheets:** every bottom sheet can be **dragged down to dismiss**, not just closed by button.
 
+**Settings:** three grouped lists, iOS style. **Money**: Budget, Categories (rules inside, as
+a sheet), Trips. **Data**: Import, Backup. **App**: Private mode, Home / Lock Screen quick-add,
+How it works. Delete all data is a red row at the bottom. Each row opens in place. Backup shows
+Export backup and Restore a backup; snapshots, encrypted export, the file name, reminders and
+(desktop only) file auto-save are under More options.
+
 **Accounts:** multiple accounts, each with its own computed balance, plus a combined total.
 
 **Budget:** set **per day** (stored as `perDay`, so a 31-day month holds more than a 28-day
@@ -234,8 +240,8 @@ These have been discussed or are natural next steps — nothing here is committe
 - Search & filters on the Stats page; export the current Stats view.
 - Multi-currency (currently EUR-only).
 - Per-category budgets (in addition to the overall monthly budget).
-- **A simpler app** (`docs/design/simpler-app.md`): phases 1–3 (the budget-first Home, quick
-  fixes, one Import button) are built. Next: Settings as grouped lists, then calmer Stats and
+- **A simpler app** (`docs/design/simpler-app.md`): phases 1–4 (the budget-first Home, quick
+  fixes, one Import button, Settings as grouped lists) are built. Next: calmer Stats and
   Activity.
 - Transfer-between-accounts as a first-class transaction type.
 - Optional passcode / Face ID gate (client-side only).
@@ -2005,3 +2011,43 @@ Wallet logs in Italian and English, a bank CSV, a yearly sheet as CSV, and a CSV
 line starts with "Data:". In the app at 375 px: the Import section, the help sheet, and a Wallet
 log, a backup, a CSV, a JSON array and the real `Budget annuale 2025.xlsx` each reaching the
 right flow (handlers stubbed, so no data changed). Cache `v67`.
+
+### Chapter 65 — Settings as grouped lists (2026-12-07)
+Phase 4 of `docs/design/simpler-app.md`. Settings was ten separate cards in no clear order,
+starting with "How it works" and ending with a "Danger zone" card.
+
+- **Three groups,** each one rounded block with hairlines between the rows, starting at the
+  text as on iOS. The group names are plain sentence case:
+  - **Money:** Budget, Categories, Trips.
+  - **Data:** Import, Backup.
+  - **App:** Private mode, Home / Lock Screen quick-add, How it works.
+  - **Delete all data** is a red text row on its own at the bottom. It still asks twice.
+- Rows still open in place (`settingsSection()` is unchanged apart from dropping the card).
+  An open row gets a full-width line under it, so it reads as one block.
+- **Category rules moved into Categories.** Categories' subtitle counts them ("68 total ·
+  14 groups · 39 rules"). Inside, a "Category rules" row opens the same searchable list as a
+  sheet (`openRulesSheet()`). Saving or deleting a rule re-renders Settings, and the open
+  sheet redraws with it.
+- **Backup is two buttons.** A line says when it was last saved on the phone and when a
+  file was last exported. Then **Export backup**, **Restore a backup**, and **More options**,
+  which opens a sheet with:
+  - the snapshot switch and Restore a snapshot;
+  - encrypted export;
+  - the dated-file-name switch;
+  - backup reminders;
+  - file auto-save, only where the browser can do it. On iPhone the paragraph explaining
+    why it can't is gone.
+
+  Its switches redraw the sheet in place. `reminderSettingsBody()` takes an `onChange` for
+  that. The reminder popup's "Reminder settings" opens this sheet.
+- "How it works" pointed at "Monthly budget → Not daily spending"; it now says
+  "Budget → What's kept out".
+
+The new functions joined the scope-check list. Checked in the app at 375 px, dark and light:
+- the three groups and the red row;
+- Backup open, and the options sheet;
+- the file-name switch and a reminder interval, each changed and put back;
+- Categories open with the rules row, and the rules sheet;
+- a test rule added and deleted while the sheet was open, with the list going 39 → 40 → 39.
+
+Cache `v68`.

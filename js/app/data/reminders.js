@@ -81,7 +81,7 @@ function openBackupReminder() {
       }),
       el('button', {
         class: 'btn block ghost', text: 'Reminder settings',
-        onclick: () => { api.close(); show('settings'); }
+        onclick: () => { api.close(); show('settings'); openBackupOptionsSheet(); }
       })
     );
   });
@@ -89,12 +89,12 @@ function openBackupReminder() {
 
 /** Fills a container with the backup-reminder controls (used inside the
     collapsible Backup section). Keeps the section open across re-renders. */
-function reminderSettingsBody(card) {
+/** Reminder controls, appended to `card`. `onChange` redraws whatever holds them. */
+function reminderSettingsBody(card, onChange) {
   const cfg = reminderCfg();
   const save = async (patch) => {
     await DB.setMeta('backupReminder', Object.assign({}, cfg, patch));
-    ui.settings.open.backup = true;
-    renderSettings();
+    if (onChange) onChange(); else renderSettings();
   };
 
   card.append(el('div', { class: 'sub-title', text: 'Backup reminders' }));

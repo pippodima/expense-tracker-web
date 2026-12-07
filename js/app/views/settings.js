@@ -24,7 +24,16 @@ function settingsSection(key, icon, title, subtitle, build) {
     ui.settings.open[key] = nowOpen;
   });
   build(body);
-  return el('div', { class: 'card sect' }, [head, body]);
+  return el('div', { class: 'sect' }, [head, body]);
+}
+
+/** Rows that belong together, as one rounded block with hairlines between them
+    (iOS grouped list). The name above is plain sentence case. */
+function settingsGroup(title, rows) {
+  return el('section', { class: 'set-group' }, [
+    title ? el('h2', { class: 'set-group-title', text: title }) : null,
+    el('div', { class: 'group-list' }, rows.filter(Boolean))
+  ].filter(Boolean));
 }
 
 function renderSettings() {
@@ -35,11 +44,12 @@ function renderSettings() {
   const bud = DB.state.meta.budget;
   const last = DB.state.meta.lastBackup;
   const reviewN = reviewQueue().length;
+  const S = {};
 
   /* ---------- How it works ----------
      The reference a first-run flow can't be: still here in six months when
      someone wonders what a trip budget actually does. First, so it's findable. */
-  root.append(settingsSection('help', '\u2753', 'How it works',
+  S.help = (settingsSection('help', '\u2753', 'How it works',
     'Budgets, trips, gestures, privacy', (b) => {
       const topic = (title, lines) => {
         b.append(el('h3', { class: 'help-h', text: title }));
@@ -49,14 +59,14 @@ function renderSettings() {
         'A monthly budget can be spread per day. Whatever is left is shared across the ' +
         'days still to come, so underspending today raises tomorrow and overspending ' +
         'lowers it. The big number on Home is what is left for today.',
-        'Set one under Monthly budget. "Monthly cap" is the simpler alternative: one flat ' +
-        'limit, no daily maths.'
+        'Set one under Settings \u2192 Budget. "Monthly cap" is the simpler alternative: ' +
+        'one flat limit, no daily maths.'
       ]);
       topic('Spending that should not count', [
         'A car repair would flatten the daily figure for weeks, so it can be left out of ' +
         'the allowance while still counting in your balance, Net and every stat. Toggle it ' +
         'on the transaction itself, or set whole categories and note keywords under ' +
-        'Monthly budget \u2192 Not daily spending.',
+        'Budget \u2192 What\u2019s kept out.',
         'When one charge is far bigger than that category usually sees, Home offers to ' +
         'leave it out for you.'
       ]);
@@ -99,7 +109,7 @@ function renderSettings() {
     }));
 
   /* ---------- Budget ---------- */
-  root.append(settingsSection('budget', '💰', 'Budget', budgetSummary() || 'Not set',
+  S.budget = (settingsSection('budget', '💰', 'Budget', budgetSummary() || 'Not set',
     (b) => {
       b.append(
         el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text: bud
@@ -123,9 +133,10 @@ function renderSettings() {
 
   /* ---------- Categories (compact grid) ---------- */
   const nGroups = categoryGroups().length;
-  root.append(settingsSection('categories', '🏷', 'Categories',
+  S.categories = (settingsSection('categories', '🏷', 'Categories',
     DB.state.categories.length + ' total' +
-      (nGroups ? ' · ' + nGroups + (nGroups === 1 ? ' group' : ' groups') : ''), (b) => {
+      (nGroups ? ' · ' + nGroups + (nGroups === 1 ? ' group' : ' groups') : '') +
+      ' · ' + DB.state.rules.length + (DB.state.rules.length === 1 ? ' rule' : ' rules'), (b) => {
       const counts = new Map();
       DB.state.transactions.forEach((t) =>
         counts.set(t.categoryId, (counts.get(t.categoryId) || 0) + 1));
@@ -155,84 +166,20 @@ function renderSettings() {
             onclick: () => openCategorySheet(null) }),
           el('button', { class: 'btn', style: 'flex:1', text: nGroups ? 'Groups (' + nGroups + ')' : 'Groups…',
             onclick: openGroupsSheet })
+        ]),
+        el('button', { class: 'set-link', onclick: openRulesSheet }, [
+          el('span', { class: 's-main' }, [
+            el('span', { text: 'Category rules' }),
+            el('span', { class: 's-sub', text: 'A note or imported description that matches ' +
+              'gets its category automatically.' })
+          ]),
+          el('span', { class: 's-val', text: String(DB.state.rules.length) }),
+          el('span', { class: 's-chev', text: '›' })
         ]));
     }));
 
-  /* ---------- Rules (searchable, grouped by category) ---------- */
-  root.append(settingsSection('rules', '⚡', 'Category rules',
-    DB.state.rules.length + ' total', (b) => {
-      b.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-        'When a note or imported description matches, the category is applied automatically.' }));
-
-      const search = el('input', { class: 'searchbox', type: 'search',
-        placeholder: 'Search rules or categories…', value: ui.settings.ruleQuery });
-      const listWrap = el('div');
-
-      const drawRules = () => {
-        const q = ui.settings.ruleQuery.trim().toLowerCase();
-        listWrap.innerHTML = '';
-        const matches = DB.state.rules.filter((r) => {
-          if (!q) return true;
-          const cat = DB.category(r.categoryId);
-          return (r.keyword || '').toLowerCase().includes(q) ||
-            (cat ? cat.name.toLowerCase().includes(q) : false);
-        });
-        if (!matches.length) {
-          listWrap.append(el('div', { class: 'empty', html: DB.state.rules.length
-            ? '<span class="big">🔍</span>No rules match'
-            : '<span class="big">⚡</span>No rules yet' }));
-          return;
-        }
-        // Group by category, biggest group first
-        const groups = new Map();
-        matches.forEach((r) => {
-          if (!groups.has(r.categoryId)) groups.set(r.categoryId, []);
-          groups.get(r.categoryId).push(r);
-        });
-        [...groups.entries()]
-          .sort((a, b2) => b2[1].length - a[1].length)
-          .forEach(([catId, rules]) => {
-            const cat = DB.category(catId);
-            // Searching auto-expands so matches are visible without extra taps.
-            const open = !!q || !!ui.settings.ruleGroups[catId];
-            const sub = el('div', { class: 'rule-sub' + (open ? ' show' : '') });
-            const chev = el('span', { class: 'place-chev', text: open ? '⌄' : '›' });
-            const head = el('button', { class: 'rule-group-head' }, [
-              el('span', { class: 'cat-cell-icon', text: cat ? cat.icon : '❓',
-                style: 'background:' + U.tintOf(cat ? cat.color : 'blue') }),
-              el('span', { class: 'rule-group-name', text: cat ? cat.name : 'Unknown category' }),
-              el('span', { class: 'rule-group-count', text: String(rules.length) }),
-              chev
-            ]);
-            head.addEventListener('click', () => {
-              const nowOpen = !sub.classList.contains('show');
-              sub.classList.toggle('show', nowOpen);
-              chev.textContent = nowOpen ? '⌄' : '›';
-              ui.settings.ruleGroups[catId] = nowOpen;
-            });
-            rules.forEach((r) => {
-              sub.append(el('button', { class: 'rule-row', onclick: () => openRuleSheet(r) }, [
-                el('span', { class: 'rule-kw', text: r.keyword }),
-                r.regex ? el('span', { class: 'rule-badge', text: 'regex' }) : null,
-                el('span', { class: 's-chev', text: '›' })
-              ]));
-            });
-            listWrap.append(el('div', { class: 'rule-group' }, [head, sub]));
-          });
-      };
-
-      let deb;
-      search.addEventListener('input', () => {
-        clearTimeout(deb);
-        deb = setTimeout(() => { ui.settings.ruleQuery = search.value; drawRules(); }, 120);
-      });
-      drawRules();
-      b.append(search, listWrap, el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block', text: '+ Add rule', onclick: () => openRuleSheet(null) }));
-    }));
-
   /* ---------- Import (bank sync + CSV) ---------- */
-  root.append(settingsSection('import', '📥', 'Import',
+  S.import = (settingsSection('import', '📥', 'Import',
     reviewN > 0 ? reviewN + ' waiting for a category' : 'Bank exports · Wallet · Excel · CSV', (b) => {
       const walletAt = DB.state.meta.walletImportedAt;
       // Native append() prints a null as the text "null", so absent parts are filtered
@@ -264,116 +211,34 @@ function renderSettings() {
       }
     }));
 
-  /* ---------- Backup & reminders ---------- */
+  /* ---------- Backup ----------
+     The two things people come here for, export and restore, are up front. Snapshots,
+     encryption, file naming, reminders and file auto-save sit behind More options. */
   const snapAt = DB.state.meta.lastSnapshotAt;
-  root.append(settingsSection('backup', '💾', 'Backup & autosave',
-    snapAt ? 'Auto-saved ' + new Date(snapAt).toLocaleString('it-IT', {
-      day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const stamp = (t) => new Date(t).toLocaleString('it-IT', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  S.backup = (settingsSection('backup', '💾', 'Backup',
+    snapAt ? 'Auto-saved ' + stamp(snapAt)
       : (last ? 'Last export: ' + new Date(last).toLocaleDateString('it-IT') : 'No backup yet'),
     (b) => {
-      /* --- automatic --- */
-      b.append(el('div', { class: 'sub-title', text: 'Automatic' }));
-      const auto = autosaveCfg();
-      const snapToggle = el('input', { type: 'checkbox' });
-      snapToggle.checked = auto.snapshots;
-      snapToggle.addEventListener('change', async () => {
-        await DB.setMeta('autosave', Object.assign({}, auto, { snapshots: snapToggle.checked }));
-        ui.settings.open.backup = true;
-        if (snapToggle.checked) { lastSnapshotHash = null; await runAutosave('enable'); }
-        renderSettings();
-      });
-      b.append(el('label', { class: 'switch-row' }, [
-        el('div', { class: 's-main' }, [
-          el('div', { text: 'Auto-save snapshots on this device' }),
-          el('div', { class: 's-sub', text:
-            'A full copy saved after every change and when you close the app.' })
-        ]),
-        snapToggle
-      ]));
-      b.append(el('p', { class: 'muted', style: 'line-height:1.5;margin:6px 0 10px', text:
-        snapAt ? 'Last snapshot: ' + new Date(snapAt).toLocaleString('it-IT') +
-          ' · keeping the newest ' + SNAPSHOT_KEEP + '.'
-          : 'No snapshot yet — one is taken shortly after your next change.' }));
-      b.append(el('button', { class: 'btn block', text: 'Restore a snapshot',
-        onclick: openSnapshotsSheet }));
-
-      /* --- linked file (desktop browsers only) --- */
-      const linked = DB.state.meta.autosaveFile;
-      b.append(el('hr', { class: 'sep' }),
-        el('div', { class: 'sub-title', text: 'Auto-save to a file' }));
-      if (!fsSupported()) {
-        b.append(el('p', { class: 'muted', style: 'line-height:1.5', text:
-          'Safari (and every browser on iPhone) doesn’t let a web app write to a file on its ' +
-          'own, so this only works in Chrome/Brave/Edge on a computer. On iPhone the snapshots ' +
-          'above are the automatic layer — plus an occasional exported file for safekeeping.' }));
-      } else if (linked) {
-        b.append(
-          el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-            'Every change is written to “' + linked.name + '” automatically.' }),
-          el('button', { class: 'btn block', text: 'Re-enable after restart',
-            onclick: reauthorizeFile }),
-          el('div', { class: 'spacer' }),
-          el('button', { class: 'btn block ghost', text: 'Unlink file', onclick: unlinkBackupFile })
-        );
-      } else {
-        b.append(
-          el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-            'Pick a file once — the app then overwrites it silently on every change.' }),
-          el('button', { class: 'btn block primary', text: 'Link a backup file',
-            onclick: linkBackupFile })
-        );
-      }
-
-      /* --- manual --- */
-      b.append(el('hr', { class: 'sep' }),
-        el('div', { class: 'sub-title', text: 'Manual' }),
-        el('p', { class: 'muted', style: 'margin-bottom:12px;line-height:1.5', text:
-          'Snapshots live on this device, so they can’t survive a lost phone or iOS clearing ' +
-          'storage. Export a file now and then and keep it somewhere safe.' +
-          (last ? ' Last export: ' + new Date(last).toLocaleDateString('it-IT') + '.' : '') }),
+      b.append(
+        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
+          (snapAt ? 'Saved on this phone ' + stamp(snapAt) + '. ' : '') +
+          (last ? 'Last file exported ' + new Date(last).toLocaleDateString('it-IT') + '. '
+            : 'No file exported yet. ') +
+          'Copies on this phone can\u2019t survive losing it, so export a file now and then.' }),
         el('button', { class: 'btn block primary', text: 'Export backup', onclick: exportJSON }),
         el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block', text: 'Export encrypted', onclick: exportEncrypted }),
-        el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block', text: 'Import backup', onclick: importJSON }),
-        el('p', { class: 'muted', style: 'margin-top:8px;line-height:1.5', text:
-          'Encrypted files are safe to keep in iCloud or email — but the password is never ' +
-          'stored, so if you forget it the backup is gone for good.' })
+        el('button', { class: 'btn block', text: 'Restore a backup', onclick: importJSON }),
+        el('button', { class: 'btn block ghost', style: 'margin-top:6px', text: 'More options',
+          onclick: openBackupOptionsSheet })
       );
-
-      /* --- file naming --- */
-      const dated = el('input', { type: 'checkbox' });
-      dated.checked = exportNaming() === 'dated';
-      dated.addEventListener('change', async () => {
-        await DB.setMeta('exportNaming', dated.checked ? 'dated' : 'fixed');
-        ui.settings.open.backup = true; render();
-      });
-      b.append(el('hr', { class: 'sep' }),
-        el('div', { class: 'sub-title', text: 'File name' }),
-        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-          'Exports are called “' + exportName('expense-tracker-backup', 'json') + '”. ' +
-          (U.wantsShare()
-            ? 'Choose Save to Files and pick the same folder every time — because the name ' +
-              'never changes, iOS offers Replace instead of leaving you another copy.'
-            : 'Keeping the name fixed means each export overwrites the last one instead of ' +
-              'piling up a new file.') }),
-        el('label', { class: 'switch-row' }, [
-          el('div', { class: 's-main' }, [
-            el('div', { text: 'Add the date to the file name' }),
-            el('div', { class: 's-sub', text:
-              'On: every export is a separate, dated file. Off: one file you keep replacing.' })
-          ]),
-          dated
-        ]),
-        el('hr', { class: 'sep' })
-      );
-      reminderSettingsBody(b);
     }));
 
   /* ---------- Trips ---------- */
   const ts = tripSettings();
   const tripCount = (DB.state.meta.trips || []).length;
-  root.append(settingsSection('trips', '✈️', 'Trips',
+  S.trips = (settingsSection('trips', '✈️', 'Trips',
     tripCount + (tripCount === 1 ? ' saved' : ' saved'), (b) => {
       const tg = el('input', { type: 'checkbox' });
       tg.checked = ts.excludeFromStats;
@@ -402,7 +267,7 @@ function renderSettings() {
 
   /* ---------- Private mode ---------- */
   const pv = privacyCfg();
-  root.append(settingsSection('privacy', '👁', 'Private mode',
+  S.privacy = (settingsSection('privacy', '👁', 'Private mode',
     pv.on ? (pv.level === 'all' ? 'All amounts hidden' : 'Balances hidden') : 'Off', (b) => {
       b.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
         'Blurs the figures that reveal how much money you have, so a glance over your ' +
@@ -458,7 +323,7 @@ function renderSettings() {
   /* ---------- Quick-add ---------- */
   const stepList = (items) =>
     el('ol', { class: 'howto-steps' }, items.map((t) => el('li', { html: t })));
-  root.append(settingsSection('quickadd', '📲', 'Home / Lock Screen quick-add',
+  S.quickadd = (settingsSection('quickadd', '📲', 'Home / Lock Screen quick-add',
     'One-tap “Add expense” button', (b) => {
       b.append(
         el('p', { class: 'muted', style: 'line-height:1.5', text:
@@ -490,23 +355,26 @@ function renderSettings() {
       );
     }));
 
-  /* ---------- Danger zone ---------- */
-  root.append(settingsSection('danger', '⚠️', 'Danger zone', 'Delete all data', (b) => {
-    b.append(el('button', {
-      class: 'btn block danger', text: 'Delete all data',
-      onclick: async () => {
-        const n = DB.state.transactions.length;
-        if (!(await confirmSheet(
-          `Permanently delete everything on this device (${n} transactions, all accounts, categories and rules)? ` +
-          'Automatic snapshots are deleted too, so export a backup first if you might need it.',
-          'Delete everything', true))) return;
-        if (!(await confirmSheet('Really delete all data? There is no undo.', 'Yes, delete it all', true))) return;
-        DB.onWrite = null;          // don't re-snapshot the wiped state
-        await DB.wipeAll();
-        location.reload();
-      }
-    }));
-  }));
+  /* ---------- Delete all data: a red row on its own, no "Danger zone" card ---------- */
+  const wipe = el('button', { class: 'set-danger', text: 'Delete all data',
+    onclick: async () => {
+      const n = DB.state.transactions.length;
+      if (!(await confirmSheet(
+        `Permanently delete everything on this device (${n} transactions, all accounts, categories and rules)? ` +
+        'Automatic snapshots are deleted too, so export a backup first if you might need it.',
+        'Delete everything', true))) return;
+      if (!(await confirmSheet('Really delete all data? There is no undo.', 'Yes, delete it all', true))) return;
+      DB.onWrite = null;          // don't re-snapshot the wiped state
+      await DB.wipeAll();
+      location.reload();
+    } });
+
+  root.append(
+    settingsGroup('Money', [S.budget, S.categories, S.trips]),
+    settingsGroup('Data', [S.import, S.backup]),
+    settingsGroup('App', [S.privacy, S.quickadd, S.help]),
+    settingsGroup(null, [wipe])
+  );
 
   /* Which build is actually running. Without this there is no way to tell a missing
      feature from a stale cached copy — the question that costs the most time. The
@@ -517,10 +385,196 @@ function renderSettings() {
     text: 'Expense Tracker · offline PWA · data stays on your device'
   });
   root.append(foot);
+  if (redrawRulesSheet) redrawRulesSheet();
   if (window.caches && caches.keys) {
     caches.keys().then((keys) => {
       const mine = keys.filter((k) => k.startsWith('expense-tracker-v')).sort();
       if (mine.length) foot.textContent += ' · ' + mine[mine.length - 1].replace('expense-tracker-', '');
     }).catch(() => {});
   }
+}
+
+/* ---------- Category rules (a sheet opened from Categories) ---------- */
+let redrawRulesSheet = null;
+
+/** Searchable rules, grouped by category, biggest group first. */
+function openRulesSheet() {
+  openSheet('Category rules', (b) => {
+    b.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
+      'When a note or imported description matches, the category is applied automatically.' }));
+
+    const search = el('input', { class: 'searchbox', type: 'search',
+      placeholder: 'Search rules or categories…', value: ui.settings.ruleQuery });
+    const listWrap = el('div');
+
+    const drawRules = () => {
+      const q = ui.settings.ruleQuery.trim().toLowerCase();
+      listWrap.innerHTML = '';
+      const matches = DB.state.rules.filter((r) => {
+        if (!q) return true;
+        const cat = DB.category(r.categoryId);
+        return (r.keyword || '').toLowerCase().includes(q) ||
+          (cat ? cat.name.toLowerCase().includes(q) : false);
+      });
+      if (!matches.length) {
+        listWrap.append(el('div', { class: 'empty', html: DB.state.rules.length
+          ? '<span class="big">🔍</span>No rules match'
+          : '<span class="big">⚡</span>No rules yet' }));
+        return;
+      }
+      // Group by category, biggest group first
+      const groups = new Map();
+      matches.forEach((r) => {
+        if (!groups.has(r.categoryId)) groups.set(r.categoryId, []);
+        groups.get(r.categoryId).push(r);
+      });
+      [...groups.entries()]
+        .sort((a, b2) => b2[1].length - a[1].length)
+        .forEach(([catId, rules]) => {
+          const cat = DB.category(catId);
+          // Searching auto-expands so matches are visible without extra taps.
+          const open = !!q || !!ui.settings.ruleGroups[catId];
+          const sub = el('div', { class: 'rule-sub' + (open ? ' show' : '') });
+          const chev = el('span', { class: 'place-chev', text: open ? '⌄' : '›' });
+          const head = el('button', { class: 'rule-group-head' }, [
+            el('span', { class: 'cat-cell-icon', text: cat ? cat.icon : '❓',
+              style: 'background:' + U.tintOf(cat ? cat.color : 'blue') }),
+            el('span', { class: 'rule-group-name', text: cat ? cat.name : 'Unknown category' }),
+            el('span', { class: 'rule-group-count', text: String(rules.length) }),
+            chev
+          ]);
+          head.addEventListener('click', () => {
+            const nowOpen = !sub.classList.contains('show');
+            sub.classList.toggle('show', nowOpen);
+            chev.textContent = nowOpen ? '⌄' : '›';
+            ui.settings.ruleGroups[catId] = nowOpen;
+          });
+          rules.forEach((r) => {
+            sub.append(el('button', { class: 'rule-row', onclick: () => openRuleSheet(r) }, [
+              el('span', { class: 'rule-kw', text: r.keyword }),
+              r.regex ? el('span', { class: 'rule-badge', text: 'regex' }) : null,
+              el('span', { class: 's-chev', text: '›' })
+            ]));
+          });
+          listWrap.append(el('div', { class: 'rule-group' }, [head, sub]));
+        });
+    };
+
+    let deb;
+    search.addEventListener('input', () => {
+      clearTimeout(deb);
+      deb = setTimeout(() => { ui.settings.ruleQuery = search.value; drawRules(); }, 120);
+    });
+    drawRules();
+    // Saving or deleting a rule re-renders Settings; this keeps the open list in step
+    redrawRulesSheet = () => {
+      if (!document.body.contains(listWrap)) { redrawRulesSheet = null; return; }
+      drawRules();
+    };
+    b.append(search, listWrap, el('div', { class: 'spacer' }),
+      el('button', { class: 'btn block', text: '+ Add rule', onclick: () => openRuleSheet(null) }));
+  }, { tall: true });
+}
+
+/* ---------- Backup → More options ---------- */
+function openBackupOptionsSheet() {
+  openSheet('Backup options', (b) => {
+    const draw = () => {
+      b.innerHTML = '';
+      const last = DB.state.meta.lastBackup;
+      const snapAt = DB.state.meta.lastSnapshotAt;
+      const after = () => { draw(); renderSettings(); };
+
+      /* --- snapshots on this phone --- */
+      b.append(el('div', { class: 'sub-title', text: 'Snapshots on this phone' }));
+      const auto = autosaveCfg();
+      const snapToggle = el('input', { type: 'checkbox' });
+      snapToggle.checked = auto.snapshots;
+      snapToggle.addEventListener('change', async () => {
+        await DB.setMeta('autosave', Object.assign({}, auto, { snapshots: snapToggle.checked }));
+        if (snapToggle.checked) { lastSnapshotHash = null; await runAutosave('enable'); }
+        after();
+      });
+      b.append(el('label', { class: 'switch-row' }, [
+        el('div', { class: 's-main' }, [
+          el('div', { text: 'Save a snapshot automatically' }),
+          el('div', { class: 's-sub', text:
+            'A full copy after every change and when you close the app.' })
+        ]),
+        snapToggle
+      ]));
+      b.append(el('p', { class: 'muted', style: 'line-height:1.5;margin:6px 0 10px', text:
+        snapAt ? 'Last snapshot: ' + new Date(snapAt).toLocaleString('it-IT') +
+          ' · keeping the newest ' + SNAPSHOT_KEEP + '.'
+          : 'No snapshot yet — one is taken shortly after your next change.' }));
+      b.append(el('button', { class: 'btn block', text: 'Restore a snapshot',
+        onclick: openSnapshotsSheet }));
+
+      /* --- encrypted export --- */
+      b.append(el('hr', { class: 'sep' }),
+        el('div', { class: 'sub-title', text: 'Encrypted export' }),
+        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
+          'Safe to keep in iCloud or email, but the password is never stored: forget it and ' +
+          'the backup is gone for good.' }),
+        el('button', { class: 'btn block', text: 'Export encrypted', onclick: exportEncrypted }));
+
+      /* --- file naming --- */
+      const dated = el('input', { type: 'checkbox' });
+      dated.checked = exportNaming() === 'dated';
+      dated.addEventListener('change', async () => {
+        await DB.setMeta('exportNaming', dated.checked ? 'dated' : 'fixed');
+        after();
+      });
+      b.append(el('hr', { class: 'sep' }),
+        el('div', { class: 'sub-title', text: 'File name' }),
+        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
+          'Exports are called “' + exportName('expense-tracker-backup', 'json') + '”. ' +
+          (U.wantsShare()
+            ? 'Choose Save to Files and pick the same folder every time — because the name ' +
+              'never changes, iOS offers Replace instead of leaving you another copy.'
+            : 'Keeping the name fixed means each export overwrites the last one instead of ' +
+              'piling up a new file.') }),
+        el('label', { class: 'switch-row' }, [
+          el('div', { class: 's-main' }, [
+            el('div', { text: 'Add the date to the file name' }),
+            el('div', { class: 's-sub', text:
+              'On: every export is a separate, dated file. Off: one file you keep replacing.' })
+          ]),
+          dated
+        ]),
+        el('hr', { class: 'sep' })
+      );
+
+      /* --- reminders --- */
+      reminderSettingsBody(b, after);
+
+      /* --- linked file: desktop Chrome/Edge only, so not shown at all on iPhone --- */
+      if (fsSupported()) {
+        const linked = DB.state.meta.autosaveFile;
+        b.append(el('hr', { class: 'sep' }),
+          el('div', { class: 'sub-title', text: 'Auto-save to a file' }));
+        if (linked) {
+          b.append(
+            el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
+              'Every change is written to “' + linked.name + '” automatically.' }),
+            el('button', { class: 'btn block', text: 'Re-enable after restart',
+              onclick: reauthorizeFile }),
+            el('div', { class: 'spacer' }),
+            el('button', { class: 'btn block ghost', text: 'Unlink file',
+              onclick: async () => { await unlinkBackupFile(); after(); } })
+          );
+        } else {
+          b.append(
+            el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
+              'Pick a file once — the app then overwrites it silently on every change.' }),
+            el('button', { class: 'btn block primary', text: 'Link a backup file',
+              onclick: async () => { await linkBackupFile(); after(); } })
+          );
+        }
+      }
+      if (last) b.append(el('p', { class: 'muted', style: 'margin-top:14px', text:
+        'Last file exported ' + new Date(last).toLocaleDateString('it-IT') + '.' }));
+    };
+    draw();
+  }, { tall: true });
 }

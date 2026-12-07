@@ -760,8 +760,41 @@ body[data-view="settings"] .fab-corner { display: none; }
   font-size: 0.95rem;
 }
 
-/* ============ Settings: collapsible sections ============ */
-.card.sect { padding: 0; overflow: hidden; }
+/* ============ Settings: grouped lists of collapsible rows ============ */
+.set-group { margin-bottom: 22px; }
+.set-group-title {
+  font-size: 0.86rem; font-weight: 600; color: var(--muted);
+  margin: 0 0 7px 16px;
+}
+.group-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+/* Hairline between rows, starting at the text like iOS, not under the icon */
+.group-list > .sect + .sect { position: relative; }
+.group-list > .sect + .sect::before {
+  content: ''; position: absolute; top: 0; left: 54px; right: 0;
+  border-top: 1px solid var(--hairline);
+}
+/* An open row is set off by a full-width line below it */
+.group-list > .sect:has(> .sect-body.show) + .sect::before { left: 0; }
+.set-danger {
+  display: block; width: 100%; min-height: 52px; padding: 14px 16px;
+  text-align: center; color: var(--danger); font-weight: 600; font-size: 0.98rem;
+}
+.set-danger:active { background: var(--surface-2); }
+/* A row inside an open section that leads to its own sheet */
+.set-link {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  margin-top: 14px; padding: 12px 0 0; text-align: left;
+  border-top: 1px solid var(--hairline);
+}
+.set-link .s-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-link .s-sub { font-size: 0.75rem; color: var(--muted); line-height: 1.4; }
+.set-link .s-val { color: var(--muted); font-variant-numeric: tabular-nums; }
+.set-link .s-chev { color: var(--muted); font-size: 1.05rem; }
 .sect-head {
   display: flex;
   align-items: center;
