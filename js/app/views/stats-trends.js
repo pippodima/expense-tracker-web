@@ -230,14 +230,14 @@ function statsTrends(root) {
       { label: cur.label, color: U.colorOf('blue'), points: curPts },
       { label: prev.label, color: U.colorOf('violet'), dash: true, points: prevPts }
     ];
-    const bud = DB.state.meta.budget;
-    if (bud && bud.amount > 0) {
+    const budAmount = budgetAmountFor(cur.y, cur.m0);
+    if (budAmount > 0) {
       const D = new Date(cur.y, cur.m0 + 1, 0).getDate();
       series.push({
         label: 'Budget', color: U.colorOf('red'), dash: true,
         points: Array.from({ length: D }, (_, i) => (
           { tick: String(i + 1), label: 'Day ' + (i + 1),
-            value: Math.round((bud.amount / D) * (i + 1) * 100) / 100 }))
+            value: Math.round((budAmount / D) * (i + 1) * 100) / 100 }))
       });
     }
 

@@ -97,17 +97,13 @@ function renderSettings() {
     }));
 
   /* ---------- Budget ---------- */
-  root.append(settingsSection('budget', '💰', 'Monthly budget',
-    bud ? fmtEUR(bud.amount) + ' · ' + (bud.mode === 'daily' ? 'spread per day' : 'monthly cap')
-        : 'Not set',
+  root.append(settingsSection('budget', '💰', 'Budget', budgetSummary() || 'Not set',
     (b) => {
       b.append(
         el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text: bud
-          ? 'Your limit is ' + fmtEUR(bud.amount) + ' per month, ' +
-            (bud.mode === 'daily'
-              ? 'spread across the days left and rebalanced as you spend.'
-              : 'as a single cap for the whole month.')
-          : 'Set a monthly spending limit, optionally spread across each day and rebalanced automatically.' }),
+          ? 'Home shows what you can still spend today. Whatever is left is spread over ' +
+            'the days remaining and rebalances as you spend.'
+          : 'Set what you can spend a day (or a month), and Home shows what\u2019s left to spend today.' }),
         el('button', { class: 'btn block primary', text: bud ? 'Edit budget' : 'Set a budget',
           onclick: openBudgetSheet }),
         el('div', { class: 'spacer' }),
@@ -115,7 +111,7 @@ function renderSettings() {
           (Object.keys(catBudgets()).length ? ' (' + Object.keys(catBudgets()).length + ')' : ''),
           onclick: openCategoryBudgetsSheet }),
         el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block', text: 'Not daily spending' +
+        el('button', { class: 'btn block', text: 'What\u2019s kept out' +
           (budgetSkipCfg().categories.length + budgetSkipCfg().keywords.length
             ? ' (' + (budgetSkipCfg().categories.length + budgetSkipCfg().keywords.length) + ')'
             : ''),

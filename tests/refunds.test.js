@@ -63,7 +63,7 @@ function world(txs, opts = {}) {
     'const tripSettings = () => Object.assign({ excludeFromStats: true }, DB.state.meta.tripSettings || {});',
     extract('tripForDate'), extract('isProtectedRecurring'), extract('isMonthlyTotal'), extract('tripExpenseOf'),
     extract('budgetSkipCfg'), extract('budgetSkipReason'),
-    extract('countsInStats'), extract('countsInBudget'), extract('budgetStatus'),
+    extract('countsInStats'), extract('countsInBudget'), extract('budgetAmountFor'), extract('budgetStatus'),
     extract('countsAsTripSpending'), extract('tripTagged'), extract('tripBookedAhead'),
     extract('tripTotals'),
     'async ' + extract('mergeBackup'),

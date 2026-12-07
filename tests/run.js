@@ -39,7 +39,9 @@ console.log('\x1b[1msyntax\x1b[0m — ' + (failed ? failed + ' file(s) broken' :
 
 /* Functions worth guarding: anything that renders or does money maths. Add to
    this list whenever you add a top-level function with real logic. */
-const GUARDED = ['renderDashboard', 'budgetCard', 'budgetStatus', 'tripBudgetStatus',
+const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetWhySheet',
+  'budgetSetupCard', 'openBudgetSheet', 'budgetOutlierRows', 'budgetAmountFor', 'budgetSummary',
+  'recentSpendMonths', 'fixedCategoryCandidates', 'suggestDailyBudget', 'openHomeMenu', 'budgetStatus', 'tripBudgetStatus',
   'renderStats', 'statsOverview', 'statsTrends', 'trendMonths', 'statsEmptyNote',
   'statsCalendar', 'statsMerchants', 'statsTrips', 'openTxSheet', 'openTripDetail',
   'openCategoryDetail', 'renderTransactions', 'renderAccounts', 'renderSettings',

@@ -311,7 +311,7 @@ console.log('month totals and the daily allowance');
       U: Object.assign(Object.create(null), U, { todayISO: () => today }),
       ui: { period: { type: 'month', y: 2026, m0: 3 } }, merchantKey: (s) => String(s || '').toUpperCase() });
     vm.runInContext([refundCore, ...['isMonthlyTotal', 'tripForDate', 'isProtectedRecurring', 'tripExpenseOf',
-      'budgetSkipCfg', 'budgetSkipReason', 'countsInBudget', 'budgetStatus'].map(extract),
+      'budgetSkipCfg', 'budgetSkipReason', 'countsInBudget', 'budgetAmountFor', 'budgetStatus'].map(extract),
       'globalThis.api = { budgetStatus, tripExpenseOf };'].join('\n'), ctx);
     return ctx.api;
   };

@@ -11,11 +11,10 @@
 const tutorialCfg = () =>
   Object.assign({ hidden: false, swipeShown: false }, DB.state.meta.tutorial || {});
 
-/* Two of these are things everyone must do; two are optional features. Treating
-   all four as mandatory meant someone who doesn't want a budget and has no bank
-   export was nagged forever, with the ✕ the only way out — and that also threw
-   away the steps that still mattered. So only `essential` steps hold the card
-   open, and the optional ones can be answered with Skip. */
+/* Only `essential` steps hold the card open; optional ones can be answered with
+   Skip. The budget and the backup used to be steps here too; Home now asks for
+   the budget in the spot its number will hold, and the backup has its own notice
+   at the bottom of Home — so the checklist is only about getting started. */
 function setupSteps() {
   const m = DB.state.meta;
   const skipped = tutorialCfg().skipped || [];
@@ -25,18 +24,10 @@ function setupSteps() {
       title: 'Add your first expense',
       hint: 'Tap + anywhere. The note field suggests a category as you type.',
       go: () => openTxSheet(null) }),
-    step({ key: 'budget', essential: false, done: !!(m.budget && m.budget.amount),
-      title: 'Set a monthly budget',
-      hint: 'Spread per day and it rebalances itself as you spend. Optional.',
-      go: openBudgetSheet }),
     step({ key: 'import', essential: false, done: !!m.everImported,
       title: 'Import your bank history',
       hint: 'A CSV or JSON export \u2014 columns are detected for you. Optional.',
-      go: openCsvWizard }),
-    step({ key: 'backup', essential: true, done: !!m.lastBackup,
-      title: 'Save a backup',
-      hint: 'Your data lives only on this phone. A backup is the safety net.',
-      go: exportJSON })
+      go: openCsvWizard })
   ];
 }
 
@@ -44,8 +35,8 @@ function setupSteps() {
 function setupCard() {
   if (tutorialCfg().hidden) return null;
   const steps = setupSteps();
-  // Only the essentials keep it alive: once you can use the app and your data is
-  // safe, its job is done and the optional features live on in "How it works".
+  // Only the essentials keep it alive: once you can use the app its job is done,
+  // and the optional features live on in "How it works".
   if (steps.every((s) => !s.essential || s.done)) return null;
   const open = steps.filter((s) => !s.done && !s.skipped);
   if (!open.length) return null;              // everything answered, one way or another
@@ -86,10 +77,7 @@ function setupCard() {
     }
     card.append(row);
   });
-  const essentialsLeft = steps.filter((s) => s.essential && !s.done).length;
-  card.append(el('div', { class: 'setup-foot muted', text: essentialsLeft === 1
-    ? 'One more essential step \u00b7 everything here stays on your phone'
-    : essentialsLeft + ' essential steps \u00b7 everything here stays on your phone' }));
+  card.append(el('div', { class: 'setup-foot muted', text: 'Everything here stays on your phone.' }));
   return card;
 }
 

@@ -3,13 +3,24 @@
 
 /* ======================= Budget ======================= */
 
+/** The month's budget in euros. A budget set per day stays per day, so a 31-day
+    month holds more than a 28-day one; a monthly amount is the same every month. */
+function budgetAmountFor(y, m0) {
+  const b = DB.state.meta.budget;
+  if (!b) return 0;
+  if (b.perDay > 0) return Math.round(b.perDay * new Date(y, m0 + 1, 0).getDate() * 100) / 100;
+  return b.amount > 0 ? b.amount : 0;
+}
+
 /* Daily budget that redistributes: whatever budget is left is spread evenly over
    the days still remaining in the month. Underspend today and every remaining day
    (including tomorrow) grows by leftover / days-left; overspend and they shrink. */
 function budgetStatus() {
   const b = DB.state.meta.budget;
-  if (!b || !b.amount || ui.period.type !== 'month') return null;
+  if (!b || ui.period.type !== 'month') return null;
   const { y, m0 } = ui.period;
+  const amount = budgetAmountFor(y, m0);
+  if (!amount) return null;
   const D = new Date(y, m0 + 1, 0).getDate();
   const r = U.monthRange(y, m0);
   const txs = ledger();                 // refunds come off the expense they refund
@@ -24,12 +35,15 @@ function budgetStatus() {
   const today = U.todayISO();
   const isCurrent = today >= r.from && today <= r.to;
   const out = {
-    amount: b.amount, mode: b.mode || 'monthly', D, spentMonth, excludedMonth,
-    monthRemaining: b.amount - spentMonth, isCurrent
+    amount, mode: b.perDay > 0 ? 'daily' : (b.mode || 'monthly'), D, spentMonth, excludedMonth,
+    perDay: b.perDay > 0 ? b.perDay : null,
+    // Every month has a base, not just the current one: a past month in daily mode
+    // used to print "0,00 €/day base"
+    dailyBase: amount / D,
+    monthRemaining: amount - spentMonth, isCurrent
   };
   if (out.mode === 'daily' && isCurrent) {
     const d = Number(today.slice(8));                     // day of month, 1-indexed
-    const dailyBase = b.amount / D;
     // A month's total imported from a yearly sheet is spending already behind you,
     // whatever its storage date says: never "today", never "ahead".
     const before = (t) => t.date < today || isMonthlyTotal(t);
@@ -42,14 +56,14 @@ function budgetStatus() {
     // Today's allowance = budget still unspent and uncommitted, spread over the
     // days left (incl. today).
     const daysLeftIncl = D - d + 1;
-    const todayBudget = (b.amount - spentBefore - committedAhead) / daysLeftIncl;
+    const todayBudget = (amount - spentBefore - committedAhead) / daysLeftIncl;
     // Tomorrow's preview: leftover after today, spread over the days after today.
     const daysLeftAfter = D - d;
     const tomorrowBudget = daysLeftAfter > 0
-      ? (b.amount - spentBefore - spentToday - committedAhead) / daysLeftAfter
+      ? (amount - spentBefore - spentToday - committedAhead) / daysLeftAfter
       : null;                                             // today is the last day
     Object.assign(out, {
-      dailyBase, d, spentBefore, spentToday, committedAhead, todayBudget,
+      d, spentBefore, spentToday, committedAhead, todayBudget,
       todayRemaining: todayBudget - spentToday, tomorrowBudget, daysLeftAfter
     });
   }
@@ -140,6 +154,76 @@ function budgetOutliers() {
     out.push({ tx: t, typical, ratio });
   }
   return out.sort((a, b) => b.tx.amount - a.tx.amount).slice(0, 3);
+}
+
+/* ---- What your history suggests, for setting a budget up ----
+   Both look at the most recent complete months that have any spending, however old:
+   a yearly sheet from last year is still the best guess there is. */
+
+/** The last `n` complete months (before this one) with expenses, oldest first. */
+function recentSpendMonths(n) {
+  const cur = U.todayISO().slice(0, 7);
+  const months = new Map();                    // 'YYYY-MM' -> expenses
+  for (const t of ledger()) {
+    if (t.type !== 'expense' || !t.date) continue;
+    const k = t.date.slice(0, 7);
+    if (k >= cur) continue;
+    if (!months.has(k)) months.set(k, []);
+    months.get(k).push(t);
+  }
+  return [...months.keys()].sort().slice(-n).map((key) => ({ key, txs: months.get(key) }));
+}
+
+/** Categories that cost the same every month — rent, internet, a phone plan: in at
+    least 3 of the last 4 months, each time within 2 % (or 1 €) of their usual
+    amount. Tight on purpose: a yearly sheet stores one total per category per
+    month, so everyday spending like dining out can look steady at ±15 %, while real
+    fixed costs repeat almost to the cent. Ones already kept out of the budget
+    aren't offered again. Biggest first. */
+function fixedCategoryCandidates() {
+  const months = recentSpendMonths(4);
+  if (months.length < 3) return [];
+  const skip = new Set(budgetSkipCfg().categories);
+  const sums = new Map();                      // categoryId -> one total per month
+  months.forEach(({ txs }) => {
+    const m = new Map();
+    txs.forEach((t) => {
+      if (t.categoryId && !skip.has(t.categoryId)) m.set(t.categoryId, (m.get(t.categoryId) || 0) + t.amount);
+    });
+    m.forEach((v, id) => { if (!sums.has(id)) sums.set(id, []); sums.get(id).push(v); });
+  });
+  const out = [];
+  sums.forEach((vals, id) => {
+    if (vals.length < 3) return;
+    const typical = median(vals);
+    if (typical > 0 && vals.every((v) => Math.abs(v - typical) <= Math.max(1, typical * 0.02))) {
+      out.push({ id, typical });
+    }
+  });
+  return out.sort((a, b) => b.typical - a.typical);
+}
+
+/** A starting daily budget: what you usually spent per day over the last 3 months
+    with spending, counting only what the budget would count (and leaving out
+    `extraSkip` categories too). Whole euros; null with no history. */
+function suggestDailyBudget(extraSkip) {
+  const skip = new Set(extraSkip || []);
+  const rates = recentSpendMonths(3).map(({ key, txs }) => {
+    const [y, m] = key.split('-').map(Number);
+    const spent = txs.filter((t) => countsInBudget(t) && !skip.has(t.categoryId))
+      .reduce((s, t) => s + t.amount, 0);
+    return spent / new Date(y, m, 0).getDate();
+  }).filter((r) => r > 0);
+  if (!rates.length) return null;
+  return Math.max(1, Math.round(median(rates)));
+}
+
+/** One line for Settings: "25,00 € a day" or "800,00 € a month · monthly cap". */
+function budgetSummary() {
+  const b = DB.state.meta.budget;
+  if (!b || !(b.perDay > 0 || b.amount > 0)) return null;
+  if (b.perDay > 0) return fmtEUR(b.perDay) + ' a day';
+  return fmtEUR(b.amount) + ' a month · ' + (b.mode === 'daily' ? 'spread per day' : 'monthly cap');
 }
 
 /* ---- Per-category budgets: { categoryId: monthlyAmount } ---- */
@@ -276,85 +360,26 @@ function meter(value, max) {
     [el('div', { class: 'meter-fill', style: 'width:' + pct + '%' })]);
 }
 
-function budgetCard(bs, heroShowsToday) {
-  const card = el('div', { class: 'card budget-card' }, [
-    el('div', { class: 'card-head' }, [
-      el('h2', { text: 'Budget' }),
-      el('button', { class: 'btn small ghost', text: 'Edit', onclick: openBudgetSheet })
-    ])
-  ]);
+/** Why today's allowance isn't the plain daily base, in one sentence:
+    "▼ 1,05 € below the 25,81 € base: 181,00 € spent earlier, spread over the 25 days
+    left." Null when today is exactly the base, or there's no daily figure. */
+function budgetWhyText(bs) {
+  if (bs.mode !== 'daily' || !bs.isCurrent) return null;
+  const shift = bs.todayBudget - bs.dailyBase;
+  if (Math.abs(shift) < 0.005) return null;
+  const why = [];
+  if (bs.spentBefore > 0) why.push(fmtEUR(bs.spentBefore) + ' spent earlier');
+  if (bs.committedAhead > 0) why.push(fmtEUR(bs.committedAhead) + ' booked ahead');
+  return (shift > 0 ? '▲ ' + fmtEUR(shift) + ' above' : '▼ ' + fmtEUR(-shift) + ' below') +
+    ' the ' + fmtEUR(bs.dailyBase) + ' base: ' +
+    (why.length ? why.join(' and ') : 'nothing spent so far this month') +
+    ', spread over the ' + (bs.D - bs.d + 1) + ' days left.';
+}
 
-  if (bs.mode === 'daily' && bs.isCurrent) {
-    // The hero already shows today's figure — don't repeat it here.
-    if (!heroShowsToday) {
-      const rem = bs.todayRemaining;
-      card.append(el('div', { class: 'budget-today' }, [
-        el('div', { class: 'bt-label', text: rem >= 0 ? 'Left to spend today' : 'Over budget today' }),
-        el('div', { class: 'bt-value ' + (rem >= 0 ? 'pos' : 'neg'), text: fmtEUR(rem) }),
-        el('div', { class: 'muted', text: 'of ' + fmtEUR(bs.todayBudget) + ' allowance today' })
-      ]));
-    } else {
-      card.append(el('div', { class: 'budget-line' }, [
-        el('span', { text: 'Today' }),
-        el('span', { text: fmtEUR(bs.spentToday) + ' / ' + fmtEUR(bs.todayBudget) })
-      ]));
-    }
-    card.append(meter(bs.spentToday, Math.max(bs.todayBudget, bs.spentToday, 0.01)));
-
-    // Why isn't today simply the base amount? Because earlier days over- or
-    // underspent, and because money dated ahead is already reserved. Adding an
-    // expense for a past day changes today by its share of the days left, which
-    // looks like "nothing happened" unless the redistribution is spelled out.
-    const shift = bs.todayBudget - bs.dailyBase;
-    if (Math.abs(shift) >= 0.005) {
-      const daysLeftIncl = bs.D - bs.d + 1;
-      const why = [];
-      if (bs.spentBefore > 0) why.push(fmtEUR(bs.spentBefore) + ' spent earlier');
-      if (bs.committedAhead > 0) why.push(fmtEUR(bs.committedAhead) + ' booked ahead');
-      card.append(el('div', { class: 'budget-why muted', text:
-        (shift > 0 ? '▲ ' + fmtEUR(shift) : '▼ ' + fmtEUR(-shift)) + ' vs the ' +
-        fmtEUR(bs.dailyBase) + ' base — ' +
-        (why.length ? why.join(' and ') : 'nothing spent yet') +
-        ', spread over the ' + daysLeftIncl + ' days left.' }));
-    }
-
-    if (bs.tomorrowBudget != null) {
-      const delta = bs.tomorrowBudget - bs.dailyBase;
-      const hint = Math.abs(delta) < 0.005 ? 'same as base'
-        : delta > 0 ? '▲ ' + fmtEUR(delta) + ' vs base'
-        : '▼ ' + fmtEUR(-delta) + ' vs base';
-      card.append(el('div', { class: 'budget-tomorrow' }, [
-        el('span', { class: 'tom-label', text: 'Tomorrow' }),
-        el('span', { class: 'tom-value', text: fmtEUR(bs.tomorrowBudget) }),
-        el('span', { class: 'tom-hint ' + (delta >= 0 ? 'pos' : 'neg'), text: hint })
-      ]));
-    } else {
-      card.append(el('div', { class: 'muted', style: 'text-align:center;margin-top:10px',
-        text: 'Last day of the month' }));
-    }
-    card.append(el('hr', { class: 'sep' }));
-  }
-
-  const mrem = bs.monthRemaining;
-  card.append(
-    el('div', { class: 'budget-line' }, [
-      el('span', { text: (bs.mode === 'daily' ? 'This month' : 'Monthly budget') }),
-      el('span', { class: mrem >= 0 ? 'pos' : 'neg', text:
-        fmtEUR(bs.spentMonth) + ' / ' + fmtEUR(bs.amount) })
-    ]),
-    meter(bs.spentMonth, bs.amount),
-    el('div', { class: 'muted', style: 'margin-top:6px', text:
-      (mrem >= 0 ? fmtEUR(mrem) + ' left' : fmtEUR(-mrem) + ' over') +
-      ' · ' + (bs.mode === 'daily' ? fmtEUR(bs.dailyBase) + '/day base' : 'monthly cap') +
-      // Say it out loud: money that left without moving the meter must be visible,
-      // or the meter quietly stops meaning anything.
-      (bs.excludedMonth > 0 ? ' · ' + fmtEUR(bs.excludedMonth) + ' excluded' : '') })
-  );
-
-  // One-off spikes: offered, never decided for the user
-  budgetOutliers().forEach((o) => {
+/** One-off spikes this month, each offered for leaving out — never decided for you. */
+function budgetOutlierRows() {
+  return budgetOutliers().map((o) => {
     const c = DB.category(o.tx.categoryId);
-    const row = el('div', { class: 'budget-outlier' });
     const apply = async (exclude) => {
       // o.tx may be a ledger() copy (a partly refunded expense): write the stored row
       await DB.put('transactions', Object.assign({}, rawTx(o.tx), { excludeFromBudget: exclude }));
@@ -362,7 +387,7 @@ function budgetCard(bs, heroShowsToday) {
       render();
       if (exclude) toast('Left out of the daily budget');
     };
-    row.append(
+    return el('div', { class: 'budget-outlier' }, [
       el('div', { class: 'bo-main' }, [
         el('div', { class: 'bo-title', text: fmtEUR(o.tx.amount) + ' · ' +
           (c ? c.name : 'Uncategorized') }),
@@ -371,81 +396,281 @@ function budgetCard(bs, heroShowsToday) {
       ]),
       el('div', { class: 'bo-actions' }, [
         el('button', { class: 'btn small', text: 'Keep', onclick: () => apply(false) }),
-        el('button', { class: 'btn small primary', text: 'Leave out',
-          onclick: () => apply(true) })
+        el('button', { class: 'btn small primary', text: 'Leave out', onclick: () => apply(true) })
+      ])
+    ]);
+  });
+}
+
+/* The top of Home when a budget is set: one big number — what's left to spend today
+   (or this month, for a monthly cap) — with today's bar and tomorrow under it, then
+   the month's progress. Why the number moved lives one tap away, in its own sheet,
+   instead of a paragraph on the main screen. `compact` shrinks it when a running
+   trip already holds the big number. */
+function budgetBlock(bs, opts) {
+  const compact = !!(opts && opts.compact);
+  const daily = bs.mode === 'daily' && bs.isCurrent;
+  const big = daily ? bs.todayRemaining : bs.monthRemaining;
+  const daysLeft = bs.isCurrent ? bs.D - Number(U.todayISO().slice(8)) + 1 : 0;
+  const daysText = daysLeft === 1 ? 'last day' : daysLeft + ' days left';
+  const wrap = el('section', { class: 'bud' + (compact ? ' compact' : '') }, [
+    el('div', { class: 'bud-label', text: daily
+      ? (big >= 0 ? 'Left to spend today' : 'Over budget today')
+      : (big >= 0 ? 'Left this month' : 'Over budget this month') }),
+    el('div', { class: 'bud-value ' + (big > 0.005 ? 'pos' : big < -0.005 ? 'neg' : ''),
+      text: fmtEUR(Math.abs(big)) })
+  ]);
+  const details = el('button', { class: 'bud-more', onclick: () => openBudgetWhySheet(bs),
+    text: daily ? 'Why this amount ›' : 'Details ›' });
+
+  if (daily) {
+    wrap.append(
+      meter(bs.spentToday, Math.max(bs.todayBudget, bs.spentToday, 0.01)),
+      el('div', { class: 'bud-meta' }, [
+        el('span', { text: bs.todayBudget > 0
+          ? fmtEUR(bs.spentToday) + ' spent of ' + fmtEUR(bs.todayBudget)
+          : 'This month’s budget is used up' }),
+        el('span', { text: bs.tomorrowBudget != null
+          ? 'Tomorrow ' + fmtEUR(bs.tomorrowBudget) : 'Last day of the month' })
+      ]),
+      el('button', { class: 'bud-month', onclick: () => openBudgetWhySheet(bs) }, [
+        el('div', { class: 'bud-month-row' }, [
+          el('span', { class: 'bud-month-name', text: 'This month' }),
+          el('span', { class: 'bud-month-amt', text: fmtEUR(bs.spentMonth) + ' of ' + fmtEUR(bs.amount) })
+        ]),
+        meter(bs.spentMonth, bs.amount),
+        el('div', { class: 'bud-month-row sub' }, [
+          el('span', { text: (bs.monthRemaining >= 0
+            ? fmtEUR(bs.monthRemaining) + ' left' : fmtEUR(-bs.monthRemaining) + ' over') +
+            ' · ' + daysText }),
+          el('span', { class: 'bud-more', text: 'Why this amount ›' })
+        ])
       ])
     );
-    card.append(row);
+  } else {
+    wrap.append(
+      meter(bs.spentMonth, bs.amount),
+      el('div', { class: 'bud-meta' }, [
+        el('span', { class: 'bud-month-amt', text: fmtEUR(bs.spentMonth) + ' spent of ' + fmtEUR(bs.amount) }),
+        bs.isCurrent ? el('span', { text: daysText }) : null
+      ]),
+      details
+    );
+  }
+  budgetOutlierRows().forEach((row) => wrap.append(row));
+  return wrap;
+}
+
+/** Everything behind the big number: the base, what moved it, what's kept out. */
+function openBudgetWhySheet(bs) {
+  const daily = bs.mode === 'daily' && bs.isCurrent;
+  openSheet(daily ? 'Today’s budget' : 'This month’s budget', (body, api) => {
+    const row = (label, value) => el('div', { class: 'why-row' }, [
+      el('span', { text: label }), el('span', { class: 'why-val', text: value })]);
+    const skipCount = budgetSkipCfg().categories.length + budgetSkipCfg().keywords.length;
+    const parts = [];
+    if (daily) {
+      parts.push(
+        el('p', { class: 'why-lead', text: budgetWhyText(bs) ||
+          'Today is exactly the daily base: nothing has moved it yet.' }),
+        row('Daily base', bs.perDay ? fmtEUR(bs.perDay) + ' a day'
+          : fmtEUR(bs.dailyBase) + ' (' + fmtEUR(bs.amount) + ' ÷ ' + bs.D + ' days)'),
+        row('Today’s allowance', fmtEUR(bs.todayBudget)),
+        row('Spent today', fmtEUR(bs.spentToday)),
+        row('Tomorrow', bs.tomorrowBudget != null ? fmtEUR(bs.tomorrowBudget) : 'Last day of the month'),
+        el('p', { class: 'muted why-note', text: 'Whatever you don’t spend today is shared ' +
+          'over the days left, so tomorrow grows. Spend more and the days left shrink.' }));
+    }
+    parts.push(
+      row('Spent this month', fmtEUR(bs.spentMonth) + ' of ' + fmtEUR(bs.amount)),
+      row(bs.monthRemaining >= 0 ? 'Left this month' : 'Over this month', fmtEUR(Math.abs(bs.monthRemaining))));
+    if (bs.committedAhead > 0) parts.push(row('Booked on later days', fmtEUR(bs.committedAhead)));
+    if (bs.excludedMonth > 0) parts.push(row('Kept out of the budget', fmtEUR(bs.excludedMonth)));
+    parts.push(
+      el('div', { class: 'spacer' }),
+      el('button', { class: 'btn block', text: 'What’s kept out' + (skipCount ? ' (' + skipCount + ')' : ''),
+        onclick: () => { api.close(); openBudgetSkipSheet(); } }),
+      el('div', { class: 'spacer' }),
+      el('button', { class: 'btn block primary', text: 'Edit budget',
+        onclick: () => { api.close(); openBudgetSheet(); } }));
+    body.append(...parts);
   });
+}
+
+/* ---- Setting the budget: per day or per month ----
+   People think "about 25 € a day", so that's the default way in; a monthly figure
+   works too, and each shows the other as you type. A per-day budget is stored as
+   `perDay` and stays per day across months; `amount` is kept alongside for older
+   copies of the app reading a backup. */
+function budgetInputs(init) {
+  const today = U.todayISO();
+  const D = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate();
+  let unit = init.unit || 'day';
+  let mode = init.mode || 'daily';
+  let touched = false;
+  const plain = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+  const input = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': 'Budget amount',
+    value: init.value ? plain(init.value) : '' });
+  const bDay = el('button', { type: 'button', text: 'A day' });
+  const bMonth = el('button', { type: 'button', text: 'A month' });
+  const conv = el('div', { class: 'bud-conv muted' });
+  const bSpread = el('button', { type: 'button', text: 'Spread per day' });
+  const bCap = el('button', { type: 'button', text: 'One monthly cap' });
+  const modeWrap = el('div', { class: 'field bud-mode' }, [
+    el('label', { text: 'A monthly amount is' }),
+    el('div', { class: 'seg' }, [bSpread, bCap])
+  ]);
+  const val = () => {
+    const v = CSV.parseAmount(input.value);
+    return v != null && v > 0 ? v : null;
+  };
+  const sync = () => {
+    bDay.className = unit === 'day' ? 'active' : '';
+    bMonth.className = unit === 'month' ? 'active' : '';
+    bSpread.className = mode === 'daily' ? 'active' : '';
+    bCap.className = mode === 'monthly' ? 'active' : '';
+    input.placeholder = unit === 'day' ? '25' : '800';
+    modeWrap.hidden = !(init.showMode && unit === 'month');
+    const v = val();
+    conv.textContent = v == null
+      ? (unit === 'day' ? 'What you can spend on an ordinary day.' : 'Your limit for the whole month.')
+      : unit === 'day' ? '≈ ' + fmtEUR(v * D) + ' this month (' + D + ' days)'
+      : mode === 'daily' ? '≈ ' + fmtEUR(v / D) + ' a day this month'
+      : 'One limit for the whole month, with no daily figure';
+  };
+  // Switching back without typing restores what was there, so 800 a month doesn't
+  // come back as 800,11 after a round trip through 25,81 a day
+  const memo = {};
+  let converted = null;
+  const switchUnit = (u) => {
+    if (u === unit) return;
+    const v = val();
+    const back = converted !== null && input.value === converted && memo[u];
+    memo[unit] = input.value;
+    if (back) input.value = memo[u];
+    else if (v != null) input.value = plain(u === 'month' ? v * D : v / D);
+    converted = input.value;
+    unit = u;
+    sync();
+  };
+  bDay.addEventListener('click', () => switchUnit('day'));
+  bMonth.addEventListener('click', () => switchUnit('month'));
+  bSpread.addEventListener('click', () => { mode = 'daily'; sync(); });
+  bCap.addEventListener('click', () => { mode = 'monthly'; sync(); });
+  input.addEventListener('input', () => { touched = true; sync(); });
+  sync();
+  return {
+    nodes: [
+      el('div', { class: 'amount-wrap' }, [el('span', { class: 'cur', text: '€' }), input]),
+      el('div', { class: 'seg bud-unit' }, [bDay, bMonth]),
+      conv, modeWrap
+    ],
+    touched: () => touched,
+    /** Put a per-day figure in, in whichever unit is showing. */
+    setPerDay(v) { input.value = v ? plain(unit === 'day' ? v : v * D) : ''; sync(); },
+    read() {
+      const v = val();
+      if (v == null) return null;
+      return unit === 'day'
+        ? { perDay: Math.round(v * 100) / 100, amount: Math.round(v * D * 100) / 100, mode: 'daily' }
+        : { amount: Math.round(v * 100) / 100, mode };
+    }
+  };
+}
+
+/* Home with no budget yet: the spot the daily figure will hold asks for it, with a
+   starting amount from your own history and fixed costs (rent, internet…) offered
+   for leaving out, since they'd otherwise eat the daily figure before you spend a
+   cent. "Not now" puts it away for 30 days. */
+function budgetSetupCard() {
+  if (Date.now() < (DB.state.meta.budgetSetupSnooze || 0)) return null;
+  const fixed = fixedCategoryCandidates();
+  const fixedIds = fixed.map((f) => f.id);
+  let leaveOut = fixedIds.length > 0;
+  const suggestion = () => suggestDailyBudget(leaveOut ? fixedIds : []);
+  const first = suggestion();
+  const inputs = budgetInputs({ unit: 'day', value: first });
+  const basis = el('div', { class: 'muted bud-basis', text: first != null
+    ? 'Suggested from what you usually spent in your last months' : '' });
+
+  const card = el('section', { class: 'card bud-setup' }, [
+    el('div', { class: 'bud-setup-title', text: 'How much can you spend a day?' }),
+    ...inputs.nodes, basis
+  ]);
+  if (fixedIds.length) {
+    const names = fixedIds.map((id) => (DB.category(id) || {}).name).filter(Boolean);
+    const cb = el('input', { type: 'checkbox' });
+    cb.checked = leaveOut;
+    cb.addEventListener('change', () => {
+      leaveOut = cb.checked;
+      if (!inputs.touched()) inputs.setPerDay(suggestion());
+    });
+    card.append(el('label', { class: 'switch-row bud-fixed' }, [
+      el('span', { class: 's-main' }, [
+        el('div', { text: 'Leave out fixed costs' }),
+        el('div', { class: 's-sub', text: names.slice(0, 3).join(', ') +
+          (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '') })
+      ]),
+      cb
+    ]));
+  }
+  card.append(el('div', { class: 'bud-setup-actions' }, [
+    el('button', { class: 'btn ghost', text: 'Not now', onclick: async () => {
+      await DB.setMeta('budgetSetupSnooze', Date.now() + 30 * 86400000);
+      render();
+    } }),
+    el('button', { class: 'btn primary', text: 'Start', onclick: async () => {
+      const b = inputs.read();
+      if (!b) return toast('Enter an amount');
+      await DB.setMeta('budget', b);
+      if (leaveOut && fixedIds.length) {
+        const cfg = budgetSkipCfg();
+        await DB.setMeta('budgetSkip', { categories: [...new Set([...cfg.categories, ...fixedIds])],
+          keywords: cfg.keywords });
+      }
+      await bumpChanges(1);
+      toast('Budget set');
+      render();
+    } })
+  ]));
   return card;
 }
 
 function openBudgetSheet() {
-  const b = DB.state.meta.budget || { amount: 0, mode: 'daily' };
-  openSheet('Monthly budget', (body, api) => {
-    const amount = el('input', {
-      type: 'text', inputmode: 'decimal', placeholder: '0,00',
-      value: b.amount ? String(b.amount).replace('.', ',') : ''
-    });
-    const amountWrap = el('div', { class: 'amount-wrap' }, [
-      el('span', { class: 'cur', text: '€' }), amount
-    ]);
-
-    let mode = b.mode || 'daily';
-    const seg = el('div', { class: 'seg' });
-    const bDaily = el('button', { text: 'Spread per day' });
-    const bMonthly = el('button', { text: 'Monthly cap' });
-    const syncSeg = () => {
-      bDaily.className = mode === 'daily' ? 'active' : '';
-      bMonthly.className = mode === 'monthly' ? 'active' : '';
-    };
-    bDaily.addEventListener('click', () => { mode = 'daily'; syncSeg(); });
-    bMonthly.addEventListener('click', () => { mode = 'monthly'; syncSeg(); });
-    syncSeg();
-    seg.append(bDaily, bMonthly);
-
+  const b = DB.state.meta.budget;
+  const has = !!(b && (b.perDay > 0 || b.amount > 0));
+  openSheet(has ? 'Budget' : 'Set a budget', (body, api) => {
+    const inputs = budgetInputs(!has ? { unit: 'day', value: suggestDailyBudget(), showMode: true }
+      : b.perDay > 0 ? { unit: 'day', value: b.perDay, showMode: true }
+      : { unit: 'month', value: b.amount, mode: b.mode || 'daily', showMode: true });
+    const skipCount = budgetSkipCfg().categories.length + budgetSkipCfg().keywords.length;
     body.append(
-      el('p', { class: 'muted', style: 'margin-bottom:6px;line-height:1.5', text:
-        'Set how much you want to spend per month.' }),
-      el('label', { class: 'field-lbl', text: 'Monthly limit' }),
-      amountWrap,
-      el('div', { class: 'field', style: 'margin-top:10px' }, [
-        el('label', { text: 'Mode' }), seg
-      ]),
-      el('p', { class: 'muted', style: 'margin:-4px 0 16px;line-height:1.5', text:
-        mode === 'daily'
-          ? 'Spread per day: whatever budget is left is shared evenly across the days remaining in the month. Spend less today and every day left (including tomorrow) grows; overspend and they shrink.'
-          : 'Monthly cap: one total limit for the whole month.' }),
-      el('button', {
-        class: 'btn block primary', text: 'Save budget',
-        onclick: async () => {
-          const val = CSV.parseAmount(amount.value);
-          if (val == null || val <= 0) return toast('Enter an amount');
-          await DB.setMeta('budget', { amount: Math.round(val * 100) / 100, mode });
-          api.close(); toast('Budget saved'); render();
-        }
-      })
+      el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:4px', text:
+        'What you can spend on an ordinary day, or in the whole month. Whatever is left ' +
+        'is spread over the days remaining, so spending less today gives you more tomorrow.' }),
+      ...inputs.nodes,
+      el('div', { class: 'spacer' }),
+      el('button', { class: 'btn block', text: 'What’s kept out' + (skipCount ? ' (' + skipCount + ')' : ''),
+        onclick: openBudgetSkipSheet }),
+      el('div', { class: 'spacer' }),
+      el('button', { class: 'btn block primary', text: 'Save budget', onclick: async () => {
+        const nb = inputs.read();
+        if (!nb) return toast('Enter an amount');
+        await DB.setMeta('budget', nb);
+        await bumpChanges(1);
+        api.close(); toast('Budget saved'); render();
+      } })
     );
-    // Keep the explanatory text in sync with the toggle
-    const hint = body.querySelector('p.muted:last-of-type');
-    const updateHint = () => {
-      hint.textContent = mode === 'daily'
-        ? 'Spread per day: whatever budget is left is shared evenly across the days remaining in the month. Spend less today and every day left (including tomorrow) grows; overspend and they shrink.'
-        : 'Monthly cap: one total limit for the whole month.';
-    };
-    bDaily.addEventListener('click', updateHint);
-    bMonthly.addEventListener('click', updateHint);
-
-    if (DB.state.meta.budget) {
+    if (has) {
       body.append(
         el('div', { class: 'spacer' }),
-        el('button', {
-          class: 'btn block danger', text: 'Remove budget',
-          onclick: async () => {
-            await DB.setMeta('budget', null);
-            api.close(); toast('Budget removed'); render();
-          }
-        })
+        el('button', { class: 'btn block danger', text: 'Remove budget', onclick: async () => {
+          await DB.setMeta('budget', null);
+          // Removing it is an answer: Home doesn't ask again straight away
+          await DB.setMeta('budgetSetupSnooze', Date.now() + 30 * 86400000);
+          await bumpChanges(1);
+          api.close(); toast('Budget removed'); render();
+        } })
       );
     }
   });

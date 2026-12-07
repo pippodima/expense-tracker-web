@@ -15,8 +15,7 @@ function statsCalendar(root) {
   const total = exp.reduce((s, t) => s + t.amount, 0);
   const D = new Date(y, m0 + 1, 0).getDate();
   const max = Math.max(0, ...byDay.values());
-  const bud = DB.state.meta.budget;
-  const dailyBase = bud && bud.amount ? bud.amount / D : 0;
+  const dailyBase = budgetAmountFor(y, m0) / D;
 
   /* The calendar is inherently monthly, but when the period selector is already
      showing a month, its ‹ › drive the very same y/m0 — a second identical nav

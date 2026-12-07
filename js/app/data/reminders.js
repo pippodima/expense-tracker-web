@@ -35,6 +35,10 @@ function hasUnsaved() {
 
 function maybeRemindBackup() {
   if (remindedThisSession || !backupDue()) return;
+  // Never on the first day: an import alone is hundreds of "changes", and a popup
+  // before you've even looked around asks for a backup of data you haven't checked
+  const installed = DB.state.meta.installedAt;
+  if (installed && Date.now() - installed < 86400000) return;
   if (document.querySelector('.sheet')) return;
   remindedThisSession = true;
   // Soft-snooze one day so dismissing doesn't re-pop on the next open today.

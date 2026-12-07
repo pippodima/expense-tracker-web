@@ -91,9 +91,14 @@ installed copies pick up changes.
 **Navigation:** 5 tabs — **Home · Stats · Activity · Accounts · Settings** — with a floating
 round **+** button for adding a transaction from anywhere.
 
-**Home:** combined balance, a passive backup nudge (when there's anything unsaved), month
-navigation, this-month Net/Income/Expenses tiles, the budget card, and a compact
-"Top spending" list. Deliberately minimal.
+**Home:** always the current month, and built around the budget. The title row has the
+combined balance (tap → Accounts) and a ⋯ menu (Import Wallet notifications, Search, Hide
+amounts, Arrange). Under it, the one big number: **left to spend today** with today's bar
+and tomorrow's figure, then a "This month" card that opens a sheet explaining why the number
+is what it is. With no budget set, that spot asks "How much can you spend a day?" with an
+amount suggested from history. Then "Top spending", and at most one quiet notice at the
+bottom (items to categorise, or a backup). No month navigation: earlier months live in Stats
+and Activity.
 
 **Add / edit transaction:** a bottom sheet with an income/expense toggle, a big numeric
 amount field (comma decimals), date, quick account & category chips, and a note field that
@@ -106,12 +111,18 @@ action, long swipe fires it); tap to edit.
 
 **Accounts:** multiple accounts, each with its own computed balance, plus a combined total.
 
-**Budget:** an optional monthly limit in two modes —
+**Budget:** set **per day** (stored as `perDay`, so a 31-day month holds more than a 28-day
+one) or **per month**, each showing the other as you type. Two modes for a monthly amount —
 - **Spread per day (redistributing):** whatever budget is left is shared evenly across the
   days *remaining* in the month. Underspend today and every remaining day (incl. tomorrow)
-  grows by `leftover ÷ days-left`; overspend and they shrink. The card shows **"Left to
-  spend today"**, a **Tomorrow** preview with a ▲/▼-vs-base hint, and the monthly meter.
-- **Monthly cap:** one flat limit for the month.
+  grows by `leftover ÷ days-left`; overspend and they shrink. Home shows **"Left to spend
+  today"** and **Tomorrow**; the "why this amount" sheet has the base, what moved it, and
+  what's kept out. A per-day budget is always this mode.
+- **Monthly cap:** one flat limit for the month; Home shows what's left this month.
+
+Setting it up from Home suggests a daily amount (the median of your last 3 months with
+spending, per day) and offers to leave out **fixed costs**: categories that cost the same,
+within 2 % or 1 €, in at least 3 of the last 4 months.
 
 **Stats:** a dedicated analytics page with a **Month / Year / All / Custom** timeframe
 selector (auto day/month/year bucketing). Shows summary tiles (In / Out / Net / Avg per day),
@@ -219,6 +230,9 @@ These have been discussed or are natural next steps — nothing here is committe
 - Search & filters on the Stats page; export the current Stats view.
 - Multi-currency (currently EUR-only).
 - Per-category budgets (in addition to the overall monthly budget).
+- **A simpler app** (`docs/design/simpler-app.md`): phase 1, the budget-first Home, is built.
+  Next: quick fixes (amount formatting, red only for warnings, no empty charts), one Import
+  button, Settings as grouped lists, then calmer Stats and Activity.
 - Transfer-between-accounts as a first-class transaction type.
 - Optional passcode / Face ID gate (client-side only).
 
@@ -1863,3 +1877,58 @@ update, 127 unchanged". The whole-euro rows got their cents back, with no duplic
 starting balance from Configurazione, December's balance in the year table is 14.055,16 €, the
 template's own *Saldo finale*, and the year's net is −6.587,84 €, its *Risparmi netti*. A small
 bank-style .xlsx opened in the column mapper with its dates and amounts recognised. Cache `v64`.
+
+### Chapter 62 — Home leads with the budget (2026-12-07)
+A walk through every screen at iPhone size found the app doing a lot and showing all of it at
+once. The plan is in `docs/design/simpler-app.md`, five phases. This is phase 1. The trigger
+was the feature that matters most. "Left to spend today" was the third thing on Home, under a
+backup banner and a four-step checklist, and a backup popup could cover it at launch. With no
+budget, the only way in was a checklist row marked "Optional".
+
+- **One block instead of three.** The hero, the budget card and its explanation all repeated
+  the same figure. Now: the big number, today's bar with "12,80 € spent of 24,76 €" and
+  "Tomorrow 25,26 €", then a "This month" card. The sentence about why today isn't the base
+  (`budgetWhyText`) moved into a sheet behind "Why this amount ›", next to the base, what's
+  booked ahead and what's kept out. Tomorrow is plain text: a 55-cent difference was in
+  warning red. Over budget reads "Over budget today 3,20 €", in red, without a minus.
+- **No budget: Home asks.** "How much can you spend a day?", per day or per month, each
+  showing the other as you type. The amount is suggested from your last 3 months with
+  spending. "Leave out fixed costs" lists rent, internet and the like, and when ticked adds
+  them to what the budget keeps out. "Not now" puts the card away for 30 days and Home shows
+  the month's net. The budget sheet is the same form, with "spread per day / one monthly cap"
+  only shown for a monthly amount.
+- **Per day stays per day.** A budget typed per day is stored as `perDay`.
+  `budgetAmountFor(y, m0)` turns it into the month's amount everywhere: the allowance, the
+  Calendar, the Trends budget line. `amount` is kept alongside for older copies reading a
+  backup.
+- **Bug:** a past month in daily mode said "0,00 €/day base", because the base was only
+  worked out for the current month.
+- **Fixed costs, tightly.** The first rule, within 15 % in 3 of 4 months, called Dining
+  fixed on the yearly sheet, where each category is one total a month. Real fixed costs
+  repeat almost to the cent, so it is now 2 % or 1 €. That catches Affitto, Casa, Internet,
+  Musica, Abbonamenti and the hairdresser, and not Dining (207–236 €).
+- **The rest of Home.**
+  - The balance is readable at the top right, and tapping it opens Accounts.
+  - The four unlabeled icons became one ⋯ menu.
+  - The month arrows are gone: Home is always this month, and `focusLatestData` now only
+    moves Stats.
+  - The checklist lost its budget and backup steps, so it only appears until the first
+    transaction, and below the budget.
+  - Backup and "to categorise" share one quiet row at the bottom.
+  - The launch popup no longer fires on the first day of use.
+
+Tests:
+- New `budget-setup.test.js`: recent months, fixed costs (including a yearly sheet's
+  dining), the suggestion, the summary.
+- `budget-card.test.js` rewritten for the block and the why sentence.
+- `budget.test.js` gains per-day months (August 620 €, February 560 €) and the past-month
+  base.
+
+Checked in the app at 375 px:
+- the block with your 800 € budget (11,96 € left today);
+- the why sheet;
+- the editor round-tripping 800 a month ↔ 25,81 a day;
+- the setup card suggesting 47 € a day with fixed costs out (71 € with them in);
+- Start, the ⋯ menu, and Hide amounts blurring the balance and the month figures.
+
+Cache `v65`.

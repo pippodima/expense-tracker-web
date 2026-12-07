@@ -204,13 +204,11 @@ async function applyBankSync(data, map) {
   await bumpChanges(added + updated + merged);
   await DB.setMeta('everImported', true);       // ticks the setup checklist
 
-  // Focus the views on the imported data — otherwise Home/Stats sit on the
-  // current month and look empty when the history is in other months.
+  // Focus Stats on the imported data — otherwise it sits on the current month and
+  // looks empty when the history is in other months. Home stays on this month.
   const dates = data.transactions.map((t) => t.date).filter(Boolean).sort();
   if (dates.length) {
     const [ly, lm] = dates[dates.length - 1].split('-').map(Number);
-    ui.period = { type: 'month', y: ly, m0: lm - 1 };
-    ui.donutSel = null;
     ui.stats.range = 'all';
     ui.stats.donutSel = null;
   }

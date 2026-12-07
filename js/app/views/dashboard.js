@@ -6,6 +6,10 @@
 function renderDashboard() {
   const root = $('#view-dashboard');
   root.innerHTML = '';
+  /* Home is about today and this month. Earlier months live in Stats and Activity,
+     so there's no month navigation here: the period is always the current month
+     (refreshToday() rolls it over when a new month starts). */
+  ui.period = { type: 'month', y: now.getFullYear(), m0: now.getMonth() };
   const r = periodRange();
   const txs = ledger().filter((t) => inRange(t, r) && countsInStats(t));
   const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
@@ -14,42 +18,15 @@ function renderDashboard() {
   root.append(el('div', { class: 'view-title' }, [
     el('h1', { text: 'Home' }),
     el('div', { class: 'title-right' }, [
-      el('span', { class: 'muted total-chip', text: fmtEUR(DB.totalBalance()) + ' total' }),
-      el('button', { class: 'icon-btn', 'aria-label': 'Import Wallet notifications',
-        onclick: importWalletNotifications,
-        html: '<svg viewBox="0 0 24 24"><path d="M19.5 9.5A8 8 0 0 0 5.2 7.4"/>' +
-          '<path d="M5 3.5v4h4"/><path d="M4.5 14.5a8 8 0 0 0 14.3 2.1"/>' +
-          '<path d="M19 20.5v-4h-4"/></svg>' }),
-      arrangeButton('dashboard'),
-      el('button', { class: 'icon-btn', 'aria-label': 'Search', onclick: openGlobalSearch,
-        html: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/>' +
-          '<path d="M16 16l4.5 4.5"/></svg>' }),
-      el('button', { class: 'icon-btn', 'aria-label': 'Hide amounts', onclick: togglePrivacy,
-        html: privacyCfg().on
-          // eye with a slash = currently hidden
-          ? '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/>' +
-            '<path d="M10.6 5.2A9 9 0 0 1 12 5c5 0 9 5 9 7a11 11 0 0 1-2.3 3.2"/>' +
-            '<path d="M6.5 7.3C4.3 8.8 3 11.2 3 12c0 2 4 7 9 7a8.7 8.7 0 0 0 3.6-.8"/>' +
-            '<path d="M9.9 10a3 3 0 0 0 4.2 4.2"/></svg>'
-          : '<svg viewBox="0 0 24 24"><path d="M3 12s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7Z"/>' +
-            '<circle cx="12" cy="12" r="2.8"/></svg>' })
+      el('button', { class: 'total-chip', 'aria-label': 'Balance across accounts',
+        text: fmtEUR(DB.totalBalance()), onclick: () => show('accounts') }),
+      el('button', { class: 'icon-btn', 'aria-label': 'More', onclick: openHomeMenu,
+        html: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/>' +
+          '<circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>' })
     ])
   ]));
 
-  // Passive backup nudge — shows whenever there's something unsaved.
-  const last = DB.state.meta.lastBackup;
-  const changes = DB.state.meta.changesSinceBackup || 0;
-  if (hasUnsaved()) {
-    const sub = last
-      ? (changes > 0 ? changes + ' change' + (changes === 1 ? '' : 's') + ' since your last backup.'
-                     : 'Last backup: ' + new Date(last).toLocaleDateString('it-IT') + '.')
-      : 'Not backed up yet — save a copy so you can’t lose it.';
-    root.append(el('div', { class: 'banner' }, [
-      el('span', { text: '💾', style: 'font-size:1.2rem' }),
-      el('div', { class: 'b-main', html: '<strong>Back up your data</strong>' + esc(sub) }),
-      el('button', { class: 'btn small primary', text: 'Export', onclick: exportJSON })
-    ]));
-  }
+  // The one warning that can't wait: nothing is being saved at all
   if (DB.usingFallback) {
     root.append(el('div', { class: 'banner' }, [
       el('span', { text: '⚠️', style: 'font-size:1.3rem' }),
@@ -58,34 +35,6 @@ function renderDashboard() {
     ]));
   }
 
-  // Imported transactions waiting for a category
-  const pending = reviewQueue().length;
-  if (pending > 0) {
-    root.append(el('div', { class: 'banner' }, [
-      el('span', { text: '🏷', style: 'font-size:1.3rem' }),
-      el('div', { class: 'b-main', html: '<strong>' + pending + ' to categorize</strong>' +
-        'Imported transactions that didn’t match any rule.' }),
-      el('button', { class: 'btn small primary', text: 'Review', onclick: openReviewSheet })
-    ]));
-  }
-
-  // Getting started — above the month nav, since it's about the app, not a month
-  const setup = setupCard();
-  if (setup) root.append(setup);
-
-  // Month / range navigation
-  const nav = el('div', { class: 'month-nav' });
-  const prev = el('button', { class: 'mn-btn', text: '‹', 'aria-label': 'Previous month' });
-  const next = el('button', { class: 'mn-btn', text: '›', 'aria-label': 'Next month' });
-  const label = el('button', { class: 'mn-label', text: periodLabel() });
-  prev.addEventListener('click', () => shiftMonth(-1));
-  next.addEventListener('click', () => shiftMonth(1));
-  label.addEventListener('click', openRangeSheet);
-  nav.append(prev, label, next);
-  root.append(nav);
-
-  // One hero number: today's allowance when a daily budget exists (the actual
-  // daily decision), otherwise the month's net. Income/expenses sit quietly below.
   const net = income - expense;
   const bs = budgetStatus();
   const trip = activeTrip();
@@ -94,7 +43,6 @@ function renderDashboard() {
   // never touches the monthly allowance. Featuring the monthly number then means
   // the headline can't move no matter what you add — so the trip takes the hero.
   const heroTrip = !!(tbs && tbs.active);
-  const heroDaily = !heroTrip && bs && bs.mode === 'daily' && bs.isCurrent;
 
   if (heroTrip) {
     const rem = tbs.todayRemaining;
@@ -108,22 +56,18 @@ function renderDashboard() {
         el('span', { text: tbs.daysLeft + (tbs.daysLeft === 1 ? ' day left' : ' days left') })
       ])
     ]));
-  } else {
-    const heroVal = heroDaily ? bs.todayRemaining : net;
-    root.append(el('div', { class: 'hero' }, [
-      el('div', { class: 'hero-label', text: heroDaily
-        ? (heroVal >= 0 ? 'Left to spend today' : 'Over budget today') : 'Net this month' }),
-      // Today's allowance isn't wealth-revealing, so it stays visible in private
-      // mode; the month's net does not.
-      el('div', { class: 'hero-value ' + (heroDaily ? '' : 'sens ') +
-        (heroVal > 0 ? 'pos' : heroVal < 0 ? 'neg' : ''), text: fmtEUR(heroVal) }),
-      el('div', { class: 'hero-sub muted' }, [
-        el('span', { text: '↑ ' + fmtEUR(income) }),
-        el('span', { text: '↓ ' + fmtEUR(expense) }),
-        heroDaily ? el('span', { text: 'net ' + fmtEUR(net) }) : null
-      ])
-    ]));
   }
+
+  /* No budget, and not set up: the month's net, as before budgets existed */
+  const netHero = () => el('div', { class: 'hero' }, [
+    el('div', { class: 'hero-label', text: 'Net this month' }),
+    el('div', { class: 'hero-value sens ' + (net > 0 ? 'pos' : net < 0 ? 'neg' : ''),
+      text: fmtEUR(net) }),
+    el('div', { class: 'hero-sub muted' }, [
+      el('span', { text: '↑ ' + fmtEUR(income) }),
+      el('span', { text: '↓ ' + fmtEUR(expense) })
+    ])
+  ]);
 
   // On a trip right now? Its pot comes before the monthly budget.
   const tripBlock = () => {
@@ -165,7 +109,9 @@ function renderDashboard() {
     return card;
   };
 
-  const budgetBlock = () => (bs ? budgetCard(bs, heroDaily) : null);
+  // The budget is Home's headline; with none set, this spot asks for one
+  const budgetHere = () => (bs ? budgetBlock(bs, { compact: heroTrip })
+    : heroTrip ? null : (budgetSetupCard() || netHero()));
 
   // Top spending categories (compact) — full charts live in the Stats tab
   const topBlock = () => {
@@ -185,7 +131,7 @@ function renderDashboard() {
       ])
     ]);
     if (items.length === 0) {
-      catCard.append(el('div', { class: 'empty', html: '<span class="big">🍩</span>No expenses this period' }));
+      catCard.append(el('div', { class: 'empty', html: '<span class="big">🍩</span>Nothing spent yet this month' }));
     } else {
       const maxV = items[0].value;
       items.forEach(({ cat, value }) => {
@@ -211,8 +157,33 @@ function renderDashboard() {
   };
 
   renderBlocks(root, 'dashboard', {
-    trip: tripBlock, budget: budgetBlock, top: topBlock
+    trip: tripBlock, budget: budgetHere, top: topBlock
   });
+
+  // Getting started — only until the first transaction (see setupSteps). Below the
+  // budget: that's still the first thing Home asks about.
+  const setup = setupCard();
+  if (setup) root.append(setup);
+
+  /* At most one notice, below everything: things to categorise first (they change
+     your numbers), else a backup reminder. It used to be a banner at the top plus a
+     checklist row plus a popup — three asks for the same thing. */
+  const pending = reviewQueue().length;
+  if (pending > 0) {
+    root.append(el('div', { class: 'notice-row' }, [
+      el('span', { class: 'n-main', text: pending + ' imported ' +
+        (pending === 1 ? 'transaction needs' : 'transactions need') + ' a category' }),
+      el('button', { class: 'btn small ghost', text: 'Review', onclick: openReviewSheet })
+    ]));
+  } else if (hasUnsaved()) {
+    const last = DB.state.meta.lastBackup;
+    const changes = DB.state.meta.changesSinceBackup || 0;
+    root.append(el('div', { class: 'notice-row' }, [
+      el('span', { class: 'n-main', text: !last ? 'Not backed up yet'
+        : changes + (changes === 1 ? ' change' : ' changes') + ' since your last backup' }),
+      el('button', { class: 'btn small ghost', text: 'Back up', onclick: exportJSON })
+    ]));
+  }
 }
 
 /** Tap a Top-spending / All-categories row: Uncategorized opens the review queue;
@@ -351,43 +322,16 @@ function openCategoryDetail(cat, range, rangeLabel) {
   }, { tall: true });
 }
 
-function shiftMonth(delta) {
-  if (ui.period.type !== 'month') {
-    ui.period = { type: 'month', y: now.getFullYear(), m0: now.getMonth() };
-  } else {
-    const d = new Date(ui.period.y, ui.period.m0 + delta, 1);
-    ui.period = { type: 'month', y: d.getFullYear(), m0: d.getMonth() };
-  }
-  ui.donutSel = null;
-  renderDashboard();
-}
-
-function openRangeSheet() {
-  openSheet('Period', (body, api) => {
-    const r = periodRange();
-    const from = el('input', { type: 'date', value: r.from });
-    const to = el('input', { type: 'date', value: r.to });
+/** Home's ⋯: the things that used to be four unlabeled icons in the title row. */
+function openHomeMenu() {
+  openSheet('Home', (body, api) => {
+    const item = (icon, label, fn) => el('button', { class: 'pick-row', onclick: () => { api.close(); fn(); } }, [
+      el('span', { class: 'menu-icon', text: icon }), el('span', { text: label })]);
     body.append(
-      el('button', {
-        class: 'btn block', text: 'This month',
-        onclick: () => {
-          ui.period = { type: 'month', y: now.getFullYear(), m0: now.getMonth() };
-          ui.donutSel = null; api.close(); renderDashboard();
-        }
-      }),
-      el('hr', { class: 'sep' }),
-      el('div', { class: 'field-row' }, [
-        el('div', { class: 'field' }, [el('label', { text: 'From' }), from]),
-        el('div', { class: 'field' }, [el('label', { text: 'To' }), to])
-      ]),
-      el('button', {
-        class: 'btn block primary', text: 'Apply range',
-        onclick: () => {
-          if (!from.value || !to.value || from.value > to.value) return toast('Invalid range');
-          ui.period = { type: 'range', from: from.value, to: to.value };
-          ui.donutSel = null; api.close(); renderDashboard();
-        }
-      })
+      item('📲', 'Import Wallet notifications', importWalletNotifications),
+      item('🔍', 'Search', openGlobalSearch),
+      item(privacyCfg().on ? '👁' : '🙈', privacyCfg().on ? 'Show amounts' : 'Hide amounts', togglePrivacy),
+      item('↕️', 'Arrange Home', () => openArrangeSheet('dashboard'))
     );
   });
 }

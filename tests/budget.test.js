@@ -44,7 +44,7 @@ function world({ today, budget, mode = 'daily', trips = [], txs = [], period }) 
     extract('tripForDate'), extract('isProtectedRecurring'), extract('isMonthlyTotal'), extract('tripExpenseOf'),
     extract('budgetSkipCfg'), extract('budgetSkipReason'),
     extract('countsInStats'), extract('countsInBudget'),
-    extract('budgetStatus'), extract('tripBudgetStatus'),
+    extract('budgetAmountFor'), extract('budgetStatus'), extract('tripBudgetStatus'),
     'globalThis.bs = () => budgetStatus();',
     'globalThis.tbs = () => tripBudgetStatus(DB.state.meta.trips.find(t =>' +
       ' t.from <= U.todayISO() && t.to >= U.todayISO()) || null);'
@@ -236,6 +236,30 @@ console.log('\nSCENARIO L — no regression: past days still redistribute correc
     ' (base ' + eur(s.dailyBase) + ')');
   ok('spending exactly the allowance keeps today at base',
     Math.abs(s.todayBudget - s.dailyBase) < 0.01, s.todayBudget.toFixed(4));
+}
+
+console.log('\nSCENARIO M — a budget set per day stays per day');
+{
+  const w = world({ today: '2026-08-10', budget: 0 });
+  w.__DB.state.meta.budget = { perDay: 20, amount: 600, mode: 'daily' };
+  const s = w.bs();
+  console.log('   20 € a day in August: month ' + eur(s.amount) + ', base ' + eur(s.dailyBase));
+  ok('August (31 days) holds 620 €, not the stored 600', Math.abs(s.amount - 620) < 0.001, s.amount);
+  ok('the base is exactly the daily figure', Math.abs(s.dailyBase - 20) < 0.001);
+  ok('per-day always means spread per day', s.mode === 'daily');
+  const feb = world({ today: '2027-02-10', budget: 0 });
+  feb.__DB.state.meta.budget = { perDay: 20, amount: 600, mode: 'daily' };
+  ok('February (28 days) holds 560 €', Math.abs(feb.bs().amount - 560) < 0.001, feb.bs().amount);
+}
+
+console.log('\nSCENARIO N — a past month in daily mode still has its base');
+{
+  const w = world({ today: '2026-08-10', budget: 620,
+    period: { type: 'month', y: 2026, m0: 6 } });            // looking at July
+  const s = w.bs();
+  console.log('   July, viewed in August: base ' + eur(s.dailyBase));
+  ok('not the current month', s.isCurrent === false);
+  ok('base is 620 / 31 = 20, not 0', Math.abs(s.dailyBase - 20) < 0.001, s.dailyBase);
 }
 
 console.log('\n' + (fails ? fails + ' FAILED' : 'no assertion failures'));

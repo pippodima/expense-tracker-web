@@ -34,9 +34,10 @@ const ui = {
 /** Destructive actions are immediate + undoable instead of confirm-gated. */
 const toastUndo = (msg, undo) => U.toastAction(msg, 'Undo', undo);
 
-/** Land Home/Stats on the most recent month that actually has data, so the views
-    aren't empty when all the history is in a month other than the real "today"
-    (e.g. imported data). No-op if the current month already has transactions. */
+/** Land Stats on the most recent month that actually has data, so it isn't empty
+    when all the history is in a month other than the real "today" (e.g. imported
+    data). Home always shows the current month. No-op if the current month already
+    has transactions. */
 function focusLatestData() {
   const txs = DB.state.transactions;
   if (!txs.length) return;
@@ -44,8 +45,6 @@ function focusLatestData() {
   if (txs.some((t) => t.date >= cur.from && t.date <= cur.to)) return;
   const latest = txs.reduce((mx, t) => (t.date > mx ? t.date : mx), txs[0].date);
   const [ly, lm] = latest.split('-').map(Number);
-  ui.period = { type: 'month', y: ly, m0: lm - 1 };
-  ui.donutSel = null;
   ui.stats.y = ly; ui.stats.m0 = lm - 1; ui.stats.donutSel = null;
 }
 

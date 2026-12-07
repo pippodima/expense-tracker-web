@@ -1389,6 +1389,7 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
 .privacy .cmp-vals,
 .privacy .cmp-diff,
 .privacy .budget-line span:last-child,
+.privacy .bud-month-amt,
 .privacy-all .tx-amt,
 .privacy-all .cat-tx-amt,
 .privacy-all .catbar-val,
@@ -1491,3 +1492,72 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
 .cal-monthly { font-size: 0.8rem; margin-top: 10px; }
 .chart-note { font-size: 0.75rem; margin-top: 6px; }
 .monthly-when { font-weight: 600; padding: 10px 0 4px; }
+
+/* ============ Home: the budget block (budget.js) ============
+   The one big number on Home. Today's figures sit on the page itself; the month
+   is a quieter card under it that opens the "why" sheet. */
+.total-chip {
+  font-size: 0.95rem; font-weight: 600; color: var(--ink-2);
+  font-variant-numeric: tabular-nums; padding: 6px 4px; min-height: 36px;
+}
+.total-chip:active { opacity: 0.6; }
+.bud { text-align: center; padding: 2px 0 18px; }
+.bud-label { font-size: 0.85rem; font-weight: 600; color: var(--ink-2); }
+.bud-value {
+  font-size: 3.3rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05;
+  margin: 4px 0 16px; font-variant-numeric: tabular-nums;
+}
+.bud-value.pos { color: var(--good); }
+.bud-value.neg { color: var(--bad); }
+.bud.compact .bud-value { font-size: 2rem; margin-bottom: 12px; }
+.bud-meta {
+  display: flex; justify-content: space-between; gap: 12px;
+  margin-top: 8px; font-size: 0.8rem; color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.bud-month {
+  display: block; width: 100%; text-align: left;
+  margin-top: 20px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+}
+.bud-month:active { background: var(--surface-2); }
+.bud-month-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  font-size: 0.92rem; font-weight: 600; margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.bud-month-row.sub { margin: 8px 0 0; font-size: 0.8rem; font-weight: 400; color: var(--ink-2); }
+.bud-more { color: var(--accent); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.bud > .bud-more { margin-top: 12px; min-height: 36px; }
+.bud .budget-outlier { text-align: left; }
+
+/* The sheet behind the number */
+.why-lead { font-size: 0.92rem; line-height: 1.5; margin-bottom: 10px; }
+.why-row {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 11px 2px; border-bottom: 1px solid var(--hairline); font-size: 0.9rem;
+}
+.why-val { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.why-note { line-height: 1.5; margin: 10px 0 14px; }
+
+/* No budget yet: the same spot asks for one */
+.bud-setup { padding: 20px 18px 16px; }
+.bud-setup-title { font-size: 1.15rem; font-weight: 700; text-align: center; }
+.bud-unit { max-width: 240px; margin: 2px auto 8px; }
+.bud-conv { text-align: center; font-variant-numeric: tabular-nums; }
+.bud-basis { text-align: center; font-size: 0.74rem; margin-top: 2px; }
+.bud-basis:empty { display: none; }
+.bud-mode { margin-top: 14px; }
+.bud-fixed { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+.bud-setup-actions { display: flex; gap: 10px; margin-top: 16px; }
+.bud-setup-actions .btn { flex: 1; }
+
+/* Home's single notice, below everything */
+.notice-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 4px; margin-top: 4px;
+  border-top: 1px solid var(--hairline);
+  font-size: 0.82rem; color: var(--ink-2);
+}
+.notice-row .n-main { flex: 1; }
+.menu-icon { width: 26px; text-align: center; }

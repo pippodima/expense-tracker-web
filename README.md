@@ -66,8 +66,10 @@ afterthought — the app actively nudges you to export.
 - Multiple **accounts** (checking / savings / cash / credit) with computed balances, plus
   **transfers** between them — excluded from income, expenses, net and every stat, so moving
   money doesn't look like spending. Cash accounts can be **reconciled** against reality.
-- **Budgets** in two modes: a flat monthly cap, or *spread per day* — whatever's left is
-  redistributed evenly across the days remaining, so underspending today grows tomorrow.
+- **Budgets**, set per day or per month, and Home leads with **what's left to spend today**.
+  Spread per day, whatever's left is redistributed evenly across the days remaining, so
+  underspending today grows tomorrow; or a flat monthly cap. With no budget yet, Home asks
+  for one and suggests an amount from your history, leaving fixed costs out if you like.
   Per-category monthly limits on top.
 - **Trips**: a date range with an optional budget of its own, kept out of monthly stats by
   default. Trips can carry a **foreign currency** and a hand-entered rate — you type prices
