@@ -547,15 +547,22 @@ const Charts = (() => {
   /**
    * Line chart with a zero baseline (supports negatives), 10% area wash, end marker.
    * points: [{ tick, value, label }]. color is the series hue.
+   * opts.fit: scale to the data instead of always showing zero — for a level like
+   * an account balance, where 12.000 → 14.000 is the story and zero is far away.
    */
   function line(container, points, opts) {
-    const { height = 190, color = css('--accent'), formatValue = String } = opts || {};
+    const { height = 190, color = css('--accent'), formatValue = String, fit = false } = opts || {};
     const width = Math.max(280, container.clientWidth || 320);
     const pad = { top: 14, right: 12, bottom: 22, left: 46 };
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
     const vals = points.map((p) => p.value);
     let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    if (fit) {
+      lo = Math.min(...vals); hi = Math.max(...vals);
+      const padV = Math.max((hi - lo) * 0.08, Math.abs(hi) * 0.01, 1);
+      hi += padV; lo -= padV;
+    }
     if (lo === hi) hi = lo + 1;
     const span = hi - lo;
     const NS = 'http://www.w3.org/2000/svg';
@@ -568,8 +575,8 @@ const Charts = (() => {
       ? pad.left + plotW / 2
       : pad.left + (plotW * i) / (points.length - 1);
 
-    // Gridlines at hi / 0 / lo
-    [hi, 0, lo].forEach((gv) => {
+    // Gridlines at hi / 0 / lo (zero only when it's on the chart)
+    [hi, 0, lo].filter((gv) => gv >= lo && gv <= hi).forEach((gv) => {
       const y = yOf(gv);
       const l = document.createElementNS(NS, 'line');
       l.setAttribute('x1', pad.left); l.setAttribute('x2', width - pad.right);
@@ -588,8 +595,8 @@ const Charts = (() => {
 
     const pts = points.map((p, i) => [xOf(i), yOf(p.value)]);
     const linePath = pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
-    // Area wash down to the zero baseline
-    const y0 = yOf(0);
+    // Area wash down to the zero baseline (or the bottom, when zero is off the chart)
+    const y0 = yOf(Math.min(hi, Math.max(lo, 0)));
     const area = document.createElementNS(NS, 'path');
     area.setAttribute('d', linePath + ` L ${pts[pts.length - 1][0]} ${y0} L ${pts[0][0]} ${y0} Z`);
     area.setAttribute('fill', color); area.setAttribute('opacity', '0.1');

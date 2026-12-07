@@ -29,7 +29,8 @@ const BLOCKS = {
     { key: 'pace', title: 'Pace this month' },
     { key: 'fixed', title: 'Fixed vs one-off' },
     { key: 'savings', title: 'Savings rate' },
-    { key: 'weekday', title: 'Weekday rhythm' }
+    { key: 'weekday', title: 'Weekday rhythm' },
+    { key: 'year', title: 'The year' }
   ]
 };
 

@@ -1430,3 +1430,42 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
   display: flex; align-items: center; justify-content: center; gap: 10px;
   font-size: 0.8rem; margin-bottom: 10px; min-height: 32px;
 }
+
+/* ============ Stats → Trends → The year (stats-year.js) ============
+   Name | Total | Ø/mo | 12 months. The name column stays put while the months
+   scroll sideways; whole euros keep 15 columns readable on a phone. */
+.year-step { display: flex; align-items: center; gap: 4px; }
+.year-step-y { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: center; }
+.year-sub { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--ink-2); margin-top: 4px; }
+.year-sub-val { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.year-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--muted); margin: 16px 0 6px; }
+.yt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; }
+.year-table { border-collapse: separate; border-spacing: 0; font-size: 0.78rem; width: max-content; min-width: 100%; }
+.year-table th, .year-table td { padding: 6px 7px; white-space: nowrap; border-bottom: 1px solid var(--hairline); }
+.year-table thead th { font-weight: 600; color: var(--muted); font-size: 0.7rem; text-align: right; }
+.year-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.year-table td.num.neg { color: var(--bad); }
+.year-table td.tap, .year-table th.tap { cursor: pointer; }
+.year-table td.tap:active, .year-table th.tap:active { opacity: 0.6; }
+/* Total and Ø/mo read as the row's headline */
+.year-table td:nth-child(2), .year-table td:nth-child(3) { font-weight: 700; }
+.year-table td:nth-child(3) { border-right: 1px solid var(--hairline); }
+.year-table .yt-name {
+  position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left;
+  font-weight: 500; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 1px 0 0 var(--hairline);
+}
+/* Fixed column widths, so Summary, Expenses and Income line up column for column */
+.year-table { table-layout: fixed; }
+.year-table .yt-name { width: 8.4em; min-width: 8.4em; max-width: 8.4em; }
+.year-table td.num, .year-table thead th:not(.yt-name) { width: 4.6em; min-width: 4.6em; }
+.year-table .yt-name.sub { padding-left: 18px; color: var(--ink-2); font-weight: 400; }
+.year-table .yt-group .yt-name { font-weight: 600; }
+.year-table .yt-strong th, .year-table .yt-strong td { font-weight: 700; }
+.year-table .yt-total th, .year-table .yt-total td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--border); }
+.year-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  margin-top: 12px; font-size: 0.75rem; }
+.year-foot .btn { flex: 0 0 auto; white-space: nowrap; }
+.privacy .yt-summary td.num, .privacy .year-sub-val,
+.privacy-all .year-table td.num { filter: blur(6px); }

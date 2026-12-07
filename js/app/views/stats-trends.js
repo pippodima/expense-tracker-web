@@ -53,6 +53,8 @@ function statsTrends(root) {
   if (!exp.length) {
     root.append(el('div', { class: 'empty', html:
       '<span class="big">📈</span>No spending in the last ' + months.length + ' months' }));
+    // The year table has its own stepper, so it can still reach a year with data
+    if (!blockPrefs('stats-trends').hidden.year) root.append(yearCard());
     return;
   }
 
@@ -78,7 +80,8 @@ function statsTrends(root) {
     pace: () => paceCard(months, exp),
     fixed: () => fixedCard(months, exp, idx),
     savings: () => savingsCard(months, txs, idx),
-    weekday: () => weekdayCard(months, exp)
+    weekday: () => weekdayCard(months, exp),
+    year: yearCard                       // stats-year.js: its own calendar year
   });
 
   /* ---------- Card: category mix over time ---------- */

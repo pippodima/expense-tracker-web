@@ -87,6 +87,10 @@ afterthought — the app actively nudges you to export.
   Custom timeframes with automatic bucketing.
 - Overview: summary tiles, income-vs-expenses bars, net-over-time line, tappable
   spending-by-category donut.
+- **The year** (in Trends): a calendar year as a table, like a budget spreadsheet. Income,
+  expenses, net and the end-of-month balance (with its chart), then every category, or every
+  group, by month with its total and average per month. Tap a cell for that month's
+  transactions. Export it as CSV.
 - Trends (6 / 12 / 24-month windows): categories over time as stacked bars, **what changed**
   (each category against the mean of the 3 preceding months, with sparklines), **pace this
   month** vs last, fixed vs one-off, savings rate, weekday rhythm.

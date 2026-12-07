@@ -1727,3 +1727,40 @@ section order, the backup payload, and three merge cases. In headless Chrome on 
 no toggle before any group; a group made through the sheets with two members; Settings sections;
 picker search by group; the category sheet's chips; Stats default, group totals and expanding;
 deleting the group, after which Stats is back to plain categories. No page errors. Cache `v60`.
+
+### Chapter 59 — The year, as a table (2026-12-05)
+The spreadsheet's *Riepilogo* sheet, filled in automatically: **Stats → Trends → The year**, a
+new block (last by default, movable and hideable like the others), in `views/stats-year.js`.
+
+- **A calendar year with its own ‹ 2026 › stepper**, starting at the year Stats points at.
+  The 6/12/24-month window doesn't apply. A rolling year would make "Total" mean something
+  different from what a spreadsheet means by it. If the window above has no spending,
+  Trends still shows this block, so the stepper can reach a year that does.
+- **Summary:** Income, Expenses, Net and the end-of-month **balance**, the real money in all
+  accounts, counted exactly as `accountBalance()` counts. A line chart of the balance sits
+  above, drawn with a new `fit` option on `Charts.line`: zero is far from a 12.000 € balance,
+  and forcing it in flattened the line into the top edge. Months not started yet are blank.
+- **Expenses and Income grids:** one row per category, or per group with groups in use
+  (tap to expand). Each row has Total and Ø/month first, then the twelve months. The name
+  column stays pinned while the months scroll, and amounts are in whole euros so fifteen
+  columns fit a phone. A light tint per cell, scaled to its row's maximum, shows which month
+  spiked. Tapping a cell opens that category for that month; tapping a name opens the year.
+- **It has to reconcile.** Categories read `ledger()`, so refunds are netted where they belong.
+  "Expenses" is *everything* spent: when trips are kept out of Stats, their spending is a
+  **✈︎ Trips** row instead of vanishing. Without it, income − expenses wouldn't match the
+  change in the balance. A test checks exactly that, with a trip and a refund in the year.
+- **Ø/month is the total ÷ months elapsed** (12 for a past year), not the spreadsheet's
+  average over months with data, which turns one 600 € insurance bill into "600 €/month".
+- **Export CSV** writes the year in the yearly-sheet shape the coming importer will read. Each
+  section (Expenses, Income) starts with a header row whose months carry the year (`gen 2026`),
+  then each group's total row followed by its categories. In the file, trip spending goes back
+  to its own categories: a file records what was spent, not how Stats files it.
+- Columns have fixed widths, so Summary, Expenses and Income line up. Private mode blurs the
+  summary at the "balances" level and every cell at "all amounts".
+
+`tests/year.test.js` covers months and totals, transfers, balance (current month to today,
+future blank, past and future years), the trips row, a refund across months, the group rollup
+and the export. In headless Chrome on the demo dataset it covers rendering, the
+net-equals-balance-change check, a cell opening its month, the stepper, groups expanding, the
+export and private mode. That run caught a real bug: an expanded group produced nested arrays of
+rows, which broke the render. Cache `v61`.
