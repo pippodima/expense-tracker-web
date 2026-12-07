@@ -20,9 +20,12 @@ function filteredTransactions() {
     }
     return true;
   });
+  // A month's total from a yearly sheet heads its month rather than posing as a
+  // purchase on the 1st: newest-first it sorts after the month's last day.
+  const dk = (t, desc) => (isMonthlyTotal(t) ? t.date.slice(0, 8) + (desc ? '99' : '00') : t.date);
   const cmp = {
-    'date-desc': (a, b) => b.date.localeCompare(a.date) || b.amount - a.amount,
-    'date-asc': (a, b) => a.date.localeCompare(b.date) || a.amount - b.amount,
+    'date-desc': (a, b) => dk(b, true).localeCompare(dk(a, true)) || b.amount - a.amount,
+    'date-asc': (a, b) => dk(a).localeCompare(dk(b)) || a.amount - b.amount,
     'amount-desc': (a, b) => b.amount - a.amount,
     'amount-asc': (a, b) => a.amount - b.amount
   }[f.sort];
@@ -159,14 +162,17 @@ function buildList(wrap, list) {
   let curDay = null;
   let dayTotal = 0;
   const groupByDay = ui.tx.sort.startsWith('date');
+  const dayOf = (x) => (isMonthlyTotal(x) ? 'm:' + x.date.slice(0, 7) : x.date);
   shown.forEach((t, i) => {
-    if (groupByDay && t.date !== curDay) {
-      curDay = t.date;
-      const dayTxs = list.filter((x) => x.date === curDay);
+    if (groupByDay && dayOf(t) !== curDay) {
+      curDay = dayOf(t);
+      const dayTxs = list.filter((x) => dayOf(x) === curDay);
       dayTotal = dayTxs.reduce((s, x) => s +
         (x.type === 'transfer' ? 0 : x.type === 'income' ? x.amount : -x.amount), 0);
       wrap.append(el('div', { class: 'tx-day' }, [
-        el('span', { text: U.fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' }) }),
+        el('span', { text: isMonthlyTotal(t)
+          ? '📅 ' + monthOfTx(t) + ' · monthly totals'
+          : U.fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' }) }),
         el('span', { text: fmtEUR(dayTotal) })
       ]));
     }
@@ -203,7 +209,8 @@ function txRow(t) {
         (isTrf ? 'Transfer' : (cat ? cat.name : 'Transaction')) }),
       el('span', { class: 'tx-sub', text: isTrf
         ? (acct ? acct.name : '—') + ' → ' + (toAcct ? toAcct.name : '—')
-        : (cat ? cat.name : '—') + ' · ' + (acct ? acct.name : '—') }),
+        : (isMonthlyTotal(t) ? '📅 Monthly total · ' : '') +
+          (cat ? cat.name : '—') + ' · ' + (acct ? acct.name : '—') }),
       rf ? el('span', { class: 'tx-refund' + (rf.full ? ' full' : ''), text: rf.text }) : null
     ]),
     el('span', {

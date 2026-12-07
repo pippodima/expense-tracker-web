@@ -17,7 +17,8 @@ function median(nums) {
 }
 
 function detectSubscriptions() {
-  const expenses = DB.state.transactions.filter((t) => t.type === 'expense');
+  // Twelve monthly totals of "Abbonamenti" would look exactly like a subscription
+  const expenses = DB.state.transactions.filter((t) => t.type === 'expense' && !isMonthlyTotal(t));
   const out = [];
   for (const g of groupByMerchant(expenses)) {
     // 3+ charges is the confident case; exactly 2 counts only when the amount

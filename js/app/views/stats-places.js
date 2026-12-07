@@ -6,7 +6,7 @@
 function statsMerchants(root, rg, txs) {
   root.append(subscriptionCard());
 
-  const expenses = txs.filter((t) => t.type === 'expense');
+  const expenses = txs.filter((t) => t.type === 'expense' && !isMonthlyTotal(t));   // a line name isn't a place
   const groups = groupByMerchant(expenses);
   const card = el('div', { class: 'card' }, [
     el('div', { class: 'card-head' }, [
@@ -59,7 +59,7 @@ function openMerchantDetail(g, rg) {
   const biggest = g.txs.reduce((mx, t) => (!mx || t.amount > mx.amount ? t : mx), null);
   // Lifetime figures, not just the selected period
   const lifetime = groupByMerchant(
-    ledger().filter((t) => t.type === 'expense' && merchantKey(t.note) === g.key));
+    ledger().filter((t) => t.type === 'expense' && !isMonthlyTotal(t) && merchantKey(t.note) === g.key));
   const life = lifetime[0] || { total: 0, count: 0 };
   openSheet(g.label, (body) => {
     body.append(el('div', { class: 'cat-detail-head' }, [

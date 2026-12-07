@@ -30,7 +30,7 @@ function openGlobalSearch() {
 
       // Matching categories and places jump straight to their own views
       const cats = DB.state.categories.filter((c) => c.name.toLowerCase().includes(q));
-      const places = groupByMerchant(matches.filter((t) => t.type === 'expense'))
+      const places = groupByMerchant(matches.filter((t) => t.type === 'expense' && !isMonthlyTotal(t)))
         .filter((g) => g.label.toLowerCase().includes(q) || g.key.toLowerCase().includes(q))
         .slice(0, 3);
 

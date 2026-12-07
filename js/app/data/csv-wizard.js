@@ -77,9 +77,26 @@ function planImportCategories(rawNames, cats) {
     from the header names *and* the values, then shown for confirmation. */
 function openCsvWizard() {
   if (DB.state.accounts.length === 0) return toast('Create an account first');
-  pickFile('.csv,.json,.txt,text/csv,application/json,text/plain', (text, filename) => {
-    const trimmed = text.trim();
+  pickFile('.csv,.json,.txt,.xlsx,text/csv,application/json,text/plain', async (text, filename, bytes) => {
     let rows = null;
+    if (isExcelFile(bytes, filename)) {
+      const sheets = await readWorkbook(bytes, filename);
+      if (!sheets) return;
+      // A yearly budget has its own wizard; otherwise the first sheet with data is
+      // a list of transactions, read like a CSV
+      const grid = Detect.detectWorkbookGrid(sheets, filename);
+      if (grid) return openGridWizard(grid, filename);
+      const sheet = sheets.find((s) => s.rows.some((r) => r.filter((c) => c !== '').length >= 2));
+      if (!sheet) return toast('That workbook has no rows to import');
+      rows = sheet.rows.map((r) => r.map((c) => String(c)))
+        .filter((r) => r.some((c) => c.trim() !== ''));
+      const hdr = Detect.findHeaderRow(rows);
+      if (hdr.headerIndex > 0) rows = rows.slice(hdr.headerIndex);
+      else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => 'Column ' + (i + 1)), ...rows];
+      if (rows.length < 2 || rows[0].length < 2) return toast('Could not find columns in that file');
+      return openMappingSheet(rows, filename);
+    }
+    const trimmed = text.trim();
 
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       let json;
@@ -102,6 +119,9 @@ function openCsvWizard() {
     } else {
       const parsed = CSV.parse(text);
       if (!parsed.rows.length) return toast('Could not read that file');
+      // A yearly sheet (categories × months) has its own wizard
+      const grid = Detect.detectGrid(parsed.rows, filename);
+      if (grid) return openGridWizard(grid, filename);
       rows = parsed.rows;
       // Drop preamble junk above the real header (many banks add account info)
       const hdr = Detect.findHeaderRow(rows);

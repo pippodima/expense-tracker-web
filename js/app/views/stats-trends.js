@@ -210,6 +210,7 @@ function statsTrends(root) {
       const D = new Date(m.y, m.m0 + 1, 0).getDate();
       const byDay = new Array(D + 2).fill(0);
       exp.forEach((t) => {
+        if (isMonthlyTotal(t)) return;          // a total on the 1st would be a fake jump
         if (t.date >= m.from && t.date <= m.to) byDay[Number(t.date.slice(8, 10))] += t.amount;
       });
       const pts = []; let acc = 0;
@@ -352,6 +353,7 @@ function statsTrends(root) {
       }
     }
     exp.forEach((t) => {
+      if (isMonthlyTotal(t)) return;            // belongs to no weekday
       const d = new Date(t.date + 'T12:00:00');
       total[(d.getDay() + 6) % 7] += t.amount;
     });

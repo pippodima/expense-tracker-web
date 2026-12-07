@@ -46,6 +46,7 @@ function bucketize(txs, from, to, gran) {
     for (let yy = start.getFullYear(); yy <= end.getFullYear(); yy++) add(String(yy));
   }
   txs.forEach((t) => {
+    if (gran === 'day' && isMonthlyTotal(t)) return;   // no day to put a month's total on
     const key = gran === 'day' ? t.date : gran === 'month' ? t.date.slice(0, 7) : t.date.slice(0, 4);
     const b = buckets.get(key);
     if (!b) return;
@@ -162,6 +163,14 @@ function statsOverview(root, rg, txs, income, expense, days) {
     ]);
     const gbWrap = el('div', { class: 'chart-wrap' });
     gbCard.append(gbWrap);
+    // Day bars can't hold a month's total from a yearly sheet: say what's left out
+    const monthlyIn = (type) => (rg.gran === 'day' ? txs.filter((t) => t.type === type && isMonthlyTotal(t))
+      .reduce((s, t) => s + t.amount, 0) : 0);
+    const mOut = monthlyIn('expense'), mIn = monthlyIn('income');
+    if (mOut || mIn) {
+      gbCard.append(el('div', { class: 'muted chart-note', text: '📅 Not in the bars: monthly totals of ' +
+        [mOut ? fmtEUR(mOut) + ' spent' : '', mIn ? fmtEUR(mIn) + ' earned' : ''].filter(Boolean).join(' and ') }));
+    }
     requestAnimationFrame(() => Charts.groupedBars(gbWrap, buckets, [
       { key: 'income', color: U.colorOf('aqua'), label: 'In' },
       { key: 'expense', color: U.colorOf('red'), label: 'Out' }

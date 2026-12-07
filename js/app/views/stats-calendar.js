@@ -8,8 +8,10 @@ function statsCalendar(root) {
   const r = U.monthRange(y, m0);
   const exp = ledger().filter(         // net of linked refunds
     (t) => t.type === 'expense' && t.date >= r.from && t.date <= r.to);
+  // Month totals from a yearly sheet belong to no day: a line under the grid instead
   const byDay = new Map();
-  exp.forEach((t) => byDay.set(t.date, (byDay.get(t.date) || 0) + t.amount));
+  exp.forEach((t) => { if (!isMonthlyTotal(t)) byDay.set(t.date, (byDay.get(t.date) || 0) + t.amount); });
+  const monthly = exp.filter(isMonthlyTotal).reduce((s, t) => s + t.amount, 0);
   const total = exp.reduce((s, t) => s + t.amount, 0);
   const D = new Date(y, m0 + 1, 0).getDate();
   const max = Math.max(0, ...byDay.values());
@@ -72,6 +74,10 @@ function statsCalendar(root) {
     el('span', { text: 'More' }),
     dailyBase ? el('span', { class: 'cal-over-key', text: '□ over ' + fmtEUR(dailyBase) }) : null
   ]));
+  if (monthly > 0) {
+    card.append(el('div', { class: 'cal-monthly muted', text:
+      '📅 Monthly totals: ' + fmtEUR(monthly) + ', not on any day' }));
+  }
   root.append(card);
 
   // Quick stats for the month
@@ -101,10 +107,10 @@ function statsShiftMonth(delta) {
 }
 
 function openDayDetail(iso) {
-  const txs = DB.state.transactions.filter((t) => t.date === iso)
+  const txs = DB.state.transactions.filter((t) => t.date === iso && !isMonthlyTotal(t))
     .sort((a, b) => b.amount - a.amount);
   // The rows are the stored ones; the total is what the day really cost
-  const spent = ledger().filter((t) => t.date === iso && t.type === 'expense')
+  const spent = ledger().filter((t) => t.date === iso && t.type === 'expense' && !isMonthlyTotal(t))
     .reduce((s, t) => s + t.amount, 0);
   openSheet(U.fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' }), (body) => {
     body.append(el('div', { class: 'cat-detail-head' }, [

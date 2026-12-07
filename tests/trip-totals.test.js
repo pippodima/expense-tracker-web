@@ -57,7 +57,7 @@ function world(txs, confirmed) {
     extract('merchantKey').replace('GENERIC_WORDS.has(tokens[0])', 'false'),
     'const PROCESSOR_PREFIXES = [];',
     extract('budgetSkipCfg'), extract('budgetSkipReason'),
-    extract('tripForDate'), extract('isProtectedRecurring'), extract('tripExpenseOf'),
+    extract('tripForDate'), extract('isProtectedRecurring'), extract('isMonthlyTotal'), extract('tripExpenseOf'),
     extract('countsAsTripSpending'), extract('tripTagged'),
     extract('tripBookedAhead'), extract('tripTotals'), extract('tripBudgetStatus'),
     'function chartTotal(trip) {',

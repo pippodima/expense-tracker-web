@@ -32,7 +32,7 @@ function isProtectedRecurring(t) {
 /** Expense that belongs to a trip and isn't a protected recurring charge. */
 function tripExpenseOf(t) {
   if (t.type !== 'expense') return null;
-  if (isProtectedRecurring(t)) return null;
+  if (isProtectedRecurring(t) || isMonthlyTotal(t)) return null;   // a month's total isn't trip spending
   return tripForDate(t.date);
 }
 
@@ -49,7 +49,7 @@ function tripBudgetStatus(trip) {
   const all = ledger();
   const txs = all.filter(
     (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to &&
-      !isProtectedRecurring(t) && !budgetSkipReason(t));
+      !isProtectedRecurring(t) && !isMonthlyTotal(t) && !budgetSkipReason(t));
   const spent = txs.reduce((s, t) => s + t.amount, 0);
   const days = Math.round((new Date(trip.to) - new Date(trip.from)) / 86400000) + 1;
   const today = U.todayISO();
@@ -71,7 +71,7 @@ function tripBudgetStatus(trip) {
      two numbers silently differing. */
   const excluded = all.filter(
     (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to &&
-      !isProtectedRecurring(t) && budgetSkipReason(t))
+      !isProtectedRecurring(t) && !isMonthlyTotal(t) && budgetSkipReason(t))
     .reduce((s, t) => s + t.amount, 0);
   return {
     trip, spent, budget: trip.budget, remaining: trip.budget - spent, excluded,
@@ -116,7 +116,7 @@ const trips = () => (DB.state.meta.trips || []).slice()
 function tripTotals(trip) {
   const txs = ledger().filter(
     (t) => t.date >= trip.from && t.date <= trip.to &&
-      !isProtectedRecurring(t) && !budgetSkipReason(t));
+      !isProtectedRecurring(t) && !isMonthlyTotal(t) && !budgetSkipReason(t));
   const spent = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
   const days = Math.round((new Date(trip.to) - new Date(trip.from)) / 86400000) + 1;
   const aheadTxs = tripBookedAhead(trip);
@@ -290,7 +290,7 @@ function tripTagged(trip, txs) {
 /** Does the date rule already count this expense in the trip's spending? */
 function countsAsTripSpending(trip, t) {
   return t.date >= trip.from && t.date <= trip.to &&
-    !isProtectedRecurring(t) && !budgetSkipReason(t);
+    !isProtectedRecurring(t) && !isMonthlyTotal(t) && !budgetSkipReason(t);
 }
 
 /* Tagged costs that the trip total doesn't already include, and so must be added.
@@ -306,7 +306,7 @@ function tripBookedAhead(trip) {
 
 function detectTrips() {
   const expenses = DB.state.transactions
-    .filter((t) => t.type === 'expense').sort((a, b) => a.date.localeCompare(b.date));
+    .filter((t) => t.type === 'expense' && !isMonthlyTotal(t)).sort((a, b) => a.date.localeCompare(b.date));
   if (expenses.length < 5) return [];
   const existing = DB.state.meta.trips || [];
   const dismissed = DB.state.meta.tripsDismissed || [];
@@ -573,7 +573,7 @@ async function offerRecompute(trip) {
 
 function openTripDetail(trip) {
   const t = tripTotals(trip);
-  const groups = groupByMerchant(t.txs.filter((x) => x.type === 'expense'));
+  const groups = groupByMerchant(t.txs.filter((x) => x.type === 'expense' && !isMonthlyTotal(x)));
   openSheet((trip.emoji || '✈️') + ' ' + trip.name, (body) => {
     /* With booked-ahead costs the headline is the full cost of the trip. On a
        foreign-currency trip that has to be euro: the tickets were paid in euro and
@@ -710,7 +710,7 @@ function tripCharts(body, trip) {
   const all = ledger();
   const exp = all.filter(
     (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to &&
-      !isProtectedRecurring(t) && !budgetSkipReason(t));
+      !isProtectedRecurring(t) && !isMonthlyTotal(t) && !budgetSkipReason(t));
   if (!exp.length) {
     body.append(el('div', { class: 'empty', html:
       '<span class="big">🧳</span>No spending recorded on this trip yet' }));
@@ -720,7 +720,7 @@ function tripCharts(body, trip) {
      vanishing — the trip total is narrower than "everything charged that week", and
      the difference should be visible somewhere. */
   const inDates = all.filter(
-    (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to);
+    (t) => t.type === 'expense' && t.date >= trip.from && t.date <= trip.to && !isMonthlyTotal(t));
   const skippedSubs = inDates.filter(isProtectedRecurring)
     .reduce((s, t) => s + t.amount, 0);
   const skippedBudget = inDates.filter(

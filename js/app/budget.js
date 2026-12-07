@@ -30,12 +30,15 @@ function budgetStatus() {
   if (out.mode === 'daily' && isCurrent) {
     const d = Number(today.slice(8));                     // day of month, 1-indexed
     const dailyBase = b.amount / D;
-    const spentBefore = exp.filter((t) => t.date < today).reduce((s, t) => s + t.amount, 0);
-    const spentToday = exp.filter((t) => t.date === today).reduce((s, t) => s + t.amount, 0);
+    // A month's total imported from a yearly sheet is spending already behind you,
+    // whatever its storage date says: never "today", never "ahead".
+    const before = (t) => t.date < today || isMonthlyTotal(t);
+    const spentBefore = exp.filter(before).reduce((s, t) => s + t.amount, 0);
+    const spentToday = exp.filter((t) => t.date === today && !before(t)).reduce((s, t) => s + t.amount, 0);
     // Anything dated after today is already spoken for — it used to count in the
     // month total but not in any daily figure, so a rent booked ahead silently
     // inflated every remaining day's allowance.
-    const committedAhead = exp.filter((t) => t.date > today).reduce((s, t) => s + t.amount, 0);
+    const committedAhead = exp.filter((t) => t.date > today && !before(t)).reduce((s, t) => s + t.amount, 0);
     // Today's allowance = budget still unspent and uncommitted, spread over the
     // days left (incl. today).
     const daysLeftIncl = D - d + 1;
@@ -106,12 +109,13 @@ function budgetOutliers() {
   const txs = ledger();
   const candidates = txs.filter(
     (t) => t.type === 'expense' && t.date >= r.from && t.date <= r.to &&
-      t.excludeFromBudget === undefined && !budgetSkipReason(t) && t.categoryId);
+      t.excludeFromBudget === undefined && !budgetSkipReason(t) && t.categoryId &&
+      !isMonthlyTotal(t));                                // a total isn't an unusual purchase
   if (!candidates.length) return [];
 
   const history = new Map();       // categoryId -> past amounts, this month excluded
   for (const t of txs) {
-    if (t.type !== 'expense' || !t.categoryId) continue;
+    if (t.type !== 'expense' || !t.categoryId || isMonthlyTotal(t)) continue;
     if (t.date >= r.from || t.date < priorFrom) continue;
     if (!history.has(t.categoryId)) history.set(t.categoryId, []);
     history.get(t.categoryId).push(t.amount);

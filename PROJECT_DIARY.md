@@ -129,6 +129,8 @@ were auto-categorized.
   **manual/CSV** transactions by date+amount and *adopted* (the bank id attaches to the entry
   you already logged, keeping your category/note) instead of creating a duplicate.
 - *CSV* skips date+amount+description duplicates.
+- *Yearly sheets* (Chapter 60) upsert by a `grid:YEAR-MM:type:group/line` id, and remove rows
+  whose cell is now empty; months already tracked in detail are skipped by default.
 - *JSON backup* import offers **Merge** or **Replace**. Merge matches categories & accounts by
   name (remapping ids so nothing duplicates), dedupes rules, and adds only transactions not
   already present (by `externalId`, then date+amount+description) — the way to combine two
@@ -1764,3 +1766,100 @@ and the export. In headless Chrome on the demo dataset it covers rendering, the
 net-equals-balance-change check, a cell opening its month, the stepper, groups expanding, the
 export and private mode. That run caught a real bug: an expanded group produced nested arrays of
 rows, which broke the render. Cache `v61`.
+
+### Chapter 60 — A yearly sheet comes in (2026-12-07)
+Phase 4 of `docs/design/annual-overview.md`: the spreadsheet's *Uscite* and *Entrate* sheets,
+saved as CSV, become transactions. So does a year exported from the year table, which makes
+"export, import, compare" a real check. New file `js/app/data/grid-import.js`; detection is
+`Detect.detectGrid` in `js/detect.js`.
+
+- **Finding the grid.** A row with January → December in twelve cells in a row: names in
+  it/en/es/fr/de, full or short, with or without a year, `01/2025`, ISO, or the raw date
+  serials a spreadsheet stores (the template's headers are dates in the year 2000). Lines are
+  the busiest text column left of January, groups a sparser one further left that carries down
+  until the next group. Total rows (`Totali mensili:`), Totale/Media columns, empty lines and
+  zero cells are left out; negative cells are skipped and counted. A file with several header
+  rows has several sections, which is how the app's own export carries Expenses and Income
+  together. The type comes from the section title or the file name.
+- **The year is always confirmed.** Prefilled from the file name (`Budget annuale 2025`), else
+  from headers that agree on a plausible year.
+- **Summary sheets are refused.** A section of only income / expenses / net / balance lines
+  (the *Riepilogo*) repeats the other sheets, so importing it would create fake categories.
+- **One category per line**, in a group per file group, matched by name or through a small
+  it↔en table (Supermercato → Groceries). A name that repeats across groups gets its group:
+  *Altro (Casa)*. An existing category with no group joins the file's; one already grouped stays
+  put. Any line, or a whole group, can be sent to a category you have instead, and the line name
+  stays as the note. The categories step says what it will create before anything is written.
+- **What a cell is, decided once:** a month's total (`monthly: true`, stored on the 1st) or
+  one payment on a day you pick, switchable per line.
+- **Month totals stay out of anything that works by day or by place:** the calendar (a
+  "Monthly totals" line under the grid instead), day bars in Overview (with a note), pace and
+  weekday rhythm, outliers, subscription detection, Places, repeat chips, trips and trip
+  detection. The daily allowance counts them as spent before today, never "today" or "ahead".
+  Activity shows them at the head of their month with a 📅 badge, and the edit sheet shows
+  "Monthly total · March 2025" with a switch to give it a real date.
+- **No double counting.** Months that already hold transactions of that type are listed and
+  skipped unless you tick them. Rows from earlier imports don't count as "already tracked".
+- **Re-importing updates.** Each cell has an id (`grid:2025-03:expense:casa/affitto-mutuo`):
+  the same file again changes nothing; a changed cell updates its row; an emptied cell removes it
+  (only in that year, that type, and the months being imported). An amount or date you edited
+  yourself is kept. The category follows the mapping you just confirmed.
+- **Fix in the export:** ungrouped categories now come before the groups. A reader carries a
+  group down the rows, so after the last group they were being read as part of it.
+- Starting balance: a `Saldo iniziale` cell in the file is offered for the account, only if
+  nothing in that account predates the year. In the template it lives on another sheet, so it
+  really matters once the .xlsx reader (phase 5) reads whole workbooks.
+
+`tests/grid.test.js` covers month headers in every form, detection on a fixture shaped like the
+template, the summary refusal, naming and matching, creations, cells to transactions, the
+re-import diff, the export→import round trip (cent for cent), the allowance and trip rules, and
+the real wizard driven end to end on a fake DOM: open, Next, Import, import again (nothing to
+add), and a month already tracked being skipped. On the real template, the detector reads
+41.004,62 € of expenses and 34.416,78 € of income, the totals its own *Riepilogo* shows.
+Then in the real app (Chromium, the template's two sheets as Google Sheets would download
+them): 261 expense and 64 income rows; every month in the year table matches the template's
+*Riepilogo*; re-importing finds nothing to change; the calendar keeps day 1 clear with a
+"Monthly totals" line; Overview's day bars carry the note; Activity heads each month with its
+totals; the edit sheet shows the month. That run found three things, now fixed: a stray "null"
+in the summary card (the DOM's own `append()` prints it), the year field stretched across the
+sheet, and an `.xlsx` read as text, which failed with "No month columns found". Excel files
+are now recognised by their bytes and get a plain message: save each sheet as CSV.
+
+One thing the files themselves do: the template formats amounts as whole euros (`#,##0 €`),
+and a CSV download writes what's displayed, so the cents are gone (41.004,62 € comes in as
+40.998 €). Changing the cells' format before saving keeps them. The .xlsx reader (phase 5)
+would read the stored values instead. Cache `v63`.
+
+### Chapter 61 — Excel, read as Excel (2026-12-07)
+Phase 5: `js/xlsx.js`, about 200 lines and no library. The reason it mattered showed up in
+Chapter 60: the template formats amounts as whole euros, so its CSV download had lost the
+cents. A workbook stores the real numbers.
+
+- **The reader.** An .xlsx is a zip of XML. `XLSX.read()` walks the zip's central directory,
+  inflates entries with the browser's own `DecompressionStream('deflate-raw')` (iOS 16.4+), and
+  reads the workbook (sheet names in tab order, the 1904 date flag), shared strings (rich text
+  joined, phonetic guides dropped, entities decoded), styles (which cells are dates: built-in
+  formats plus custom ones like `mmm 'yy`, while `#,##0[$ €]` stays a number) and each sheet.
+  A formula's stored result is used as is. XML is read with small regular expressions instead of
+  DOMParser, so the same code runs in the Node tests. Out come dense rows of numbers, text and
+  `YYYY-MM-DD` dates, plus how many numbers each sheet has and how many are formulas.
+- **A whole workbook in one import.** `Detect.detectWorkbookGrid` runs the grid detection on
+  every sheet. Uscite and Entrate become two sections of one wizard. Riepilogo is left out as a
+  summary (its lines are overview lines, or every number in it is a formula) and Configurazione
+  as having no months, and the wizard says so. The starting balance is found on whichever sheet
+  has it. `detectGrid` now takes real numbers as they are, with no decimal guessing.
+- **A bank's Excel export** goes through "Import CSV or JSON" like a CSV: no grid in the
+  workbook, so its first sheet with data opens the ordinary column mapper.
+- What can't be read says why: an old `.xls`, a LibreOffice or Numbers file, or an iPhone
+  without `DecompressionStream`.
+
+`tests/xlsx.test.js` builds a real workbook byte by byte (deflated and stored entries, shared and
+inline strings, date styles, formulas, a namespaced sheet, the 1904 system) and checks the
+reader and the workbook detection on it. Writing it caught a bug: rows come out sparse, and
+`map()` skips holes, so the width came out NaN and every row was empty.
+
+In the real app with the real template, on top of last chapter's CSV import: "0 to add, 198 to
+update, 127 unchanged". The whole-euro rows got their cents back, with no duplicates. With the
+starting balance from Configurazione, December's balance in the year table is 14.055,16 €, the
+template's own *Saldo finale*, and the year's net is −6.587,84 €, its *Risparmi netti*. A small
+bank-style .xlsx opened in the column mapper with its dates and amounts recognised. Cache `v64`.

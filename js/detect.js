@@ -387,9 +387,261 @@ const Detect = (() => {
     return best;
   }
 
+  /* ================= Yearly sheets: a category × month grid =================
+     A budget spreadsheet's Uscite / Entrate sheet, or the app's own "The year"
+     export: a row of twelve month headers, a column of line names to its left,
+     optionally a sparser column of group names further left, and one amount per
+     line per month. See docs/design/annual-overview.md §5. */
+
+  const MONTH_WORDS = [
+    ['gennaio', 'gen', 'january', 'jan', 'enero', 'ene', 'janvier', 'janv', 'januar'],
+    ['febbraio', 'feb', 'february', 'febrero', 'fevrier', 'fevr', 'fev', 'februar'],
+    ['marzo', 'mar', 'march', 'mars', 'marz', 'maerz', 'mrz'],
+    ['aprile', 'apr', 'april', 'abril', 'abr', 'avril', 'avr'],
+    ['maggio', 'mag', 'may', 'mayo', 'mai'],
+    ['giugno', 'giu', 'june', 'jun', 'junio', 'juin', 'juni'],
+    ['luglio', 'lug', 'july', 'jul', 'julio', 'juillet', 'juil', 'juli'],
+    ['agosto', 'ago', 'august', 'aug', 'aout'],
+    ['settembre', 'set', 'sett', 'september', 'sep', 'sept', 'septiembre', 'septembre'],
+    ['ottobre', 'ott', 'october', 'oct', 'octubre', 'octobre', 'oktober', 'okt'],
+    ['novembre', 'nov', 'november', 'noviembre'],
+    ['dicembre', 'dic', 'december', 'dec', 'diciembre', 'decembre', 'dezember', 'dez']
+  ];
+  const MONTH_OF = new Map();
+  MONTH_WORDS.forEach((words, m) => words.forEach((w) => MONTH_OF.set(w, m)));
+
+  const fullYear = (s) => {
+    const n = Number(s);
+    if (!isFinite(n)) return null;
+    if (String(s).length === 2) return 2000 + n;
+    return n >= 1900 && n <= 2100 ? n : null;
+  };
+
+  /** What month a header cell could be: [{ m, y? }], several when a date like
+      01/02/2025 reads both ways. Empty when it's not a month at all. */
+  function monthCandidates(cell) {
+    const raw = String(cell == null ? '' : cell).trim();
+    if (!raw) return [];
+    let mt;
+    // Spreadsheet serial (days since 1899-12-30), as raw cell values come out
+    if ((mt = raw.match(/^(\d{5})(?:\.0+)?$/))) {
+      const d = new Date(Date.UTC(1899, 11, 30) + Number(mt[1]) * 86400000);
+      return d.getUTCDate() === 1 ? [{ m: d.getUTCMonth(), y: d.getUTCFullYear() }] : [];
+    }
+    if ((mt = raw.match(/^(\d{4})[-\/.](\d{1,2})(?:[-\/.](\d{1,2}))?(?:[T ].*)?$/))) {
+      const m = Number(mt[2]) - 1;
+      return m >= 0 && m < 12 ? [{ m, y: Number(mt[1]) }] : [];
+    }
+    if ((mt = raw.match(/^(\d{1,2})[-\/.](\d{4}|\d{2})$/))) {
+      const m = Number(mt[1]) - 1;
+      return m >= 0 && m < 12 ? [{ m, y: fullYear(mt[2]) }] : [];
+    }
+    if ((mt = raw.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/))) {
+      const a = Number(mt[1]), b = Number(mt[2]), y = fullYear(mt[3]);
+      const out = [];
+      if (b >= 1 && b <= 12) out.push({ m: b - 1, y });   // D/M/Y
+      if (a >= 1 && a <= 12 && a !== b) out.push({ m: a - 1, y });   // M/D/Y
+      return out;
+    }
+    if ((mt = raw.match(/^(\d{1,2})$/))) {
+      const m = Number(mt[1]) - 1;
+      return m >= 0 && m < 12 ? [{ m }] : [];
+    }
+    // A month name, optionally with a year: "gen", "Gen 2026", "January '25", "janv.-25"
+    const words = norm(raw.replace(/['’]/g, ' ')).replace(/[\/]/g, ' ').split(' ').filter(Boolean);
+    if (!words.length || words.length > 2) return [];
+    const m = MONTH_OF.get(words[0].replace(/\.$/, ''));
+    if (m === undefined) return [];
+    if (words.length === 1) return [{ m }];
+    const y = /^\d{2}$|^\d{4}$/.test(words[1]) ? fullYear(words[1]) : null;
+    return y ? [{ m, y }] : [];
+  }
+
+  /** The column where January starts, if `row` has January → December in twelve
+      consecutive cells; with the year the headers carry, when they agree. */
+  function monthHeader(row) {
+    const cands = row.map(monthCandidates);
+    for (let start = 0; start + 12 <= row.length; start++) {
+      let ok = true;
+      const years = [];
+      for (let i = 0; i < 12 && ok; i++) {
+        const hit = cands[start + i].find((c) => c.m === i);
+        if (!hit) ok = false;
+        else if (hit.y) years.push(hit.y);
+      }
+      if (!ok) continue;
+      const y = years.length === 12 && years.every((v) => v === years[0]) ? years[0] : null;
+      return { start, year: y };
+    }
+    return null;
+  }
+
+  const TOTAL_LABEL = /^(totale|totali|total|totals|subtotal|subtotale|somma|sum|summe|gesamt)\b/;
+  const SUMMARY_LABELS = new Set(['entrate', 'uscite', 'income', 'expenses', 'net', 'netto',
+    'risparmi', 'risparmi netti', 'savings', 'net savings', 'saldo', 'saldo finale',
+    'saldo iniziale', 'balance', 'ending balance', 'starting balance', 'opening balance',
+    'closing balance', 'bilancio', 'avanzo', 'differenza']);
+  const TYPE_WORDS = {
+    expense: ['uscite', 'uscita', 'spese', 'spesa', 'expenses', 'expense', 'costs', 'costi',
+      'gastos', 'ausgaben', 'depenses', 'outgoings', 'spending'],
+    income: ['entrate', 'entrata', 'income', 'incomes', 'ricavi', 'earnings', 'revenue',
+      'ingresos', 'einnahmen', 'revenus', 'incassi']
+  };
+  /** 'expense' | 'income' | null from free text: a section title or a file name. */
+  function gridTypeOf(text) {
+    const words = norm(text).split(/[ \/]+/);
+    for (const type of ['expense', 'income']) {
+      if (TYPE_WORDS[type].some((w) => words.includes(w))) return type;
+    }
+    return null;
+  }
+
+  const isText = (v) => {
+    const s = String(v == null ? '' : v).trim();
+    return s !== '' && !looksAmount(s) && !/^[\d.,\s]+$/.test(s);
+  };
+
+  /**
+   * Find yearly grids in parsed CSV rows. Returns null when there's no month header
+   * row, otherwise:
+   *   { sections: [{ title, type, typeFrom, lines: [{ group, name, values, placeholder }],
+   *                  emptyLines, negatives }],
+   *     year, yearFrom ('file name' | 'headers' | null), summary, startingBalance }
+   * values: 12 numbers or null (empty or zero). Lines with no amount at all are
+   * counted in emptyLines rather than returned. `summary` is set when a section is
+   * made of overview lines (income, expenses, net, balance): a Riepilogo sheet,
+   * which repeats the other sheets and must not be imported as categories.
+   */
+  function detectGrid(rows, filename) {
+    const headers = [];
+    rows.forEach((r, i) => {
+      const h = monthHeader(r);
+      if (h) headers.push(Object.assign({ row: i }, h));
+    });
+    if (!headers.length) return null;
+
+    // One decimal convention for the whole file, from every month cell
+    const cells = [];
+    headers.forEach((h, k) => {
+      const end = k + 1 < headers.length ? headers[k + 1].row : rows.length;
+      for (let i = h.row + 1; i < end; i++) {
+        for (let c = h.start; c < h.start + 12; c++) {
+          const v = rows[i][c];
+          if (typeof v === 'string' && v.trim() !== '') cells.push(v);   // numbers need no guessing
+        }
+      }
+    });
+    const fmt = detectAmountFormat(cells).format;
+    // A workbook hands over real numbers; a CSV, text in some convention
+    const money = (v) => (typeof v === 'number' ? v : parseAmountSmart(v, fmt));
+
+    const sections = headers.map((h, k) => {
+      const end = k + 1 < headers.length ? headers[k + 1].row : rows.length;
+      const body = rows.slice(h.row + 1, end);
+      // Label column: the text column left of January with the most values
+      let labelCol = -1, best = 0;
+      for (let c = 0; c < h.start; c++) {
+        const n = body.filter((r) => isText(r[c])).length;
+        if (n > best) { best = n; labelCol = c; }
+      }
+      // Group column: a sparser text column further left
+      let groupCol = -1, gBest = 0;
+      for (let c = 0; c < labelCol; c++) {
+        const n = body.filter((r) => isText(r[c])).length;
+        if (n > gBest && n < best) { gBest = n; groupCol = c; }
+      }
+      // Title: text in the header row left of January, else the row above it
+      const titleOf = (r) => (r || []).slice(0, h.start).map((v) => String(v == null ? '' : v).trim())
+        .filter((v) => v && !/^(group|gruppo|categoria|category|riga n\.?)$/i.test(v)).join(' ');
+      const title = titleOf(rows[h.row]) || titleOf(rows[h.row - 1]);
+
+      const lines = [];
+      let group = null, emptyLines = 0, negatives = 0;
+      for (const r of body) {
+        if (groupCol >= 0 && isText(r[groupCol])) group = String(r[groupCol]).trim();
+        if (labelCol < 0) break;
+        const name = String(r[labelCol] == null ? '' : r[labelCol]).trim();
+        if (!name || TOTAL_LABEL.test(norm(name))) continue;
+        const values = [];
+        for (let m = 0; m < 12; m++) {
+          const v = money(r[h.start + m]);
+          if (v != null && v < 0) negatives++;
+          values.push(v != null && v > 0 ? Math.round(v * 100) / 100 : null);
+        }
+        if (values.every((v) => v == null)) { emptyLines++; continue; }
+        lines.push({ group, name, values, placeholder: /^\[.*\]$/.test(name) });
+      }
+      const type = gridTypeOf(title);
+      const summary = lines.length >= 2 && lines.every((l) => SUMMARY_LABELS.has(norm(l.name).replace(/ ?:$/, '')));
+      return { title, type: type || gridTypeOf(filename || '') || 'expense',
+        typeFrom: type ? 'title' : gridTypeOf(filename || '') ? 'file name' : null,
+        lines, emptyLines, negatives, summary, headerYear: h.year };
+    });
+
+    // Year: the file name, else headers that agree on a plausible year
+    let year = null, yearFrom = null;
+    const fy = String(filename || '').match(/(?:^|[^\d])((?:19|20)\d{2})(?:[^\d]|$)/);
+    if (fy) { year = Number(fy[1]); yearFrom = 'file name'; }
+    else {
+      const hy = sections.map((s) => s.headerYear).filter(Boolean);
+      if (hy.length && hy.every((v) => v === hy[0]) && hy[0] >= 2005) { year = hy[0]; yearFrom = 'headers'; }
+    }
+
+    sections.forEach((s) => { delete s.headerYear; });
+    return { sections, year, yearFrom, summary: sections.some((s) => s.summary),
+      startingBalance: findStartingBalance(rows) };
+  }
+
+  /** "Saldo iniziale: 20.643" anywhere in these rows, or null. */
+  function findStartingBalance(rows) {
+    for (const r of rows) {
+      const i = r.findIndex((v) => /^(saldo iniziale|starting balance|opening balance)\b/.test(norm(v)));
+      if (i < 0) continue;
+      const v = r.slice(i + 1).find((x) => String(x == null ? '' : x).trim() !== '');
+      // Its own convention: on a settings sheet it may be the only number around
+      const n = v == null ? null : typeof v === 'number' ? v
+        : parseAmountSmart(v, detectAmountFormat([v]).format);
+      if (n != null) return Math.round(n * 100) / 100;
+    }
+    return null;
+  }
+
+  /**
+   * Every yearly grid in a workbook, as one grid the wizard can take: each sheet's
+   * sections, titled by the sheet when they have no title of their own.
+   *   sheets: [{ name, rows, numbers, formulas }] (XLSX.read)
+   * Returns null when no sheet has one; otherwise detectGrid's shape plus
+   * `skipped: [{ name, why: 'summary' | 'no grid' }]`. A sheet is a summary when
+   * its lines are overview lines, or when every number in it is a formula: it only
+   * restates the other sheets.
+   */
+  function detectWorkbookGrid(sheets, filename) {
+    const found = [], skipped = [];
+    let startingBalance = null;
+    for (const s of sheets) {
+      if (startingBalance == null) startingBalance = findStartingBalance(s.rows);
+      const g = detectGrid(s.rows, s.name + ' ' + (filename || ''));
+      if (!g || !g.sections.some((x) => x.lines.length)) { skipped.push({ name: s.name, why: 'no grid' }); continue; }
+      if (g.summary || (s.numbers > 0 && s.formulas === s.numbers)) { skipped.push({ name: s.name, why: 'summary' }); continue; }
+      g.sections.forEach((x) => { if (!x.title) x.title = s.name; });
+      found.push(g);
+    }
+    if (!found.length) return null;
+    // The year: the file name, else the first sheet that knows
+    const fy = String(filename || '').match(/(?:^|[^\d])((?:19|20)\d{2})(?:[^\d]|$)/);
+    const withYear = found.find((g) => g.year && g.yearFrom === 'headers');
+    return {
+      sections: found.flatMap((g) => g.sections),
+      year: fy ? Number(fy[1]) : withYear ? withYear.year : null,
+      yearFrom: fy ? 'file name' : withYear ? 'headers' : null,
+      summary: false, startingBalance, skipped
+    };
+  }
+
   return {
     detectColumns, detectDateFormat, parseDateSmart, detectAmountFormat, parseAmountSmart,
     findHeaderRow, findRecordArray, detectDirectionColumn, classifyDirection, looksWithdrawal,
-    looksDate, looksAmount, headerScore, norm
+    looksDate, looksAmount, headerScore, norm, monthCandidates, monthHeader, detectGrid,
+    detectWorkbookGrid, findStartingBalance
   };
 })();

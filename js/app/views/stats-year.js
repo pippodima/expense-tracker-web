@@ -264,9 +264,11 @@ function yearCSVRows(y) {
     if (!rows.length) return;
     if (out.length) out.push([]);
     out.push(['Group', title, ...mHead, 'Total', 'Average']);
+    // Ungrouped categories first: a reader carries a group down until the next
+    // one starts, so after the last group they would be read as part of it
     const sections = hasGroups() ? groupSections(rows.map((r) => DB.category(r.id) ||
-      { id: r.id, name: 'Uncategorized' })) : [{ group: null, cats: rows.map((r) => DB.category(r.id) ||
-      { id: r.id, name: 'Uncategorized' }) }];
+      { id: r.id, name: 'Uncategorized' })).sort((a, b) => !!a.group - !!b.group)
+      : [{ group: null, cats: rows.map((r) => DB.category(r.id) || { id: r.id, name: 'Uncategorized' }) }];
     const byId = new Map(rows.map((r) => [r.id, r]));
     sections.forEach(({ group, cats }) => {
       const rs = cats.map((c) => byId.get(c.id || '')).filter(Boolean);

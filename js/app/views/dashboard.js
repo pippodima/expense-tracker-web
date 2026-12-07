@@ -292,7 +292,7 @@ function openCategoryDetail(cat, range, rangeLabel) {
       return el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
         el('div', { class: 'cat-tx-main' }, [
           el('div', { class: 'cat-tx-note', text: t.note || (cat ? cat.name : 'Transaction') }),
-          el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) + (acct ? ' · ' + acct.name : '') }),
+          el('div', { class: 'cat-tx-sub', text: txWhen(t) + (acct ? ' · ' + acct.name : '') }),
           refundTag(t)
         ]),
         // The amount as charged; the totals above are net of refunds

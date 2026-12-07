@@ -8,7 +8,7 @@ function frequentTransactions(limit) {
   const cutoff = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10);
   const seen = new Map();
   for (const t of DB.state.transactions) {
-    if (t.type !== 'expense' || t.date < cutoff || !t.note) continue;
+    if (t.type !== 'expense' || t.date < cutoff || !t.note || isMonthlyTotal(t)) continue;
     const key = merchantKey(t.note) + '|' + t.amount.toFixed(2);
     const hit = seen.get(key);
     if (hit) { hit.count++; if (t.date > hit.last) hit.last = t.date; }
@@ -100,9 +100,25 @@ function openTxSheet(existing, preset) {
     amount.addEventListener('input', syncFx);
     syncFx();
 
-    // Date
+    // Date. A month's total from a yearly sheet shows its month instead, with a
+    // switch to turn it into an ordinary dated transaction.
     const date = el('input', { type: 'date', value: draft.date });
     date.addEventListener('change', () => { draft.date = date.value; });
+    const dateField = el('div', { class: 'field' });
+    const drawDate = () => {
+      dateField.innerHTML = '';
+      if (!isMonthlyTotal(draft)) {
+        dateField.append(el('label', { text: 'Date' }), date);
+        return;
+      }
+      const sw = el('input', { type: 'checkbox' });
+      sw.addEventListener('change', () => { delete draft.monthly; date.value = draft.date; drawDate(); });
+      dateField.append(el('label', { text: 'Date' }),
+        el('div', { class: 'monthly-when', text: '📅 Monthly total · ' + monthOfTx(draft) }),
+        el('label', { class: 'switch-row' }, [
+          el('span', { class: 's-main', text: 'Give it a date instead' }), sw]));
+    };
+    drawDate();
 
     // Account chips (source account; also the "from" side of a transfer)
     const acctChips = el('div', { class: 'chips scroll' });
@@ -238,7 +254,8 @@ function openTxSheet(existing, preset) {
         // An imported row whose date/amount/type you changed keeps your values on
         // every later import (see applyBankSync).
         if (existing && existing.externalId && (draft.date !== existing.date ||
-            draft.amount !== existing.amount || draft.type !== existing.type)) {
+            draft.amount !== existing.amount || draft.type !== existing.type ||
+            !!draft.monthly !== !!existing.monthly)) {
           draft.userEdited = true;
         }
         await DB.put('transactions', draft);
@@ -413,7 +430,7 @@ function openTxSheet(existing, preset) {
 
     body.append(
       seg, amountWrap, fxLine,
-      el('div', { class: 'field' }, [el('label', { text: 'Date' }), date]),
+      dateField,
       el('div', { class: 'field' }, [acctLabel, acctChips]),
       toField,
       refundField,

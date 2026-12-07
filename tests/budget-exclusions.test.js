@@ -48,7 +48,7 @@ function world({ today = '2026-09-15', txs = [], meta = {}, trips = [] } = {}) {
     'const merchantKey = (s) => String(s || "").toUpperCase().split(/\\s+/)[0];',
     extract('median'),
     extract('budgetSkipCfg'), extract('budgetSkipReason'),
-    extract('tripForDate'), extract('isProtectedRecurring'), extract('tripExpenseOf'),
+    extract('tripForDate'), extract('isProtectedRecurring'), extract('isMonthlyTotal'), extract('tripExpenseOf'),
     extract('countsInBudget'), extract('budgetOutliers'),
     'globalThis.api = { budgetSkipReason, countsInBudget, budgetOutliers };'
   ].join('\n'), ctx);

@@ -109,6 +109,13 @@ afterthought — the app actively nudges you to export.
   by matching manual entries; CSV skips date+amount+description duplicates; JSON backups offer
   **Merge** (matching categories and accounts by name) or Replace.
 - Likely **cash withdrawals** are offered as transfers to a cash account instead of expenses.
+- **Excel workbooks** (.xlsx) are read directly, with no library: a whole budget workbook in
+  one go, or a bank's Excel export through the ordinary column mapper.
+- **Yearly budget sheets**: a spreadsheet with categories down the side and months across
+  (.xlsx or CSV), or a year exported from Stats. Its groups become category groups and its
+  lines categories, matched to yours by name. Each amount becomes a month's total, kept out of
+  anything that works by day, or one payment on a day you pick. Months you already track are
+  skipped, and re-importing updates instead of duplicating.
 - **Statement paste import** — see [`sync/README.md`](sync/README.md): a stdlib-only Python
   script that turns a copy-pasted bank statement into an importable file. It runs *on the
   iPhone* in a-Shell, so nothing about the workflow needs a computer.
@@ -161,7 +168,8 @@ It now launches full-screen and works offline. There is nothing to build or conf
 | [`js/util.js`](js/util.js) | Formatting (EUR it-IT, dates, rates), ids, the chart palette, DOM helpers, toasts, downloads |
 | [`js/db.js`](js/db.js) | Storage — IndexedDB with a transparent in-memory fallback, plus domain helpers (balances, category suggestion, duplicate keys) |
 | [`js/csv.js`](js/csv.js) | CSV parsing and serialization, bank date/amount parsing |
-| [`js/detect.js`](js/detect.js) | The universal importer: format, delimiter, column and direction detection |
+| [`js/detect.js`](js/detect.js) | The universal importer: format, delimiter, column and direction detection, and yearly grids |
+| [`js/xlsx.js`](js/xlsx.js) | Reads Excel workbooks (.xlsx) with the browser's own unzip: no library |
 | [`js/charts.js`](js/charts.js) | Hand-built SVG charts — donut, bars, stacked bars, multi-line, sparkline |
 | [`js/wallet.js`](js/wallet.js) | Parser for the Wallet / bank-app notification log → transactions with stable ids |
 | [`js/app/`](js/app/) | The app itself, one feature per file — see below |
@@ -186,7 +194,7 @@ key/value store — all carry a stable `id`.
 | `budget.js` · `refunds.js` · `trips.js` · `categories.js` · `groups.js` · `merchants.js` · `subscriptions.js` | The money model: allowance and limits, linked refunds (`ledger()`, the list stats count from), trips and their currency, categories and rules, optional category groups, place grouping, the subscription radar |
 | `privacy.js` · `onboarding.js` | Private mode; the getting-started checklist |
 | `views/` | One file per screen: `dashboard`, `search`, `stats` (+ `stats-trends`, `stats-calendar`, `stats-places`), `transactions`, `tx-sheet`, `accounts`, `settings` |
-| `data/` | Getting data in and out: `backup`, `autosave`, `encryption`, `reminders`, `statement-import`, `review`, `csv-wizard` |
+| `data/` | Getting data in and out: `backup`, `autosave`, `encryption`, `reminders`, `statement-import`, `review`, `csv-wizard`, `grid-import` (yearly sheets) |
 | `boot.js` | Startup — loads last |
 
 They're plain `<script>`s, not ES modules: no build step, and their top-level declarations

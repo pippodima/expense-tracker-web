@@ -261,7 +261,14 @@ function renderSettings() {
       }
       b.append(el('hr', { class: 'sep' }),
         el('div', { class: 'sub-title', text: 'Any bank or app export' }),
-        el('button', { class: 'btn block', text: 'Import CSV or JSON', onclick: openCsvWizard }));
+        el('button', { class: 'btn block', text: 'Import CSV or JSON', onclick: openCsvWizard }),
+        el('hr', { class: 'sep' }),
+        el('div', { class: 'sub-title', text: 'Yearly budget sheet' }),
+        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:8px', text:
+          'A spreadsheet with your categories down the side and the months across: an Excel ' +
+          'workbook (.xlsx), a sheet saved as CSV, or a year exported from Stats. Each amount ' +
+          'becomes a month\'s total.' }),
+        el('button', { class: 'btn block', text: 'Import a yearly sheet', onclick: openGridImport }));
       if (DB.state.presets.length) {
         b.append(el('div', { class: 'muted', style: 'margin-top:10px', text: 'Saved presets:' }));
         DB.state.presets.forEach((p) => {

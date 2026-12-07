@@ -57,7 +57,7 @@ function world(txs, opts = {}) {
   vm.runInContext([
     refundCore,
     'const tripSettings = () => Object.assign({ excludeFromStats: true }, DB.state.meta.tripSettings || {});',
-    extract('tripForDate'), extract('isProtectedRecurring'), extract('tripExpenseOf'),
+    extract('tripForDate'), extract('isProtectedRecurring'), extract('isMonthlyTotal'), extract('tripExpenseOf'),
     extract('budgetSkipCfg'), extract('budgetSkipReason'), extract('countsInStats'),
     line('const categoryGroups ='), extract('groupById'), line('const groupOf ='),
     extract('hasGroups'), extract('groupSections'),

@@ -1,6 +1,6 @@
 # Design — groups, linked refunds, the year table, and importing a yearly sheet
 
-*Status: phases 0–3 built (encoding, linked refunds, category groups, the year table); the import is a proposal. Written 2026-12-05, after comparing the app with a Google
+*Status: phases 0–5 built (encoding, linked refunds, category groups, the year table, the CSV import, the .xlsx reader); refund suggestions on import (phase 6) are a proposal. Written 2026-12-05, after comparing the app with a Google
 Sheets "Budget annuale" template filled with fake data (`test_files/Budget annuale 2025.xlsx`).
 All decisions are made; see §1 and §8.*
 
