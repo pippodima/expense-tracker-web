@@ -563,14 +563,17 @@ const Detect = (() => {
         if (labelCol < 0) break;
         const name = String(r[labelCol] == null ? '' : r[labelCol]).trim();
         if (!name || TOTAL_LABEL.test(norm(name))) continue;
-        const values = [];
+        // A minus cell is money back (the sheet's SUM takes it off): kept apart, as
+        // `refunds`, so `values` stays what was spent or earned
+        const values = [], refunds = [];
         for (let m = 0; m < 12; m++) {
           const v = money(r[h.start + m]);
           if (v != null && v < 0) negatives++;
           values.push(v != null && v > 0 ? Math.round(v * 100) / 100 : null);
+          refunds.push(v != null && v < 0 ? Math.round(-v * 100) / 100 : null);
         }
-        if (values.every((v) => v == null)) { emptyLines++; continue; }
-        lines.push({ group, name, values, placeholder: /^\[.*\]$/.test(name) });
+        if (values.every((v) => v == null) && refunds.every((v) => v == null)) { emptyLines++; continue; }
+        lines.push({ group, name, values, refunds, placeholder: /^\[.*\]$/.test(name) });
       }
       const type = gridTypeOf(title);
       const summary = lines.length >= 2 && lines.every((l) => SUMMARY_LABELS.has(norm(l.name).replace(/ ?:$/, '')));

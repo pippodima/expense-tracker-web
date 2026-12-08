@@ -54,7 +54,7 @@ const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetW
   'handleWalletText', 'walletAccountMap', 'applyBankSync',
   'enableDragClose', 'typingIn', 'lowerKeyboard', 'openAssignSheet',
   'importAnyFile', 'importKind', 'routeImportFile', 'handleBackupText', 'openGridWizard', 'openGridMapping', 'planGridLines', 'gridCreations',
-  'gridTransactions', 'gridDiff', 'gridBusyMonths', 'buildList', 'openDayDetail',
+  'gridTransactions', 'gridDiff', 'gridBusyMonths', 'gridMinusCells', 'gridLineTotal', 'gridLinkRefunds', 'buildList', 'openDayDetail',
   'detectSubscriptions', 'frequentTransactions', 'txWhen', 'readWorkbook',
   'settingsSection', 'settingsGroup', 'openRulesSheet', 'openBackupOptionsSheet', 'reminderSettingsBody',
   'statsPeriodBar', 'statsMonthStepper', 'splitOther', 'txSections', 'renderTransactions',

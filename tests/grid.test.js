@@ -47,9 +47,11 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
 const sum = (a) => a.reduce((s, v) => s + (v || 0), 0);
 
 const PLAN_FNS = ['catKey', 'isMonthlyTotal', 'gridSlug', 'gridMatchCategory', 'planGridLines',
+  'gridMinusCells', 'gridLineTotal', 'gridLinkRefunds',
   'gridCreations', 'gridIdParts', 'gridTransactions', 'gridDiff', 'gridBusyMonths'];
 function planner() {
-  const ctx = vm.createContext({ Date, Math, Number, String, Array, Object, Map, Set });
+  let n = 0;
+  const ctx = vm.createContext({ Date, Math, Number, String, Array, Object, Map, Set, U: { uid: () => 'new' + (++n) } });
   vm.runInContext([block('const GRID_SYNONYMS ='), line('const GRID_PREFIX ='),
     ...PLAN_FNS.map(extract), 'globalThis.api = { ' + PLAN_FNS.join(', ') + ' };'].join('\n'), ctx);
   return ctx.api;
@@ -108,7 +110,8 @@ const g = Detect.detectGrid(USCITE, 'Budget annuale 2025 - Uscite.csv');
   ok('each line carries its group', ls.map((l) => l.group).join() ===
     'Casa,Casa,Casa,Spese quotidiane,Spese quotidiane,Spese quotidiane');
   ok('Totale and Media are not months', ls[0].values.length === 12 && near(sum(ls[0].values), 2601.68));
-  ok('a negative cell is skipped and counted', ls[4].values[11] === null && g.sections[0].negatives === 1);
+  ok('a minus cell is money back: out of values, into refunds, counted',
+    ls[4].values[11] === null && ls[4].refunds[11] === 5 && g.sections[0].negatives === 1, ls[4].refunds);
   ok('placeholder lines flagged', ls[5].placeholder && !ls[0].placeholder);
   ok('not a summary', g.summary === false);
 
@@ -197,10 +200,12 @@ const make = (opts) => P.gridTransactions(lines, Object.assign({ year: 2025, acc
   day: 1, skip: new Set(), catFor }, opts));
 {
   const txs = make();
-  const cells = g.sections[0].lines.reduce((n, l) => n + l.values.filter((v) => v != null).length, 0);
-  ok('one transaction per filled cell', txs.length === cells, [txs.length, cells]);
-  ok('the amounts add up to the sheet', near(sum(txs.map((t) => t.amount)),
-    sum(g.sections[0].lines.map((l) => sum(l.values)))));
+  const cells = g.sections[0].lines.reduce((n, l) => n + l.values.filter((v) => v != null).length +
+    l.refunds.filter((v) => v != null).length, 0);
+  ok('one transaction per filled cell, minus cells included', txs.length === cells, [txs.length, cells]);
+  ok('spending less money back adds up to the sheet\'s SUM', near(
+    sum(txs.filter((t) => t.type === 'expense').map((t) => t.amount)) - sum(txs.filter((t) => t.type === 'income').map((t) => t.amount)),
+    sum(g.sections[0].lines.map((l) => sum(l.values) - sum(l.refunds)))));
   const rent = txs.filter((t) => t.note === 'Affitto/mutuo');
   ok('a month total: dated the 1st, marked monthly', rent[1].date === '2025-02-01' && rent[1].monthly === true);
   ok('externalId names year, month, type, group and line',
@@ -219,13 +224,63 @@ const make = (opts) => P.gridTransactions(lines, Object.assign({ year: 2025, acc
   ok('a skipped month gets nothing', !skipped.some((t) => t.date.startsWith('2025-01')));
 }
 
+console.log('minus cells: money back');
+{
+  const txs = make();
+  const back = txs.filter((t) => t.type === 'income');
+  ok('a minus cell on a spending line becomes money back in its own month',
+    back.length === 1 && back[0].amount === 5 && back[0].date === '2025-12-01' && back[0].note === 'Altro' &&
+    back[0].externalId === 'grid:2025-12:expense:spese-quotidiane/altro', back);
+  ok('…a refund of the line\'s latest earlier spending (February\'s 20)',
+    back[0].refundOfExt === 'grid:2025-02:expense:spese-quotidiane/altro', back[0].refundOfExt);
+  ok('…in the line\'s own category', back[0].categoryId === txs.find((t) => t.note === 'Altro' &&
+    t.date === '2025-02-01' && t.group !== 'Casa' && t.externalId.includes('spese-quotidiane')).categoryId);
+  const noEarlier = make({ skip: new Set(['expense:1']) }).find((t) => t.type === 'income');
+  ok('with the earlier month skipped and nothing before it: plain income, no link', noEarlier && !noEarlier.refundOfExt, noEarlier);
+
+  const only = P.planGridLines([{ type: 'expense', lines: [{ group: null, name: 'Resi', values: blank12.slice(),
+    refunds: [null, null, null, 40, null, null, null, null, null, null, null, null] }] }], []);
+  const t = P.gridTransactions(only, { year: 2025, accountId: 'a', mode: 'monthly', day: 1, skip: new Set(), catFor });
+  ok('a line with only money back still imports', t.length === 1 && t[0].type === 'income' && t[0].amount === 40 && !t[0].refundOfExt);
+  const asIncome = P.planGridLines([{ type: 'income', lines: [{ group: null, name: 'Altro', values: [100].concat(blank12.slice(1)),
+    refunds: [null, 30].concat(blank12.slice(2)) }] }], []);
+  ok('on an income line a minus cell has nothing to undo: left out',
+    P.gridTransactions(asIncome, { year: 2025, accountId: 'a', mode: 'monthly', day: 1, skip: new Set(), catFor }).length === 1);
+  ok('the wizard counts both kinds', P.gridMinusCells(lines).join() === '1,0' && P.gridMinusCells(asIncome).join() === '0,1');
+  ok('a line\'s total is the sheet\'s: spending less money back',
+    near(P.gridLineTotal(lines.find((l) => l.key === 'expense:spese-quotidiane/altro')), 15));
+
+  // Linking: to a row being added now, and to one stored by an earlier import
+  const linked = P.gridLinkRefunds(make().map((x) => Object.assign({}, x)), []);
+  const r = linked.find((x) => x.type === 'income');
+  const target = linked.find((x) => x.externalId === 'grid:2025-02:expense:spese-quotidiane/altro');
+  ok('every new row gets an id, and the refund points at its month', linked.every((x) => x.id) &&
+    r.refundOf === target.id && !('refundOfExt' in r), r);
+  const stored = [{ id: 'old-feb', type: 'expense', externalId: 'grid:2025-02:expense:spese-quotidiane/altro' }];
+  const onlyRefund = P.gridLinkRefunds([Object.assign({}, back[0])], stored);
+  ok('…or at the row an earlier import stored', onlyRefund[0].refundOf === 'old-feb');
+  const unlinked = P.gridLinkRefunds([Object.assign({}, back[0], { refundOf: 'gone', refundOfExt: undefined })], stored);
+  ok('a refund the file no longer links loses its link', !('refundOf' in unlinked[0]));
+
+  // Through the real ledger: it comes off February, as the year table counts it
+  const DB = { state: { transactions: linked, categories: [], accounts: [], meta: {} } };
+  const ctx = vm.createContext({ Math, Map, Set, Number, String, Array, Object, DB });
+  vm.runInContext(refundCore + '\nglobalThis.ledger = ledger;', ctx);
+  const led = ctx.ledger();
+  const feb = led.find((x) => x.externalId === 'grid:2025-02:expense:spese-quotidiane/altro');
+  ok('the year\'s spending on the line is the sheet\'s 15', feb.amount === 15 && !led.some((x) => x.type === 'income'),
+    [feb.amount, led.filter((x) => x.type === 'income').length]);
+}
+
 console.log('re-importing');
 {
-  const first = make().map((t, i) => Object.assign({}, t, { id: 'g' + i }));
+  const first = P.gridLinkRefunds(make().map((t, i) => Object.assign({}, t, { id: 'g' + i })), []);
   const opts = { year: 2025, types: ['expense'], skip: new Set() };
   const d0 = P.gridDiff(make(), first, opts);
-  ok('the same file again changes nothing', d0.add.length === 0 && d0.update.length === 0 &&
-    d0.remove.length === 0 && d0.same === first.length);
+  ok('the same file again changes nothing, refund link included', d0.add.length === 0 && d0.update.length === 0 &&
+    d0.remove.length === 0 && d0.same === first.length, [d0.add.length, d0.update.length, d0.remove.length]);
+  const relinked = first.map((t) => (t.type === 'income' ? Object.assign({}, t, { refundOf: 'elsewhere' }) : t));
+  ok('a refund linked elsewhere is put back on the file\'s month', P.gridDiff(make(), relinked, opts).update.length === 1);
 
   const edited = g.sections[0].lines.map((l) => Object.assign({}, l, { values: l.values.slice() }));
   edited[0].values[0] = 700;                 // rent changed in January
@@ -387,14 +442,21 @@ function wizardWorld(seedTxs) {
     w.ctx.openGridWizard(g, 'Budget annuale 2025 - Uscite.csv');
     const first = w.sheets[0];
     ok('the file step opens with the year from the file name', first.body.all().some((x) => x.tagName === 'INPUT' && x.value === '2025'));
+    const intro = first.body.all().map((x) => x.text || '').join(' ');
+    ok('…and says the minus cell comes in as money back', /1 minus cell imported as money back/.test(intro), intro.slice(0, 200));
     await w.press(w.button(first, 'Next: categories'));
     const map = w.sheets[1];
     const summary = map.body.all().map((x) => x.text || x.html || '').join(' ');
     ok('the categories step says what it will create', /Creates 1 group and 4 categories/.test(summary), summary);
     await w.press(w.button(map, 'Import'));
     const txs = w.state.transactions;
-    const cells = g.sections[0].lines.reduce((k, l) => k + l.values.filter((v) => v != null).length, 0);
-    ok('every filled cell is a transaction', txs.length === cells, [txs.length, cells]);
+    const cells = g.sections[0].lines.reduce((k, l) => k + l.values.filter((v) => v != null).length +
+      l.refunds.filter((v) => v != null).length, 0);
+    ok('every filled cell is a transaction, the minus cell too', txs.length === cells, [txs.length, cells]);
+    const back = txs.find((t) => t.type === 'income');
+    const feb = txs.find((t) => t.externalId === 'grid:2025-02:expense:spese-quotidiane/altro');
+    ok('the minus cell is saved as a refund of February\'s spending on its line',
+      back && feb && back.refundOf === feb.id && back.amount === 5 && back.categoryId === feb.categoryId, back);
     ok('all month totals on the 1st, in the chosen account', txs.every((t) => t.monthly && t.date.endsWith('-01') && t.accountId === 'chk'));
     const sq = w.state.meta.categoryGroups.find((x) => x.name === 'Spese quotidiane');
     ok('the new group exists, after the existing ones', sq && w.state.meta.categoryGroups[0].name === 'Casa');

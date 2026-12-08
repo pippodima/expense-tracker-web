@@ -94,6 +94,7 @@ function planGridLines(sections, cats) {
     for (let n = 2; used.has(key); n++) key = key.replace(/~\d+$/, '') + '~' + n;
     used.add(key);
     out.push({ key, sec, type: s.type, group: l.group || null, name: l.name, values: l.values,
+      refunds: l.refunds || new Array(12).fill(null),
       placeholder: !!l.placeholder, ownName, ownCatId: match ? match.id : null,
       target: null, mode: null });
   }));
@@ -140,21 +141,80 @@ function gridTransactions(lines, opts) {
   const pad = (n) => String(n).padStart(2, '0');
   for (const l of lines) {
     const mode = l.mode || opts.mode;
-    l.values.forEach((v, m) => {
-      if (v == null || v <= 0 || opts.skip.has(l.type + ':' + m)) return;
+    const dateOf = (m) => {
       const D = new Date(opts.year, m + 1, 0).getDate();
       const day = mode === 'payment' ? Math.min(Math.max(1, opts.day || 1), D) : 1;
+      return opts.year + '-' + pad(m + 1) + '-' + pad(day);
+    };
+    const extOf = (m) => GRID_PREFIX + opts.year + '-' + pad(m + 1) + ':' + l.key;
+    const row = (type, v, m) => {
       const t = {
-        id: null, type: l.type, amount: Math.round(v * 100) / 100,
-        date: opts.year + '-' + pad(m + 1) + '-' + pad(day),
-        accountId: opts.accountId, categoryId: opts.catFor(l), note: l.name,
-        externalId: GRID_PREFIX + opts.year + '-' + pad(m + 1) + ':' + l.key
+        id: null, type, amount: Math.round(v * 100) / 100, date: dateOf(m),
+        accountId: opts.accountId, categoryId: opts.catFor(l), note: l.name, externalId: extOf(m)
       };
       if (mode !== 'payment') t.monthly = true;
+      return t;
+    };
+    l.values.forEach((v, m) => {
+      if (v == null || v <= 0 || opts.skip.has(l.type + ':' + m)) return;
+      out.push(row(l.type, v, m));
+    });
+    /* A minus cell on a spending line is money back, which the sheet's SUM takes off.
+       Here it is a refund of the line's latest earlier spending: `refundOfExt` names
+       that month's row, and gridLinkRefunds() turns it into the refundOf link. Like
+       any linked refund it then counts in the month it refunds, on the same line.
+       With no earlier spending on the line it stays plain income. A minus cell on an
+       income line has nothing to undo and is left out. */
+    if (l.type !== 'expense') continue;
+    (l.refunds || []).forEach((v, m) => {
+      if (!v || opts.skip.has('expense:' + m)) return;
+      const t = row('income', v, m);
+      for (let k = m - 1; k >= 0; k--) {
+        if (l.values[k] > 0 && !opts.skip.has('expense:' + k)) { t.refundOfExt = extOf(k); break; }
+      }
       out.push(t);
     });
   }
   return out;
+}
+
+/** Minus cells in the lines being imported: [refunds on spending lines, cells left
+    out on income lines]. */
+function gridMinusCells(lines) {
+  let refunds = 0, skipped = 0;
+  for (const l of lines) {
+    const n = (l.refunds || []).filter((v) => v).length;
+    if (l.type === 'expense') refunds += n; else skipped += n;
+  }
+  return [refunds, skipped];
+}
+
+/** What a line comes to over the year, as the sheet adds it: money back comes off
+    a spending line. */
+function gridLineTotal(l, type) {
+  const sum = (a) => (a || []).reduce((s, v) => s + (v || 0), 0);
+  return sum(l.values) - ((type || l.type) === 'expense' ? sum(l.refunds) : 0);
+}
+
+/** Turns each row's `refundOfExt` (the externalId of the month it refunds) into
+    `refundOf`, that row's id: one already stored, or one being added now, which
+    gets its id here so the link exists before anything is saved. A row the file
+    no longer links loses its link. Returns `rows`. */
+function gridLinkRefunds(rows, existing) {
+  rows.forEach((t) => { if (!t.id) t.id = U.uid(); });
+  const byExt = new Map();
+  for (const t of existing) if (t.externalId && t.type === 'expense') byExt.set(t.externalId, t.id);
+  for (const t of rows) {
+    if (!t.externalId) continue;
+    if (t.type === 'expense') byExt.set(t.externalId, t.id);
+    else if (byExt.get(t.externalId) === t.id) byExt.delete(t.externalId);   // a month that turned into money back
+  }
+  for (const t of rows) {
+    const id = t.refundOfExt ? byExt.get(t.refundOfExt) : null;
+    if (id && t.type === 'income') t.refundOf = id; else delete t.refundOf;
+    delete t.refundOfExt;
+  }
+  return rows;
 }
 
 /**
@@ -166,8 +226,10 @@ function gridTransactions(lines, opts) {
  * of this year, of an imported type, in a month being imported.
  */
 function gridDiff(fresh, existing, opts) {
-  const byExt = new Map();
-  for (const t of existing) if (t.externalId && t.externalId.startsWith(GRID_PREFIX)) byExt.set(t.externalId, t);
+  const byExt = new Map(), extById = new Map();
+  for (const t of existing) if (t.externalId && t.externalId.startsWith(GRID_PREFIX)) {
+    byExt.set(t.externalId, t); extById.set(t.id, t.externalId);
+  }
   const add = [], update = [];
   let same = 0;
   const seen = new Set();
@@ -180,8 +242,12 @@ function gridDiff(fresh, existing, opts) {
       next.amount = t.amount; next.date = t.date; next.type = t.type;
       if (t.monthly) next.monthly = true; else delete next.monthly;
     }
+    // A refund's link follows the file too (gridLinkRefunds makes it an id)
+    const oldLink = old.refundOf ? extById.get(old.refundOf) || null : null;
+    const newLink = next.type === 'income' ? t.refundOfExt || null : null;
+    if (newLink) next.refundOfExt = newLink; else delete next.refundOfExt;
     const changed = ['amount', 'date', 'type', 'categoryId', 'accountId', 'monthly']
-      .some((k) => next[k] !== old[k]);
+      .some((k) => next[k] !== old[k]) || oldLink !== newLink;
     if (changed) update.push(next); else same++;
   }
   const remove = [];
@@ -267,11 +333,13 @@ function openGridWizard(grid, filename) {
       body.innerHTML = '';
       const nLines = st.sections.reduce((s, x) => s + (x.include ? x.src.lines.length : 0), 0);
       const emptyLines = sections.reduce((s, x) => s + x.emptyLines, 0);
-      const negatives = sections.reduce((s, x) => s + x.negatives, 0);
+      const [backs, minusOut] = gridMinusCells(st.sections.filter((x) => x.include)
+        .flatMap((x) => x.src.lines.map((l) => ({ type: x.type, refunds: l.refunds }))));
       body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
         filename + ' · ' + nLines + ' line' + (nLines === 1 ? '' : 's') + ' with amounts' +
         (emptyLines ? ' · ' + emptyLines + ' empty line' + (emptyLines === 1 ? '' : 's') + ' left out' : '') +
-        (negatives ? ' · ' + negatives + ' negative cell' + (negatives === 1 ? '' : 's') + ' skipped' : '') +
+        (backs ? ' · ' + backs + ' minus cell' + (backs === 1 ? '' : 's') + ' imported as money back' : '') +
+        (minusOut ? ' · ' + minusOut + ' minus cell' + (minusOut === 1 ? '' : 's') + ' on income left out' : '') +
         // A workbook's other sheets, and why they're not imported
         (grid.skipped || []).map((s) => ' · ' + s.name + (s.why === 'summary'
           ? ': a summary of the others, left out' : ': no months, left out')).join('') }));
@@ -298,7 +366,7 @@ function openGridWizard(grid, filename) {
 
       // Sections: what each one holds
       st.sections.forEach((s) => {
-        const total = s.src.lines.reduce((a, l) => a + l.values.reduce((b, v) => b + (v || 0), 0), 0);
+        const total = s.src.lines.reduce((a, l) => a + gridLineTotal(l, s.type), 0);
         const seg = el('div', { class: 'seg', style: 'margin-top:8px' });
         [['expense', 'Expenses'], ['income', 'Income']].forEach(([t, label]) => seg.append(el('button', {
           class: s.type === t ? 'active' : '', text: label,
@@ -449,7 +517,7 @@ function openGridMapping(st, grid, skip, closeWizard) {
     };
 
     const lineRow = (l) => {
-      const total = l.values.reduce((s, v) => s + (v || 0), 0);
+      const total = gridLineTotal(l);
       const mode = l.mode || st.mode;
       const row = el('div', { class: 'grid-line' }, [
         el('button', { class: 'grid-line-main', onclick: () => openCategoryPickSheet(l.target || l.ownCatId, (c) => {
@@ -485,7 +553,7 @@ function openGridMapping(st, grid, skip, closeWizard) {
         for (const [g, ls] of byGroup) {
           const id = sec + ':' + g;
           const isOpen = open.has(id) || !g;
-          const total = ls.reduce((a, l) => a + l.values.reduce((b, v) => b + (v || 0), 0), 0);
+          const total = ls.reduce((a, l) => a + gridLineTotal(l), 0);
           const known = g && categoryGroups().some((x) => catKey(x.name) === catKey(g));
           const card = el('div', { class: 'card grid-group' });
           if (g) {
@@ -542,7 +610,7 @@ function openGridMapping(st, grid, skip, closeWizard) {
           day: st.day, skip, catFor: (l) => l.target || l.ownCatId || newId.get(catKey(l.ownName)) });
         const diff = gridDiff(fresh, DB.state.transactions,
           { year: st.year, types: [...new Set(chosen.map((s) => s.type))], skip });
-        const put = [...diff.add, ...diff.update];
+        const put = gridLinkRefunds([...diff.add, ...diff.update], DB.state.transactions);
         if (put.length) await DB.bulkPut('transactions', put);
         if (diff.remove.length) await DB.bulkDel('transactions', diff.remove);
         if (st.startBal && st.canStartBal) {

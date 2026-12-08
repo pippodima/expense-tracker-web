@@ -167,7 +167,9 @@ were auto-categorized.
   you already logged, keeping your category/note) instead of creating a duplicate.
 - *CSV* skips date+amount+description duplicates.
 - *Yearly sheets* (Chapter 60) upsert by a `grid:YEAR-MM:type:group/line` id, and remove rows
-  whose cell is now empty; months already tracked in detail are skipped by default.
+  whose cell is now empty; months already tracked in detail are skipped by default. A minus cell
+  on a spending line comes in as money back, linked to the line's latest earlier spending
+  (Chapter 70).
 - *JSON backup* import offers **Merge** or **Replace**. Merge matches categories & accounts by
   name (remapping ids so nothing duplicates), dedupes rules, and adds only transactions not
   already present (by `externalId`, then date+amount+description) — the way to combine two
@@ -2301,3 +2303,63 @@ Checked in the app at 375 px with the real 2027 planner, both the `.xlsx` and th
 - the summary CSV, with no year, proposed 2027 and warned that its months were planned.
 
 The imported plan was removed afterwards. Cache `v72`.
+
+### Chapter 70 — Minus cells come in as money back (2026-12-08)
+Checked the app against the spreadsheet it imports. `Budget annuale 2025.xlsx`, imported
+with the real detection and planning and read back through the real year table, matches its
+Riepilogo **to the cent**:
+- Entrate, Uscite, Risparmi netti and Saldo finale, all 12 months;
+- the 2 income groups and the 15 spending groups, month by month.
+
+Its formulas explain why. You type only the line cells. Each group's "Totali mensili" is a
+`SUM` over its block of rows (spacer rows included). Riepilogo copies those rows with
+`UNIQUE` / `MATCH` / `INDIRECT`, then adds them up. The import reads the same cells and the app
+adds them itself, so the two agree. They part ways only where the sheet adds differently:
+- **A minus cell.** `SUM` takes it off, but the import skipped it. Fixed here.
+- **Riepilogo's Media** is `AVERAGEIF(">0")`. For Risparmi netti that averages only the
+  positive months, so a year that lost money shows a positive average. The app's figure is
+  the right one; nothing to change.
+- **A 16th spending group.** Riepilogo's Uscite total adds a fixed 15 slots, all in use, so
+  a new group would be left out of the sheet but counted by the app.
+
+**The fix.** A cell holds one number per line per month, so a minus cell (Supermercato, May,
+−20) means that month the line had no spending, only money back: usually a return of
+something bought earlier. The app has no negative spending; its refunds come off an earlier
+purchase. Two ways were possible, and the user chose the first:
+1. A refund of the line's latest earlier spending. The year's totals per line, group and
+   sheet match, and so does the balance every month; the 20 € comes off April instead of May.
+2. Plain income in May. Net and balance match, but Entrate and Uscite are both 20 € high and
+   the line's year never drops.
+
+How it works:
+- `Detect.detectGrid` keeps minus cells apart, as each line's `refunds`, so `values` still
+  holds only what was spent. A line with only money back is no longer "empty".
+- `gridTransactions` makes each one an **income row in its own month**, in the line's category,
+  with `refundOfExt` naming the line's latest earlier month with spending. If there's none,
+  or it's a skipped month, it looks further back; with nothing at all it stays plain income.
+- `gridLinkRefunds` turns that into a real `refundOf` id at import. New rows get their ids
+  first, so a refund can point at a row being added in the same import.
+- `gridDiff` treats a changed link as a change, and a cell that flips between spending and
+  money back updates the same row.
+- The ledger does the rest, as for any linked refund: it comes off the month it refunds, and
+  anything bigger than that month's spending stays income.
+- A minus cell on an **income** line has nothing to undo and is still left out.
+- The wizard says "1 minus cell imported as money back", or "… on income left out". The
+  line, group and sheet totals it shows are the sheet's: spending less money back.
+
+`grid.test.js` covers:
+- the detector, and the money-back row with its link;
+- a line with only money back, and a skipped earlier month;
+- income lines, the wizard's counts and line totals;
+- linking to a new or a stored row, and losing a link;
+- the ledger taking it off February, re-imports with links;
+- the wizard end to end, saving the refund linked to February.
+
+Checked against the real file with Supermercato's May set to −20:
+- the year's Uscite, Entrate, Risparmi, the group total and Saldo finale every month all
+  equal the sheet's recalculated figures;
+- April and May trade 20 €, as chosen.
+
+In the app at 375 px, the wizard said "1 minus cell imported as money back" and showed
+Supermercato's year less the 20 €. The preview already held this year's import, so it offered
+"1 to update"; nothing was imported. Cache `v73`.
