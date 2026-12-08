@@ -2,7 +2,7 @@
    Design: docs/design/monthly-plan.md (phase 1). */
 'use strict';
 
-/* meta.plan = { months: { 'YYYY-MM': { budget, cats: { categoryId: limit }, note } } }
+/* meta.plan = { income, months: { 'YYYY-MM': { budget, income, cats: { categoryId: limit }, note } } }
 
    Only exceptions are stored. A month you don't touch keeps the default budget and
    limits, and a month with nothing left to say is deleted, so `months` only ever
@@ -68,6 +68,78 @@ function mergePlans(here, incoming, catRemap) {
   return Object.keys(months).length || out.income ? out : null;
 }
 
+/** Planned income for a month: its own figure (a bonus month), else the usual one. */
+function incomeFor(y, m0) {
+  const p = DB.state.meta.plan;
+  if (!p) return null;
+  const pm = p.months && p.months[planMonthKey(y, m0)];
+  if (pm && pm.income > 0) return pm.income;
+  return p.income > 0 ? p.income : null;
+}
+
+async function savePlanIncome(v) {
+  const p = Object.assign({ months: {} }, DB.state.meta.plan || {});
+  if (v > 0) p.income = cents(v); else delete p.income;
+  await DB.setMeta('plan', Object.keys(p.months).length || p.income ? p : null);
+}
+
+/** Is there anything planned for year `y` beyond the plain default budget? */
+function hasPlanFor(y) {
+  const p = DB.state.meta.plan;
+  if (!p) return false;
+  return p.income > 0 || Object.keys(p.months || {}).some((k) => k.startsWith(y + '-'));
+}
+
+const dayNum = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000;
+
+/** Each month's share of the trip budgets in year `y`. A trip budget is money planned
+    outside the monthly budget, so it is planned spending too; a trip across two months
+    is split between them by days. */
+function tripBudgetsByMonth(y) {
+  const out = new Array(12).fill(0);
+  for (const t of DB.state.meta.trips || []) {
+    if (!(t.budget > 0) || !t.from || !t.to) continue;
+    const days = dayNum(t.to) - dayNum(t.from) + 1;
+    if (days <= 0) continue;
+    for (let m = 0; m < 12; m++) {
+      const r = U.monthRange(y, m);
+      const a = Math.max(dayNum(t.from), dayNum(r.from)), b = Math.min(dayNum(t.to), dayNum(r.to));
+      if (b >= a) out[m] += t.budget * (b - a + 1) / days;
+    }
+  }
+  return out.map(cents);
+}
+
+/** The plan side of year `y`, month by month (arrays of 12):
+      income   — planned income, null where none is planned
+      budget   — the month's budget (planned or default)
+      trips    — trip budgets falling in the month
+      spend    — budget + trips: everything planned to be spent
+      saving   — income − spend, null without planned income
+      outside  — actual spending kept out of the budget (categories and one-offs left
+                 out of the allowance). Real money the plan doesn't cover, shown on
+                 its own rather than folded in, so the planned saving isn't quietly
+                 too rosy. */
+function yearPlan(y) {
+  const income = [], budget = [], spend = [], saving = [];
+  const trips = tripBudgetsByMonth(y);
+  for (let m = 0; m < 12; m++) {
+    const inc = incomeFor(y, m);
+    const b = budgetAmountFor(y, m);
+    income.push(inc);
+    budget.push(b);
+    spend.push(cents(b + trips[m]));
+    saving.push(inc == null ? null : cents(inc - b - trips[m]));
+  }
+  const outside = new Array(12).fill(0);
+  for (const t of ledger()) {
+    if (t.type !== 'expense' || t.date.slice(0, 4) !== String(y) || !budgetSkipReason(t)) continue;
+    outside[Number(t.date.slice(5, 7)) - 1] += t.amount;
+  }
+  return { income, budget, trips, spend, saving, outside: outside.map(cents),
+    hasIncome: income.some((v) => v != null) };
+}
+
 /** Trips with their own budget that overlap the month: that money is planned already. */
 function budgetedTripsIn(y, m0) {
   const r = U.monthRange(y, m0);
@@ -99,6 +171,22 @@ function openPlanSheet(year) {
         (nLimits ? ', ' + nLimits + (nLimits === 1 ? ' category limit' : ' category limits') : '') +
         '. Tap a month to give it its own budget, like a holiday month or one with a big bill.' }));
 
+      // The usual income makes "how much will I save" answerable; bonus months override it
+      const plan = DB.state.meta.plan || {};
+      const incIn = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'e.g. 2.000',
+        value: plan.income ? planPlain(plan.income) : '', 'aria-label': 'Usual monthly income' });
+      incIn.addEventListener('change', async () => {
+        const v = CSV.parseAmount(incIn.value);
+        await savePlanIncome(v);
+        await bumpChanges(1);
+        toast(v > 0 ? 'Income planned' : 'Planned income removed');
+        render(); draw();
+      });
+      body.append(el('div', { class: 'field plan-income' }, [
+        el('label', { text: 'Usual monthly income' }),
+        el('div', { class: 'catlimit-input' }, [incIn, el('span', { class: 'muted', text: '€' })])
+      ]));
+
       const cur = U.todayISO().slice(0, 7);
       const list = el('div', { class: 'group-list plan-list' });
       for (let m0 = 0; m0 < 12; m0++) {
@@ -112,6 +200,7 @@ function openPlanSheet(year) {
           });
           bits.push(names.slice(0, 2).join(', ') + (names.length > 2 ? ' +' + (names.length - 2) : ''));
         }
+        if (pm && pm.income) bits.push('Income ' + fmtEUR(pm.income));
         if (pm && pm.note) bits.push(pm.note);
         const trips = budgetedTripsIn(y, m0);
         if (trips.length) bits.push('✈️ ' + trips.map((t) => t.name).join(', '));
@@ -128,9 +217,14 @@ function openPlanSheet(year) {
         ]));
       }
       body.append(list);
-      let total = 0;
-      for (let m0 = 0; m0 < 12; m0++) total += budgetAmountFor(y, m0);
-      if (total) body.append(el('p', { class: 'muted plan-total', text: 'Budgeted in ' + y + ': ' + fmtEUR(total) }));
+      const yp = yearPlan(y);
+      const total = yp.spend.reduce((s, v) => s + v, 0);
+      const parts = [];
+      if (total) parts.push('Planned spending in ' + y + ': ' + fmtEUR(total));
+      if (yp.hasIncome) parts.push('planned saving: ' + fmtEUR(yp.saving.reduce((s, v) => s + (v || 0), 0)));
+      if (parts.length) body.append(el('p', { class: 'muted plan-total', text: parts.join(' · ') }));
+      body.append(el('button', { class: 'btn block ghost', text: 'Import a plan from a file',
+        onclick: importPlanFile }));
     };
     draw();
   }, { tall: true });
@@ -154,6 +248,30 @@ function openPlanMonthSheet(y, m0, onDone) {
         ? 'Leave it empty for the default, ' + fmtEUR(defBudget) + '. Whatever you set is still ' +
           'spread over the days, as usual.'
         : 'There’s no default budget, so leave it empty for no budget this month.' }));
+
+    /* --- last year's same month, as a starting point --- */
+    const last = spentInBudget(y - 1, m0);
+    if (last > 0) {
+      body.append(el('div', { class: 'plan-hint' }, [
+        el('span', { class: 'muted', text: U.monthLabel(y - 1, m0) + ' cost ' + fmtEUR(last) + ' in the budget' }),
+        el('button', { class: 'btn small', text: 'Use it', onclick: () => {
+          bIn.value = planPlain(last);
+          budgetTouched = true;
+          drawRaise();
+        } })
+      ]));
+    }
+
+    /* --- the month's income: a bonus, or a month without pay --- */
+    const usualInc = (DB.state.meta.plan || {}).income || 0;
+    const incIn = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': 'Income this month',
+      placeholder: usualInc ? planPlain(usualInc) : '—', value: cur.income ? planPlain(cur.income) : '' });
+    body.append(
+      el('div', { class: 'field' }, [el('label', { text: 'Income this month' }),
+        el('div', { class: 'catlimit-input plan-month-inc' }, [incIn, el('span', { class: 'muted', text: '€' })])]),
+      el('p', { class: 'muted', style: 'margin:-4px 0 12px;line-height:1.5', text: usualInc
+        ? 'Empty uses your usual ' + fmtEUR(usualInc) + '. Put the whole amount in a bonus month.'
+        : 'What you expect to earn this month, to see what it leaves to save. Optional.' }));
 
     /* --- note --- */
     const noteIn = el('input', { type: 'text', placeholder: 'e.g. Holidays, car insurance',
@@ -198,7 +316,7 @@ function openPlanMonthSheet(y, m0, onDone) {
     const raiseText = el('div');
     const raiseRow = el('label', { class: 'switch-row' }, [el('div', { class: 's-main' }, [raiseText,
       el('div', { class: 's-sub', text: 'So the daily allowance has room for it too.' })]), raiseCb]);
-    let raiseBy = 0;
+    let raiseBy = 0, raiseShown = false;
     function drawRaise() {
       raiseBy = 0;
       rows.forEach((input, id) => {
@@ -206,7 +324,9 @@ function openPlanMonthSheet(y, m0, onDone) {
         if (v != null && v > startLimit[id]) raiseBy += v - startLimit[id];
       });
       raiseBy = cents(raiseBy);
-      raiseRow.hidden = !(raiseBy > 0 && startBudget > 0 && !budgetTouched);
+      raiseShown = raiseBy > 0 && startBudget > 0 && !budgetTouched;
+      // .switch-row is display:flex, which would win over the hidden attribute
+      raiseRow.style.display = raiseShown ? '' : 'none';
       raiseText.textContent = 'Also raise the month’s budget by ' + fmtEUR(raiseBy) +
         ' (to ' + fmtEUR(startBudget + raiseBy) + ')';
     }
@@ -236,9 +356,11 @@ function openPlanMonthSheet(y, m0, onDone) {
         if (v != null && v > 0 && Math.abs(v - (defaults[id] || 0)) >= 0.005) cats[id] = v;
       });
       let budget = CSV.parseAmount(bIn.value);
-      if (!budgetTouched && !raiseRow.hidden && raiseCb.checked) budget = startBudget + raiseBy;
+      if (raiseShown && raiseCb.checked) budget = startBudget + raiseBy;
       if (budget != null && Math.abs(budget - defBudget) < 0.005) budget = null;
-      const month = cleanPlanMonth({ budget, cats, note: noteIn.value, income: cur.income });
+      let income = CSV.parseAmount(incIn.value);
+      if (income != null && Math.abs(income - usualInc) < 0.005) income = null;   // the usual isn't an exception
+      const month = cleanPlanMonth({ budget, cats, note: noteIn.value, income });
       await savePlanMonth(y, m0, month);
       await bumpChanges(1);
       api.close();
@@ -251,11 +373,241 @@ function openPlanMonthSheet(y, m0, onDone) {
     if (planMonthOf(y, m0)) {
       body.append(el('div', { class: 'spacer' }), el('button', { class: 'btn block', text: 'Same as default',
         onclick: async () => {
-          await savePlanMonth(y, m0, cur.income ? { income: cur.income } : null);
+          await savePlanMonth(y, m0, null);
           await bumpChanges(1);
           api.close(); toast(U.monthLabel(y, m0) + ' uses the default'); render();
           if (onDone) onDone();
         } }));
     }
+  }, { tall: true });
+}
+
+
+/** What month (y, m0) cost in the budget: the spending the budget compares against
+    (what's kept out of it and budgeted trips don't count). Last year's same month
+    is the plan's starting point. */
+function spentInBudget(y, m0) {
+  const r = U.monthRange(y, m0);
+  let sum = 0;
+  for (const t of ledger()) {
+    if (t.type === 'expense' && t.date >= r.from && t.date <= r.to && countsInBudget(t)) sum += t.amount;
+  }
+  return cents(sum);
+}
+
+/* ---------- Importing a plan from a spreadsheet (phase 3) ----------
+   A budget planner's year sheet (Detect.detectPlanTable) becomes the plan of one
+   year: each month's budget, income and category limits. */
+
+/** What each column becomes before anything is changed: income is income, a
+    spending column goes to the category of the same name (else into the budget
+    alone), and the sheet's own totals only when it has nothing finer.
+    One { as: 'income' | 'budget' | 'cat' | 'skip', catId } per column. */
+function planImportDefaults(table, cats) {
+  const hasIncome = table.columns.some((c) => c.kind === 'income');
+  const hasSpend = table.columns.some((c) => c.kind === 'expense');
+  return table.columns.map((col) => {
+    if (col.kind === 'income') return { as: 'income' };
+    if (col.kind === 'incomeTotal') return { as: hasIncome ? 'skip' : 'income' };
+    if (col.kind === 'spendTotal') return { as: hasSpend ? 'skip' : 'budget' };
+    const c = planMatchCategory(col.name, cats);
+    return c ? { as: 'cat', catId: c.id } : { as: 'budget' };
+  });
+}
+
+/** The category a plan column is about: the same name, else a category the name is
+    one part of ("Affitto" is "Affitto/mutuo", "Auto" is "Auto/Moto"), else a
+    synonym ("Alimentari" is Groceries). */
+function planMatchCategory(name, cats) {
+  const k = catKey(name);
+  const exact = cats.find((c) => catKey(c.name) === k);
+  if (exact) return exact;
+  const part = cats.find((c) => catKey(c.name).split(/\s*[\/(),&+]\s*|\s+e\s+/).includes(k));
+  return part || gridMatchCategory(name, cats);
+}
+
+/** The months an imported plan makes, with `use` saying what each column becomes.
+      ctx: { defBudget: [12] each month's default budget, limits: { catId: usual
+             limit }, usualIncome, skipCats: [category ids kept out of the budget] }
+    A category's column is its limit, and part of the budget unless the budget keeps
+    that category out. Returns
+      income  — the usual income: the one set already, else the commonest month's
+      months  — { m0: { budget, income, cats } }, only what differs from the defaults
+      rows    — [{ m0, budget, income }] every month's figures, for the preview */
+function planFromTable(table, use, ctx) {
+  const skip = new Set(ctx.skipCats || []);
+  const limits = ctx.limits || {};
+  const rows = table.months.map((m0, r) => {
+    let budget = 0, income = 0;
+    const cats = {};
+    table.columns.forEach((col, j) => {
+      const v = col.values[r] || 0, u = use[j];
+      if (!v || !u) return;
+      if (u.as === 'income') income += v;
+      else if (u.as === 'budget') budget += v;
+      else if (u.as === 'cat' && u.catId) {
+        cats[u.catId] = (cats[u.catId] || 0) + v;
+        if (!skip.has(u.catId)) budget += v;
+      }
+    });
+    return { m0, budget: cents(budget), income: cents(income), cats };
+  });
+  let usual = ctx.usualIncome > 0 ? ctx.usualIncome : 0;
+  if (!usual) {
+    const count = new Map();
+    rows.forEach((x) => { if (x.income > 0) count.set(x.income, (count.get(x.income) || 0) + 1); });
+    count.forEach((n, v) => { if (!usual || n > count.get(usual)) usual = v; });
+  }
+  const months = {};
+  rows.forEach((x) => {
+    const cats = {};
+    for (const [id, v] of Object.entries(x.cats)) if (Math.abs(v - (limits[id] || 0)) >= 0.005) cats[id] = cents(v);
+    months[x.m0] = {
+      budget: x.budget > 0 && Math.abs(x.budget - (ctx.defBudget[x.m0] || 0)) >= 0.005 ? x.budget : null,
+      income: x.income > 0 && Math.abs(x.income - usual) >= 0.005 ? x.income : null,
+      cats
+    };
+  });
+  return { income: usual || null, months, rows: rows.map((x) => ({ m0: x.m0, budget: x.budget, income: x.income })) };
+}
+
+/** `plan` with year `y` taken from an import: each month the file covers gets its
+    budget, income and limits from it (a note written here stays); the months it
+    doesn't cover, and other years, are left alone. */
+function withImportedPlan(plan, y, imported) {
+  const months = Object.assign({}, (plan && plan.months) || {});
+  for (const [m0, m] of Object.entries(imported.months)) {
+    const key = planMonthKey(y, Number(m0));
+    const note = months[key] && months[key].note;
+    const clean = cleanPlanMonth(Object.assign({}, m, { note }));
+    if (clean) months[key] = clean; else delete months[key];
+  }
+  const out = Object.assign({}, plan || {}, { months });
+  if (imported.income > 0) out.income = imported.income;
+  return Object.keys(months).length || out.income ? out : null;
+}
+
+/** The year sheet's own import button: only a plan is accepted here. */
+function importPlanFile() {
+  pickFile('.csv,.xlsx,.txt,text/csv,text/plain', async (text, filename, bytes) => {
+    let table = null;
+    if (isExcelFile(bytes, filename)) {
+      const sheets = await readWorkbook(bytes, filename);
+      if (!sheets) return;
+      table = Detect.detectWorkbookPlan(sheets, filename);
+    } else {
+      table = Detect.detectPlanTable(CSV.parse(text).rows, filename);
+    }
+    if (!table) return toast('No plan in that file: it needs a Mese or Month column with a row per month');
+    openPlanImportSheet(table, filename);
+  });
+}
+
+/** Check an imported plan, column by column, then make it the year's plan.
+    `other` opens the same file as spending instead, when it holds that too. */
+function openPlanImportSheet(table, filename, other) {
+  const cats = DB.state.categories;
+  const skipCats = budgetSkipCfg().categories;
+  const use = planImportDefaults(table, cats);
+  const today = U.todayISO();
+  // Without a year in the file: this year, or next year once it's nearly over
+  let y = table.year || Number(today.slice(0, 4)) + (Number(today.slice(5, 7)) >= 10 ? 1 : 0);
+  const total = (col) => cents(col.values.reduce((s, v) => s + (v || 0), 0));
+
+  openSheet('Import a plan', (body, api) => {
+    body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
+      table.months.length + ' months from ' + (table.sheet ? '“' + table.sheet + '” in ' : '') + filename +
+      '. Check what each column becomes. Nothing is added to your transactions.' }));
+
+    const yearSel = el('select', {}, [-1, 0, 1, 2].map((d) => {
+      const v = Number(today.slice(0, 4)) + d;
+      return el('option', { value: String(v), text: String(v) });
+    }));
+    if (![...yearSel.options].some((o) => Number(o.value) === y)) yearSel.append(el('option', { value: String(y), text: String(y) }));
+    yearSel.value = String(y);
+    yearSel.addEventListener('change', () => { y = Number(yearSel.value); drawPreview(); });
+    body.append(el('div', { class: 'field' }, [el('label', { text: table.year ? 'Year (from the file)' : 'Year' }), yearSel]));
+
+    const colRow = (col, j, options) => {
+      const sel = el('select', {}, options.map(([v, t]) => el('option', { value: v, text: t })));
+      const u = use[j];
+      sel.value = u.as === 'cat' ? 'cat:' + u.catId : u.as;
+      const sub = el('div', { class: 'plan-imp-sub muted' });
+      const drawSub = () => {
+        const id = use[j].as === 'cat' ? use[j].catId : null;
+        sub.textContent = fmtEUR(total(col)) + ' in the year' +
+          (id && skipCats.includes(id) ? ' · a limit only: the budget keeps this category out' : '');
+      };
+      sel.addEventListener('change', () => {
+        use[j] = sel.value.startsWith('cat:') ? { as: 'cat', catId: sel.value.slice(4) } : { as: sel.value };
+        drawSub(); drawPreview();
+      });
+      drawSub();
+      return el('div', { class: 'plan-imp-row' }, [
+        el('div', { class: 'plan-imp-main' }, [el('div', { class: 'plan-imp-name', text: col.name }), sub]), sel]);
+    };
+
+    const incCols = table.columns.map((c, j) => [c, j]).filter(([c]) => c.kind === 'income' || c.kind === 'incomeTotal');
+    const spendCols = table.columns.map((c, j) => [c, j]).filter(([c]) => c.kind === 'expense' || c.kind === 'spendTotal');
+    if (incCols.length) {
+      body.append(el('div', { class: 'sub-title', text: 'Income' }));
+      const box = el('div', { class: 'group-list plan-imp' });
+      incCols.forEach(([c, j]) => box.append(colRow(c, j, [['income', 'Income'], ['skip', 'Leave out']])));
+      body.append(box);
+    }
+    if (spendCols.length) {
+      body.append(el('div', { class: 'sub-title', text: 'Spending' }));
+      const box = el('div', { class: 'group-list plan-imp' });
+      const opts = [['budget', 'In the budget'],
+        ...[...cats].sort((a, b) => a.name.localeCompare(b.name, 'it'))
+          .map((c) => ['cat:' + c.id, c.icon + ' ' + c.name]), ['skip', 'Leave out']];
+      spendCols.forEach(([c, j]) => box.append(colRow(c, j, opts)));
+      body.append(box, el('p', { class: 'muted plan-note', text: 'A category’s column becomes its ' +
+        'limit for the month and counts in the budget. “In the budget” adds to the budget alone.' }));
+    }
+
+    body.append(el('div', { class: 'sub-title', style: 'margin-top:12px', text: 'What it plans' }));
+    const preview = el('div', { class: 'group-list plan-imp-prev' });
+    const warn = el('p', { class: 'plan-warn' });
+    body.append(preview, warn);
+
+    let result = null;
+    function drawPreview() {
+      const plan = DB.state.meta.plan || {};
+      result = planFromTable(table, use, {
+        defBudget: Array.from({ length: 12 }, (_, m) => budgetAmountFor(y, m, true)),
+        limits: catBudgets(), usualIncome: plan.income || 0, skipCats
+      });
+      preview.innerHTML = '';
+      result.rows.forEach((x) => preview.append(el('div', { class: 'plan-imp-line' }, [
+        el('span', { class: 'plan-month', text: shortMonth(y, x.m0) }),
+        el('span', { class: 'plan-imp-fig', text: x.budget ? fmtEUR(x.budget) : '—' }),
+        el('span', { class: 'plan-imp-fig muted', text: x.income ? 'income ' + fmtEUR(x.income) : '' })
+      ])));
+      const already = Object.keys(plan.months || {}).filter((k) => k.startsWith(y + '-') &&
+        table.months.includes(Number(k.slice(5, 7)) - 1)).length;
+      const bits = [];
+      if (already) bits.push(y + ' already has ' + already + (already === 1 ? ' planned month' : ' planned months') +
+        ': their budget, income and limits are replaced, notes stay.');
+      if (result.income && result.income !== plan.income) bits.push('Your usual monthly income becomes ' + fmtEUR(result.income) + '.');
+      bits.push('Months that match your default budget stay plain.');
+      warn.textContent = bits.join(' ');
+      save.textContent = 'Import the plan for ' + y;
+    }
+
+    const save = el('button', { class: 'btn block primary', onclick: async () => {
+      await DB.setMeta('plan', withImportedPlan(DB.state.meta.plan, y, result));
+      await bumpChanges(1);
+      api.close();
+      toast('Plan for ' + y + ' imported');
+      render();
+      openPlanSheet(y);
+    } });
+    body.append(el('div', { class: 'spacer' }), save);
+    if (other) {
+      body.append(el('div', { class: 'spacer' }), el('button', { class: 'btn block ghost',
+        text: 'Import it as spending instead', onclick: () => { api.close(); other(); } }));
+    }
+    drawPreview();
   }, { tall: true });
 }

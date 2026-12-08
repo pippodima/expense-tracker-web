@@ -21,6 +21,34 @@ function yearElapsedMonths(y, todayISO) {
   return y < ty ? 12 : y > ty ? 0 : tm;
 }
 
+/** Months of `y` that are over, for "so far" against the plan: 12 for a past year,
+    the months before this one for this year, 0 for a future year. */
+function yearCompleteMonths(y, todayISO) {
+  const ty = Number(todayISO.slice(0, 4)), tm = Number(todayISO.slice(5, 7));
+  return y < ty ? 12 : y > ty ? 0 : tm - 1;
+}
+
+/** "Planned to save 3.100 € in 2027. By the end of October: 2.600 € saved, against
+    2.800 € planned." Null without planned income. `saving` is the plan's, `net` the
+    actual, both 12 months; `done` the months that are over. */
+function planHeadline(y, saving, net, done) {
+  if (!saving.some((v) => v != null)) return null;
+  const sum = (arr, n) => Math.round(arr.slice(0, n).reduce((s, v) => s + (v || 0), 0) * 100) / 100;
+  const parts = ['Planned to save ' + fmtEUR(sum(saving, 12)) + ' in ' + y + '.'];
+  // Spending more than came in is said as that, not as "saved −300 €"
+  const saved = (v) => (v >= 0 ? fmtEUR(v) + ' saved' : fmtEUR(-v) + ' more spent than came in');
+  if (done >= 12) {
+    const v = sum(net, 12);
+    parts.push(v >= 0 ? 'Saved ' + fmtEUR(v) + '.' : 'Spent ' + fmtEUR(-v) + ' more than came in.');
+  } else if (done > 0) {
+    const m = new Date(y, done - 1, 1).toLocaleDateString('it-IT', { month: 'long' });
+    const month = m.charAt(0).toUpperCase() + m.slice(1);      // as the app writes months elsewhere
+    parts.push('By the end of ' + month + ': ' + saved(sum(net, done)) + ', against ' +
+      fmtEUR(sum(saving, done)) + ' planned.');
+  }
+  return parts.join(' ');
+}
+
 /** Sum of every account at the end of `dateISO`, counted the way accountBalance()
     counts: a transaction only moves money in accounts that exist. */
 function balanceAt(dateISO) {
@@ -122,7 +150,8 @@ function yearCard() {
     ])
   ]);
   const anything = d.expRows.length || d.incRows.length;
-  if (!anything) {
+  // A year planned ahead has nothing recorded yet, but its plan is worth seeing
+  if (!anything && !hasPlanFor(y)) {
     card.append(el('div', { class: 'empty', html: '<span class="big">🗓</span>Nothing recorded in ' + y }));
     return card;
   }
@@ -177,12 +206,70 @@ function yearCard() {
     ]);
   };
   const lastBal = [...d.balance].reverse().find((v) => v != null);
-  card.append(el('div', { class: 'year-label', text: 'Summary' }), table('yt-summary', [
+  if (anything) card.append(el('div', { class: 'year-label', text: 'Summary' }), table('yt-summary', [
     sumRow('Income', d.income),
     sumRow('Expenses', d.expense),
     sumRow('Net', d.net, { cls: 'yt-strong' }),
     sumRow('Balance', d.balance, { totalText: lastBal != null ? whole(lastBal) : '–', noAvg: true })
   ]));
+
+  /* Plan vs actual: once this year has a plan (planned income or a month of its own).
+     What was planned to be spent and saved next to what was, month by month; a
+     planned cell opens that month's plan. */
+  if (hasPlanFor(y)) {
+    const p = yearPlan(y);
+    const started = (m) => d.balance[m] != null;
+    const done = yearCompleteMonths(y, U.todayISO());
+    const edit = (m) => () => openPlanMonthSheet(y, m, renderStats);
+    const planRow = (label, vals, opts = {}) => {
+      const total = vals.reduce((s, v) => s + (v || 0), 0);
+      return el('tr', { class: opts.cls || '' }, [
+        // A part of the row above ("trips" of Budget, "kept out" of Spent) sits indented under it
+        el('th', { class: 'yt-name' + (opts.cls === 'yt-child' ? ' sub' : ''), text: label }),
+        numCell(total, { neg: true }),
+        // A plan is for all 12 months; what happened, for the months so far
+        numCell(0, { text: opts.actual ? avg(total) : whole(total / 12) }),
+        ...vals.map((v, m) => numCell(v, { neg: true, text: v == null ? '' : undefined,
+          click: opts.editable ? edit(m) : null }))
+      ]);
+    };
+    const headline = planHeadline(y, p.saving, d.net, done);
+    // Budget = the month's budget plus trip budgets; To save = income − that. Tap a planned cell to change it
+    card.append(el('div', { class: 'year-label', text: 'Plan' }));
+    if (headline) card.append(el('p', { class: 'plan-head', text: headline }));
+
+    // Planned spending against what was spent: the spreadsheet's summary chart
+    const wrap = el('div', { class: 'chart-wrap' });
+    card.append(el('div', { class: 'legend-inline' }, [
+      legendKey(U.colorOf('blue'), 'Planned'), legendKey(U.colorOf('red'), 'Spent')]), wrap);
+    const buckets = months.map((mn, m) => ({ key: String(m), label: U.monthLabel(y, m),
+      tick: new Date(y, m, 1).toLocaleDateString('it-IT', { month: 'narrow' }),
+      planned: p.spend[m], spent: started(m) ? d.expense[m] : 0 }));
+    requestAnimationFrame(() => Charts.groupedBars(wrap, buckets, [
+      { key: 'planned', color: U.colorOf('blue'), label: 'Planned' },
+      { key: 'spent', color: U.colorOf('red'), label: 'Spent' }
+    ], { formatValue: fmtEUR }));
+
+    const spent = d.expense.map((v, m) => (started(m) ? v : null));
+    const rowsP = [];
+    if (p.hasIncome) rowsP.push(planRow('Income', p.income, { editable: true }));
+    rowsP.push(planRow('Budget', p.spend, { editable: true }));
+    if (p.trips.some((v) => v)) rowsP.push(planRow('trips', p.trips, { cls: 'yt-child' }));
+    rowsP.push(planRow('Spent', spent, { actual: true }));
+    if (p.outside.some((v) => v)) {
+      rowsP.push(planRow('kept out', p.outside.map((v, m) => (started(m) ? v : null)),
+        { cls: 'yt-child', actual: true }));
+    }
+    if (p.hasIncome) {
+      rowsP.push(planRow('To save', p.saving, { cls: 'yt-strong', editable: true }));
+      rowsP.push(planRow('Saved', d.net.map((v, m) => (started(m) ? v : null)), { cls: 'yt-strong', actual: true }));
+    }
+    card.append(table('yt-plan', rowsP));
+    if (p.outside.some((v) => v)) {
+      card.append(el('p', { class: 'muted plan-note', text: '“Kept out”: spending left out of the ' +
+        'budget. It isn’t in the plan, but it still comes out of what you save.' }));
+    }
+  }
 
   // Category grids
   const catRow = (r, sub) => {
@@ -230,7 +317,11 @@ function yearCard() {
       ? 'Ø/mo over the ' + d.elapsed + ' months so far.' : 'Ø/mo is the total ÷ 12.') +
       (d.expRows.some((r) => r.id === YEAR_TRIPS)
         ? ' Trips: spending kept out of Stats, counted here so the balance adds up.' : '') }),
-    el('button', { class: 'btn small', text: 'Export CSV', onclick: () => exportYearCSV(y) })
+    el('div', { class: 'year-foot-actions' }, [
+      el('button', { class: 'btn small ghost', text: hasPlanFor(y) ? 'Edit plan' : 'Plan ' + y,
+        onclick: () => openPlanSheet(y) }),
+      el('button', { class: 'btn small', text: 'Export CSV', onclick: () => exportYearCSV(y) })
+    ])
   ]));
   return card;
 }

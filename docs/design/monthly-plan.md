@@ -1,7 +1,8 @@
 # Design — a yearly plan, month by month
 
-*Status: phase 0 (encoding) and phase 1 (month budgets and category limits) built, diary
-Chapter 67; phases 2–3 to do. Written 2026-11-17, after looking at a 2027 Excel budget
+*Status: all phases built (diary Chapters 67–69; plan vs actual went into Trends' year table
+rather than an Overview block; the history suggestion is last year's same month, offered in
+the month's sheet). Written 2026-11-17, after looking at a 2027 Excel budget
 plan (`data_test_add/`, kept out of git). Decisions to make are marked **▶ Decide**.*
 
 ---

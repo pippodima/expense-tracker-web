@@ -136,6 +136,12 @@ within 2 % or 1 €, in at least 3 of the last 4 months.
 category limits and a note, like a holiday August or a December with presents. Every other
 month keeps the default. Home, the "why" sheet, category limits, Trends' pace line and the
 calendar all read the month's own figures, so a planned big month isn't shown as over budget.
+A usual monthly income, with bonus months on their own, turns it into a saving plan. Stats →
+Trends → The year then shows the plan next to what happened: a chart of budget against spent,
+rows for income, budget, spent, to save and saved, and one line saying where the year stands.
+A month's sheet shows what the same month cost last year, with **Use it**. A budget planner's
+year sheet (a row per month, income and spending across) imports as the plan, from Excel or
+CSV, through the one Import button or the plan's own **Import a plan from a file**.
 
 **Stats:** a dedicated analytics page with a **Month / Year / All / Custom** timeframe
 selector (auto day/month/year bucketing). Shows summary tiles (In / Out / Net / Avg per day),
@@ -252,9 +258,9 @@ These have been discussed or are natural next steps — nothing here is committe
 - Per-category budgets (in addition to the overall monthly budget).
 - **A simpler app** (`docs/design/simpler-app.md`): all five phases are built (Chapters
   62–66).
-- **The monthly plan** (`docs/design/monthly-plan.md`): phase 1 is built (Chapter 67), a
-  month's own budget and category limits. Next: planned income and a "plan vs actual" view of
-  the year (phase 2), then suggestions from history and importing an Excel plan (phase 3).
+- **The monthly plan** (`docs/design/monthly-plan.md`): all phases are built (Chapters
+  67–69): a month's own budget and limits, planned income, plan vs actual in the year table,
+  last year's month as a hint and importing a planner's sheet.
 - Transfer-between-accounts as a first-class transaction type.
 - Optional passcode / Face ID gate (client-side only).
 
@@ -2167,3 +2173,131 @@ Checked in the app at 375 px. December 2026 was planned with Dining 300 € and 
 9.900 €. Home showed 23,96 € left today on the 1.100 € plan, with "Natale" on the card; the
 "why" sheet showed the planned row; the backup payload carried the plan. "Same as default" then
 took it all back. New file `js/app/plan.js`. Cache `v70`.
+
+### Chapter 68 — Plan vs actual (2026-12-07)
+Phase 2 of `docs/design/monthly-plan.md`: the yearly "am I on track?" answer.
+
+- **Planned income.**
+  - The year sheet has a **Usual monthly income** field (`meta.plan.income`).
+  - Each month's sheet has **Income this month** for a bonus month or one without pay.
+  - Empty uses the usual figure; one equal to the usual isn't stored as an exception.
+  - "Same as default" now clears a month's income too.
+  - `incomeFor(y, m0)` reads it the way `budgetAmountFor()` reads the budget.
+- **`yearPlan(y)`** gives the plan side of a year, month by month:
+  - **budget**: the month's budget, planned or default;
+  - **trips**: trip budgets. A trip budget is money planned outside the monthly budget, so it
+    is planned spending. A trip across two months is split by days: 900 € from 28 July to
+    5 August is 400 € in July and 500 € in August (`tripBudgetsByMonth()`);
+  - **spend**: budget + trips;
+  - **saving**: income − spend;
+  - **outside**: actual spending kept out of the budget. It is real money the plan doesn't
+    cover, so it shows as its own row instead of quietly making the planned saving look
+    better (decision 3 in the design, as recommended).
+- **Where it shows: Stats → Trends → The year**, not a new Overview block (decision 4,
+  changed). The design was written before the year table existed. The table already is the
+  year month by month, with its own year stepper, so the plan joins it as a **Plan** section
+  under Summary:
+  - a headline, e.g. "Planned to save 3.000,00 € in 2027. By the end of Ottobre:
+    2.400,00 € saved, against 2.500,00 € planned." A year that went backwards says "Spent
+    1.200,00 € more than came in", never "saved −1.200 €";
+  - bars of budget against spent per month;
+  - rows **Income**, **Budget** (with **trips** under it), **Spent** (with **kept out** under
+    it), **To save** and **Saved**. Short names, because the section heading already says
+    "Plan" and the name column cuts at about ten letters;
+  - a planned cell opens that month's plan;
+  - the section only appears for a year with a plan. A year planned ahead with nothing
+    recorded yet still shows it;
+  - the foot gets **Plan 2027** / **Edit plan** next to Export CSV;
+  - the year sheet's foot reads "Planned spending in 2025: … · planned saving: …".
+- **Fixed on the way.** A month's "Also raise the month's budget by 0,00 €" switch showed
+  when there was nothing to raise. `.switch-row` sets `display: flex`, which beats the
+  `hidden` attribute. The stylesheet now starts with `[hidden] { display: none !important }`,
+  so `hidden` always hides. The only other element it changes is Activity's empty
+  filter-pill row, which was meant to be hidden all along.
+
+`tests/plan.test.js` grew to 53 checks. New ones cover:
+- planned income, the usual and a bonus month;
+- which years have a plan;
+- trip budgets split across months and across New Year;
+- planned spending and saving for a year with a bonus, a big August and a trip;
+- one-offs kept out counted on their own;
+- no saving without income;
+- months that are over;
+- the headline for a year in progress, finished, gone backwards and not started.
+
+Checked in the app at 375 px on the 2025 data, with a test plan: 3.000 € a month, 4.500 €
+in December, and August at 1.200 € ("Ferie").
+- The Plan section showed the bars, the rows and the headline.
+- With rent kept out of the budget, the "kept out" row appeared, 8.959 €.
+- December's income cell opened December's sheet with 4.500 € in it.
+- The year sheet showed the income field and the saving total.
+
+The test plan and setting were removed afterwards. Cache `v71`.
+
+### Chapter 69 — A plan from a file, and last year as a hint (2026-12-08)
+Phase 3 of `docs/design/monthly-plan.md`: making a plan quick to set up.
+
+- **Last year's month.** A month's sheet shows, under the budget, what the same month
+  cost last year in the budget ("Dicembre 2026 cost 193,80 € in the budget"), with **Use
+  it** to fill the field. It counts what the budget counts (`spentInBudget()`, the same
+  filter as `budgetStatus()`): spending kept out and budgeted trips don't.
+- **Reading a planner's sheet** (`Detect.detectPlanTable`, in `js/detect.js` so the tests
+  run it for real). The shape is a budget planner's year: a **Mese / Month** header, a row
+  per month, income and spending columns across. The month rows stop at the first row
+  that isn't a month (a `TOTALE ANNUO` row, a daily table's 1, 2, 3).
+  - Columns are sorted by their name. Typed-in **income** (Stipendio, Altre entrate, bonus…)
+    and **spending** (anything else) are the plan. The sheet's own sums are kept only as a
+    fallback (**Entrate previste**, **Spese previste**, **Budget spese**): a summary sheet
+    with nothing finer still imports. Actuals, balances, saving and what's left (reali,
+    saldo, residuo, risparmio) are left out: they're not a plan.
+  - Amounts as stored in Excel, or as text in whichever convention the CSV uses; `-` is
+    nothing, brackets are negative, a spending column written as negatives reads as
+    positive, a column that plans nothing is dropped.
+  - The year: a cell above the table ("Anno di riferimento | 2027"), the month cells, then
+    the file name. A bare number counts only next to a label that says "anno" / "year",
+    because 2000 above a table can just as well be an amount.
+  - A workbook: the sheet with the most typed-in columns wins, so "Piano annuale" beats the
+    "Riepilogo" that restates it (`detectWorkbookPlan`).
+- **The import sheet** (`openPlanImportSheet`): the year (from the file, else this year, or
+  next year from October on), each column with its year's total and what it becomes:
+  - income: **Income** or **Leave out**;
+  - spending: **In the budget**, a category (its limit for the month, and part of the
+    budget unless the budget keeps that category out, which it says), or **Leave out**.
+    A column goes to the category with its name, then one it is part of ("Affitto" is
+    "Affitto/mutuo", "Auto" is "Auto/Moto"), then a synonym ("Alimentari" is Groceries,
+    "Svago" Entertainment; rent and car joined the grid import's synonyms);
+  - a preview of each month's budget and income, redrawn on every change;
+  - a note when the year already has planned months: their budget, income and limits are
+    replaced, notes written here stay.
+- **What's stored** (`planFromTable`, `withImportedPlan`): only exceptions, as always.
+  - A month whose budget equals the default stays plain.
+  - The usual income is the one set already, else the commonest month's. Only bonus months
+    keep their own.
+  - A limit equal to the usual one isn't stored. Months the file doesn't cover and other
+    years are left alone.
+- **Where it comes in.** The one **Import** button recognises a plan before anything else,
+  and a plan needs no account, since it adds no transactions. A workbook that also holds a
+  yearly grid offers **Import it as spending instead**. The year sheet has its own **Import
+  a plan from a file**, which turns away anything that isn't a plan. "What can I import?"
+  lists it.
+
+`tests/plan-import.test.js` (new, 39 checks) builds a planner CSV in the exported shape:
+title and "Anno di riferimento" above, `1.500,00 €`, `-`, brackets, the sheet's totals and
+actuals beside the typed-in columns, `TOTALE ANNUO` under December. The figures are made up.
+It checks:
+- reading the table, its year, its columns, and what isn't a plan (a statement, a grid,
+  daily rows);
+- the workbook's best sheet;
+- the default for each column and category matching;
+- each month's budget, income and limits, with a category kept out of the budget;
+- the merge, last year's month.
+
+Checked in the app at 375 px with the real 2027 planner, both the `.xlsx` and the CSVs in
+`data_test_add/`:
+- the workbook picked "Piano annuale" and matched rent, car, groceries, health, leisure and
+  "spese varie" to categories;
+- importing filled all twelve months and the usual income;
+- December 2027's sheet offered December 2026's spending and **Use it** filled it;
+- the summary CSV, with no year, proposed 2027 and warned that its months were planned.
+
+The imported plan was removed afterwards. Cache `v72`.

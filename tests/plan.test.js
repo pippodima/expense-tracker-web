@@ -37,19 +37,23 @@ function world({ today = '2027-08-10', budget = { amount: 800, mode: 'daily' }, 
   };
   const ui = { period: { type: 'month', y: Number(today.slice(0, 4)), m0: Number(today.slice(5, 7)) - 1 } };
   const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, Set,
-    U, DB, ui, merchantKey: (s) => String(s || '').toUpperCase() });
+    U, DB, ui, fmtEUR: (v) => U.fmtEUR(v).replace(/\u00a0/g, ' '),
+    merchantKey: (s) => String(s || '').toUpperCase() });
   vm.runInContext([
     refundCore,
     'const tripSettings = () => Object.assign({ excludeFromStats: true }, DB.state.meta.tripSettings || {});',
     'const periodRange = () => U.monthRange(ui.period.y, ui.period.m0);',
     'const inRange = (t, r) => t.date >= r.from && t.date <= r.to;',
-    line('const catBudgets ='), line('const planMonthKey ='), line('const cents ='),
+    line('const catBudgets ='), line('const planMonthKey ='), line('const cents ='), line('const dayNum ='),
     extract('tripForDate'), extract('isProtectedRecurring'), extract('isMonthlyTotal'), extract('tripExpenseOf'),
     extract('budgetSkipCfg'), extract('budgetSkipReason'), extract('countsInBudget'),
     extract('budgetAmountFor'), extract('budgetStatus'), extract('catLimitFor'), extract('catBudgetStatus'),
     extract('cleanPlanMonth'), extract('mergePlans'), extract('plannedMonthsAhead'),
+    extract('incomeFor'), extract('hasPlanFor'), extract('tripBudgetsByMonth'), extract('yearPlan'),
+    extract('yearCompleteMonths'), extract('planHeadline'),
     'globalThis.api = { budgetAmountFor, budgetStatus, catLimitFor, catBudgetStatus, cleanPlanMonth,' +
-      ' mergePlans, plannedMonthsAhead };'
+      ' mergePlans, plannedMonthsAhead, incomeFor, hasPlanFor, tripBudgetsByMonth, yearPlan,' +
+      ' yearCompleteMonths, planHeadline };'
   ].join('\n'), ctx);
   return ctx.api;
 }
@@ -142,6 +146,75 @@ console.log('a backup\'s plan');
     !('old' in merged.months['2027-12'].cats));
   ok('nothing here: the backup\'s plan is taken', w.mergePlans(null, incoming, new Map()).months['2027-08'].budget === 9999);
   ok('nothing in the backup: this plan is kept', w.mergePlans(here, null, new Map()) === here);
+}
+
+console.log('planned income (phase 2)');
+{
+  const plan = { income: 2000, months: { '2027-06': { income: 3000 }, '2027-08': { budget: 2150 } } };
+  const w = world({ plan });
+  ok('a bonus month has its own income', w.incomeFor(2027, 5) === 3000);
+  ok('other months the usual one', w.incomeFor(2027, 7) === 2000 && w.incomeFor(2027, 0) === 2000);
+  ok('no plan, no income', world().incomeFor(2027, 5) === null);
+  ok('a year with planned income has a plan', w.hasPlanFor(2027) && w.hasPlanFor(2030));
+  ok('a year with only its own months planned has one', world({ plan: { months: { '2027-08': { budget: 1 } } } }).hasPlanFor(2027));
+  ok('…and the next year doesn\'t', !world({ plan: { months: { '2027-08': { budget: 1 } } } }).hasPlanFor(2028));
+  ok('no plan at all, no plan for any year', !world().hasPlanFor(2027));
+}
+
+console.log('trip budgets are planned spending');
+{
+  // 900 € over 9 days, 28 July to 5 August: 4 days in July, 5 in August
+  const trips = [{ name: 'Sardinia', from: '2027-07-28', to: '2027-08-05', budget: 900 },
+    { name: 'No budget', from: '2027-03-01', to: '2027-03-04' }];
+  const w = world({ trips });
+  const t = w.tripBudgetsByMonth(2027);
+  ok('split by days across two months', t[6] === 400 && t[7] === 500, [t[6], t[7]]);
+  ok('a trip without a budget plans nothing', t[2] === 0);
+  ok('nothing in other months', t.reduce((s, v) => s + v, 0) === 900);
+  const across = world({ trips: [{ from: '2026-12-30', to: '2027-01-02', budget: 400 }] }).tripBudgetsByMonth(2027);
+  ok('a trip over New Year: this year gets its share', across[0] === 200, across[0]);
+}
+
+console.log('the year: planned and actual saving');
+{
+  const plan = { income: 2000, months: { '2027-06': { income: 3000 }, '2027-08': { budget: 2150 } } };
+  const trips = [{ name: 'Sardinia', from: '2027-07-28', to: '2027-08-05', budget: 900 }];
+  const txs = [exp('2027-03-10', 120, 'auto'), exp('2027-03-11', 30, 'cibo'),
+    Object.assign(exp('2027-04-02', 80, 'cibo'), { excludeFromBudget: true })];
+  const w = world({ plan, trips, txs, today: '2027-11-15',
+    budget: { amount: 800, mode: 'daily' } });
+  const p = w.yearPlan(2027);
+  ok('planned spending is the budget plus trip budgets', p.spend[6] === 1200 && p.spend[7] === 2650 && p.spend[0] === 800,
+    [p.spend[6], p.spend[7], p.spend[0]]);
+  ok('planned saving: income − budget − trips', p.saving[0] === 1200 && p.saving[5] === 2200 && p.saving[7] === -650,
+    [p.saving[0], p.saving[5], p.saving[7]]);
+  ok('a year of it', Math.round(p.saving.reduce((s, v) => s + v, 0)) === 2000 * 11 + 3000 - 800 * 11 - 2150 - 900);
+  ok('one-offs kept out of the budget are counted on their own', p.outside[3] === 80 && p.outside[2] === 0, p.outside.slice(2, 4));
+  ok('with income planned, it says so', p.hasIncome);
+  const noInc = world({ plan: { months: { '2027-08': { budget: 2150 } } } }).yearPlan(2027);
+  ok('without planned income there is no planned saving', noInc.saving.every((v) => v === null) && !noInc.hasIncome);
+}
+
+console.log('the headline');
+{
+  const w = world();
+  ok('months that are over', w.yearCompleteMonths(2027, '2027-11-15') === 10 &&
+    w.yearCompleteMonths(2026, '2027-11-15') === 12 && w.yearCompleteMonths(2028, '2027-11-15') === 0);
+  const saving = new Array(12).fill(250), net = new Array(12).fill(0);
+  for (let m = 0; m < 10; m++) net[m] = 240;
+  const h = w.planHeadline(2027, saving, net, 10);
+  ok('planned for the year, and where it stands at the end of the last full month',
+    h === 'Planned to save 3.000,00 € in 2027. By the end of Ottobre: 2.400,00 € saved, against 2.500,00 € planned.', h);
+  ok('a year that is over says what was saved',
+    w.planHeadline(2026, saving, net, 12) === 'Planned to save 3.000,00 € in 2026. Saved 2.400,00 €.');
+  const lost = new Array(12).fill(-100);
+  ok('a year that went backwards says so plainly',
+    w.planHeadline(2026, saving, lost, 12) === 'Planned to save 3.000,00 € in 2026. Spent 1.200,00 € more than came in.',
+    w.planHeadline(2026, saving, lost, 12));
+  ok('…and so far, too', w.planHeadline(2027, saving, lost, 10).endsWith(
+    'By the end of Ottobre: 1.000,00 € more spent than came in, against 2.500,00 € planned.'));
+  ok('a year not started yet only says the plan', w.planHeadline(2028, saving, net, 0) === 'Planned to save 3.000,00 € in 2028.');
+  ok('nothing without planned income', w.planHeadline(2027, new Array(12).fill(null), net, 10) === null);
 }
 
 console.log('\n' + (fails ? fails + ' FAILED' : 'all checks passed'));

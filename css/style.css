@@ -40,6 +40,8 @@
 
 /* ============ Base ============ */
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* `hidden` always hides, even on elements whose class sets display:flex or grid */
+[hidden] { display: none !important; }
 html { height: 100%; }
 body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -1653,3 +1655,28 @@ hr.sep { border: none; border-top: 1px solid var(--hairline); margin: 12px 0; }
   font-size: 0.82rem; line-height: 1.5; color: var(--ink-2);
   background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 12px;
 }
+.plan-income { margin-bottom: 12px; }
+.plan-income .catlimit-input, .plan-month-inc { justify-content: flex-start; }
+/* The year table's plan section */
+.plan-head { font-size: 0.88rem; line-height: 1.5; margin: 0 0 8px; }
+.plan-note { font-size: 0.76rem; line-height: 1.45; margin-top: 6px; }
+.year-foot-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+/* Plan: last year's month as a hint, and importing a plan */
+.plan-hint {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 0.82rem; margin: -4px 0 12px;
+}
+.plan-imp { margin-bottom: 6px; }
+.plan-imp-row { display: flex; align-items: center; gap: 10px; padding: 8px 14px; }
+.plan-imp-row + .plan-imp-row { border-top: 1px solid var(--hairline); }
+.plan-imp-main { flex: 1; min-width: 0; }
+.plan-imp-name { font-weight: 600; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-imp-sub { font-size: 0.74rem; line-height: 1.4; }
+.plan-imp-row select { flex: 0 0 44%; max-width: 44%; }
+.plan-imp-line {
+  display: flex; align-items: baseline; gap: 12px; padding: 7px 14px;
+  font-size: 0.88rem; font-variant-numeric: tabular-nums;
+}
+.plan-imp-line + .plan-imp-line { border-top: 1px solid var(--hairline); }
+.plan-imp-fig { flex: 1; }
+.plan-imp-fig.muted { text-align: right; }

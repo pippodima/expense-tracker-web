@@ -43,7 +43,9 @@ const GRID_SYNONYMS = [
   ['health', 'salute', 'spese mediche', 'farmacia e salute'],
   ['entertainment', 'divertimento', 'intrattenimento', 'svago'],
   ['salary', 'salario', 'stipendio', 'busta paga'],
-  ['other', 'altro', 'altri', 'varie']
+  ['rent', 'affitto', 'casa', 'housing'],
+  ['car', 'auto', 'macchina', 'automobile'],
+  ['other', 'altro', 'altri', 'varie', 'spese varie']
 ];
 
 /** URL-ish form of a name for externalIds: "Spese quotidiane" → "spese-quotidiane". */

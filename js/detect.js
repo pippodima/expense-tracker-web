@@ -639,10 +639,117 @@ const Detect = (() => {
     };
   }
 
+  /* ================= A plan: one row per month =================
+     A budget planner's year sheet: a "Mese" / "Month" header, then a row per month
+     with the planned income and spending by category across. The columns the sheet
+     works out itself (planned totals, actuals, balances, what's left) aren't the
+     plan: the plan is the columns typed in. A planned total is kept only as a
+     fallback, for a sheet that has nothing else. See docs/design/monthly-plan.md. */
+  const PLAN_MONTH_HEAD = /^(mese|mesi|month|months|mes|mois|monat)$/;
+  const PLAN_KINDS = [
+    // What happened, not what's planned: actuals, balances, what's left
+    ['skip', /\breal|effettiv|actual|consuntiv|saldo|balance|residu|rimast|rimanent|remaining|\bleft\b|cumul|differenz|scostam|variance|netto|\bnet\b|risparmi|saving/],
+    ['spendTotal', /spese previste|uscite previste|budget|totale (uscite|spese)|(uscite|spese) totali|planned spending|total (spending|expenses)/],
+    ['incomeTotal', /entrate previste|totale entrate|entrate totali|planned income|total income/],
+    ['skip', /^(totale?|total|somma|sum)$/],
+    ['income', /stipend|entrat|salar|income|bonus|reddit|pension|tredicesim|quattordicesim|\bpaga\b|wage|guadagn|earning|provent/]
+  ];
+  const planColumnKind = (name) => {
+    const h = norm(name);
+    const hit = PLAN_KINDS.find(([, re]) => re.test(h));
+    return hit ? hit[0] : 'expense';
+  };
+  const yearIn = (cell) => {
+    const s = String(cell == null ? '' : cell).trim();
+    if (/^(19|20)\d{2}$/.test(s)) return Number(s);
+    const m = s.match(/(?:^|\D)((?:19|20)\d{2})(?:\D|$)/);
+    return m ? Number(m[1]) : null;
+  };
+
+  /**
+   * A plan table in `rows`, or null:
+   *   { year, yearFrom, months: [m0, …] (one per month row, in order),
+   *     columns: [{ name, kind, values: [number|null per month row] }],
+   *     score } — kind: 'income' | 'expense' | 'incomeTotal' | 'spendTotal'.
+   * `score` (typed-in columns) picks the best sheet of a workbook.
+   */
+  function detectPlanTable(rows, filename) {
+    const cellStr = (c) => String(c == null ? '' : c).trim();
+    for (let i = 0; i < Math.min(rows.length, 60); i++) {
+      const c = (rows[i] || []).findIndex((v) => PLAN_MONTH_HEAD.test(norm(v)));
+      if (c < 0) continue;
+      // The month rows: a month name in that column, until the first row that isn't
+      // (a TOTALE row, the next table). Blank rows in between are skipped.
+      const monthRows = [];
+      for (let r = i + 1; r < rows.length; r++) {
+        const s = cellStr((rows[r] || [])[c]);
+        if (!s) continue;
+        const cands = /^\d/.test(s) ? [] : monthCandidates(s);
+        if (cands.length !== 1) break;
+        monthRows.push({ r, m: cands[0].m, y: cands[0].y || null });
+      }
+      const months = monthRows.map((x) => x.m);
+      if (months.length < 3 || new Set(months).size !== months.length) continue;
+
+      // Amounts: numbers as stored, text in whichever convention the sheet uses
+      const text = [];
+      monthRows.forEach(({ r }) => (rows[r] || []).forEach((v) => { if (typeof v === 'string') text.push(v); }));
+      const fmt = detectAmountFormat(text).format;
+      const valueOf = (v) => {
+        if (typeof v === 'number') return isFinite(v) ? v : null;
+        const s = cellStr(v);
+        if (!s || /^[-–—]+$/.test(s)) return null;
+        return parseAmountSmart(s, fmt);
+      };
+      const columns = [];
+      (rows[i] || []).forEach((h, j) => {
+        const name = cellStr(h).replace(/\s*\((€|eur|euro)\)\s*$/i, '').replace(/\s*€$/, '').trim();
+        if (j === c || !name) return;
+        const kind = planColumnKind(name);
+        if (kind === 'skip') return;
+        const values = monthRows.map(({ r }) => {
+          const v = valueOf((rows[r] || [])[j]);
+          return v == null ? null : Math.round(Math.abs(v) * 100) / 100;   // spending written as negatives
+        });
+        if (!values.some((v) => v > 0)) return;          // an empty column plans nothing
+        columns.push({ name, kind, values });
+      });
+      const score = columns.filter((x) => x.kind === 'income' || x.kind === 'expense').length;
+      if (!columns.length) continue;
+
+      // The year: a cell above the table ("Anno di riferimento | 2027"), the month
+      // cells ("Gen 2027"), else the file name
+      let year = null, yearFrom = null;
+      // A bare number is a year only next to a label saying so: 2000 could be an amount
+      for (let r = 0; r < i && !year; r++) {
+        const row = rows[r] || [];
+        const labelled = row.some((v) => typeof v === 'string' && /\b(anno|year|jahr|ano|annee)\b/.test(norm(v)));
+        for (const v of row) {
+          const y = labelled || /[a-z]/i.test(String(v)) ? yearIn(v) : null;
+          if (y) { year = y; yearFrom = 'sheet'; break; }
+        }
+      }
+      if (!year) { const y = monthRows.find((x) => x.y); if (y) { year = y.y; yearFrom = 'sheet'; } }
+      if (!year) { const y = yearIn(filename); if (y) { year = y; yearFrom = 'file name'; } }
+      return { year, yearFrom, months, columns, score };
+    }
+    return null;
+  }
+
+  /** The best plan table of a workbook: the sheet with the most typed-in columns. */
+  function detectWorkbookPlan(sheets, filename) {
+    let best = null;
+    for (const s of sheets) {
+      const t = detectPlanTable(s.rows, s.name + ' ' + (filename || ''));
+      if (t && (!best || t.score > best.score)) best = Object.assign(t, { sheet: s.name });
+    }
+    return best;
+  }
+
   return {
     detectColumns, detectDateFormat, parseDateSmart, detectAmountFormat, parseAmountSmart,
     findHeaderRow, findRecordArray, detectDirectionColumn, classifyDirection, looksWithdrawal,
     looksDate, looksAmount, headerScore, norm, monthCandidates, monthHeader, detectGrid,
-    detectWorkbookGrid, findStartingBalance
+    detectWorkbookGrid, findStartingBalance, detectPlanTable, detectWorkbookPlan
   };
 })();

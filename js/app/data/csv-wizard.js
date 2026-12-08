@@ -125,6 +125,9 @@ function openImportHelp() {
       ...item('A yearly budget sheet', 'A spreadsheet with your categories down the side and ' +
         'the months across: an Excel workbook, a sheet saved as CSV, or a year exported from ' +
         'Stats. Each amount becomes a month\u2019s total.'),
+      ...item('A year\u2019s plan', 'A spreadsheet with a row per month (a Mese or Month ' +
+        'column) and your planned income and spending across, as a budget planner makes ' +
+        'it. It becomes your plan by month; nothing is added to your transactions.'),
       ...item('A statement file', 'Your bank statement pasted into a text file and converted ' +
         'with sync/paste_to_sync.py (it runs on this phone in a-Shell; see sync/README.md). ' +
         'Re-imports merge, never duplicate.'),
@@ -139,13 +142,29 @@ async function routeImportFile(text, filename, bytes) {
   if (kind === 'backup') return handleBackupText(text);
   if (kind === 'wallet') return handleWalletText(text);
   if (kind === 'bad-json') return toast('That JSON could not be read');
+
+  // A year's plan (a row per month) adds no transactions, so it needs no account:
+  // it's looked for before anything that does
+  let sheets = null, parsed = null;
+  if (kind === 'excel') {
+    sheets = await readWorkbook(bytes, filename);
+    if (!sheets) return;
+    const plan = Detect.detectWorkbookPlan(sheets, filename);
+    if (plan) {
+      const grid = DB.state.accounts.length ? Detect.detectWorkbookGrid(sheets, filename) : null;
+      return openPlanImportSheet(plan, filename, grid ? () => openGridWizard(grid, filename) : null);
+    }
+  } else if (kind === 'csv') {
+    parsed = CSV.parse(text);
+    const plan = parsed.rows.length ? Detect.detectPlanTable(parsed.rows, filename) : null;
+    if (plan) return openPlanImportSheet(plan, filename);
+  }
+
   if (DB.state.accounts.length === 0) return toast('Create an account first');
   if (kind === 'bank-sync') return handleBankSyncData(JSON.parse(text.trim()));
 
   let rows = null;
   if (kind === 'excel') {
-    const sheets = await readWorkbook(bytes, filename);
-    if (!sheets) return;
     // A yearly budget has its own wizard; otherwise the first sheet with data is
     // a list of transactions, read like a CSV
     const grid = Detect.detectWorkbookGrid(sheets, filename);
@@ -170,7 +189,6 @@ async function routeImportFile(text, filename, bytes) {
     }, new Set())];
     rows = [keys, ...records.map((r) => keys.map((k) => (r && r[k] != null ? String(r[k]) : '')))];
   } else {
-    const parsed = CSV.parse(text);
     if (!parsed.rows.length) return toast('Could not read that file');
     // A yearly sheet (categories × months) has its own wizard
     const grid = Detect.detectGrid(parsed.rows, filename);
