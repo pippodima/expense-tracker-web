@@ -2422,3 +2422,10 @@ went off a phone screen, because `1fr` won't shrink below its content. It is now
 
 "Two payments", "Link to an expense" and "One · keep on Revolut" all worked, and re-importing
 added nothing and asked nothing. Cache `v74`.
+
+**Follow-up: the encoding test on CI.** `encoding.test.js` had been failing on GitHub since
+Chapter 70, though it passed locally. CI runs Node 20, whose `TextDecoder('windows-1252')`
+reads bytes 0x80–0x9F as Latin-1 control characters, so € became U+0080. The workflow can't
+be bumped from here (the token lacks the `workflow` scope). Instead, `decodeFileBytes` now
+maps those 32 bytes itself, which is right on any engine. A test reproduces Node 20's
+behaviour. Cache `v75`.

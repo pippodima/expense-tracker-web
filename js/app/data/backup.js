@@ -272,7 +272,11 @@ function decodeFileBytes(buf) {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(b);
   } catch {
-    return new TextDecoder('windows-1252').decode(b);
+    // 0x80–0x9F are where 1252 differs from Latin-1 (€ is 0x80). Some engines (Node 20)
+    // decode those as control characters, so they're mapped by hand.
+    const high = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+    return new TextDecoder('windows-1252').decode(b)
+      .replace(/[\u0080-\u009f]/g, (c) => high[c.charCodeAt(0) - 0x80]);
   }
 }
 

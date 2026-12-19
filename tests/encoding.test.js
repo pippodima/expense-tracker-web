@@ -40,6 +40,16 @@ ok('a UTF-8 byte-order mark is dropped',
   decode([0xEF, 0xBB, 0xBF, ...utf8]) === TEXT);
 ok('UTF-16 LE with a BOM (Excel "Unicode text")',
   decode([0xFF, 0xFE, ...Buffer.from(TEXT, 'utf16le')]) === TEXT);
+// Node 20 decodes 1252's 0x80–0x9F as control characters (Latin-1); the app mustn't care
+const latin1Ctx = vm.createContext({ Uint8Array, TextDecoder: class {
+  constructor(enc, opts) { this.d = new TextDecoder(enc === 'windows-1252' ? 'latin1' : enc, opts);
+    this.latin1 = enc === 'windows-1252'; }
+  decode(b) { return this.latin1 ? Buffer.from(b).toString('latin1') : this.d.decode(b); }
+} });
+vm.runInContext(extract('decodeFileBytes'), latin1Ctx);
+const viaLatin1 = latin1Ctx.decodeFileBytes(Uint8Array.from(cp1252).buffer);
+ok('…even where the engine decodes 1252 as Latin-1 (Node 20)', viaLatin1 === TEXT, viaLatin1);
+ok('curly quotes and dashes from 1252', latin1Ctx.decodeFileBytes(Uint8Array.from([0x93, 0x61, 0x94, 0x20, 0x96]).buffer) === '“a” –');
 ok('pure ASCII is unchanged', decode([...Buffer.from('a,b\n1,2')]) === 'a,b\n1,2');
 ok('an empty file is an empty string', decode([]) === '');
 
