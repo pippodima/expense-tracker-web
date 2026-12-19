@@ -43,7 +43,7 @@ function renderSettings() {
 
   const bud = DB.state.meta.budget;
   const last = DB.state.meta.lastBackup;
-  const reviewN = reviewQueue().length;
+  const reviewN = reviewCount();
   const S = {};
 
   /* ---------- How it works ----------
@@ -183,7 +183,7 @@ function renderSettings() {
 
   /* ---------- Import (bank sync + CSV) ---------- */
   S.import = (settingsSection('import', '📥', 'Import',
-    reviewN > 0 ? reviewN + ' waiting for a category' : 'Bank exports · Wallet · Excel · CSV', (b) => {
+    reviewN > 0 ? reviewN + ' waiting in Review' : 'Bank exports · Wallet · Excel · CSV', (b) => {
       const walletAt = DB.state.meta.walletImportedAt;
       // Native append() prints a null as the text "null", so absent parts are filtered
       b.append(...[

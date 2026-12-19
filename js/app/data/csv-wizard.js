@@ -95,7 +95,7 @@ const looksLikeWalletLog = (text) =>
   /^\s*(?:titolo|title|corpo|body)\s*:/im.test(text) && /^\s*(?:data|date)\s*:/im.test(text);
 
 /** What kind of file this is, from its contents alone. Pure, so it's tested:
-    'excel' | 'backup' | 'bank-sync' | 'json' | 'bad-json' | 'wallet' | 'csv'. */
+    'excel' | 'backup' | 'bank-sync' | 'json' | 'bad-json' | 'notify' | 'wallet' | 'csv'. */
 function importKind(text, filename, bytes) {
   if (isExcelFile(bytes, filename)) return 'excel';
   const trimmed = String(text || '').trim();
@@ -106,6 +106,7 @@ function importKind(text, filename, bytes) {
     if (json && json.kind === 'bank-sync') return 'bank-sync';
     return 'json';
   }
+  if (Notify.looksLikeLog(trimmed)) return 'notify';
   if (looksLikeWalletLog(trimmed)) return 'wallet';
   return 'csv';
 }
@@ -122,6 +123,11 @@ function openImportHelp() {
       ...item('Wallet notifications', 'The text file your Wallet notifications are saved to. ' +
         'Only new payments are added, so import the same file as often as you like. Each card ' +
         'goes to the account with its name, created the first time a card shows up.'),
+      ...item('Phone notifications (MacroDroid)', 'The text file MacroDroid writes your ' +
+        'payment notifications to, one line each: App ~ ticker ~ text ~ sub text ~ title ~ ' +
+        'text lines ~ date. Each app becomes the account with its name. When two apps ' +
+        'announce the same payment (PayPal and the card that paid), it\u2019s added once; if ' +
+        'that isn\u2019t certain, Review asks you.'),
       ...item('A yearly budget sheet', 'A spreadsheet with your categories down the side and ' +
         'the months across: an Excel workbook, a sheet saved as CSV, or a year exported from ' +
         'Stats. Each amount becomes a month\u2019s total.'),
@@ -141,6 +147,7 @@ async function routeImportFile(text, filename, bytes) {
   const kind = importKind(text, filename, bytes);
   if (kind === 'backup') return handleBackupText(text);
   if (kind === 'wallet') return handleWalletText(text);
+  if (kind === 'notify') return handleNotifyText(text);
   if (kind === 'bad-json') return toast('That JSON could not be read');
 
   // A year's plan (a row per month) adds no transactions, so it needs no account:

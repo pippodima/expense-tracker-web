@@ -20,8 +20,8 @@ function renderDashboard() {
     el('div', { class: 'title-right' }, [
       el('button', { class: 'total-chip', 'aria-label': 'Balance across accounts',
         text: fmtEUR(DB.totalBalance()), onclick: () => show('accounts') }),
-      // Wallet sync is used daily, so it keeps its own one-tap button
-      el('button', { class: 'icon-btn', 'aria-label': 'Import Wallet notifications',
+      // Notification sync (Wallet or MacroDroid) is used daily, so it keeps its own button
+      el('button', { class: 'icon-btn', 'aria-label': 'Import notifications',
         onclick: importWalletNotifications,
         html: '<svg viewBox="0 0 24 24"><path d="M19.5 9.5A8 8 0 0 0 5.2 7.4"/>' +
           '<path d="M5 3.5v4h4"/><path d="M4.5 14.5a8 8 0 0 0 14.3 2.1"/>' +
@@ -174,11 +174,13 @@ function renderDashboard() {
   /* At most one notice, below everything: things to categorise first (they change
      your numbers), else a backup reminder. It used to be a banner at the top plus a
      checklist row plus a popup — three asks for the same thing. */
-  const pending = reviewQueue().length;
+  const pending = reviewCount();
+  const uncategorized = reviewQueue().length;
   if (pending > 0) {
     root.append(el('div', { class: 'notice-row' }, [
-      el('span', { class: 'n-main', text: pending + ' imported ' +
-        (pending === 1 ? 'transaction needs' : 'transactions need') + ' a category' }),
+      el('span', { class: 'n-main', text: pending === uncategorized
+        ? pending + ' imported ' + (pending === 1 ? 'transaction needs' : 'transactions need') + ' a category'
+        : pending + (pending === 1 ? ' import question' : ' import questions') + ' waiting for you' }),
       el('button', { class: 'btn small ghost', text: 'Review', onclick: openReviewSheet })
     ]));
   } else if (hasUnsaved()) {

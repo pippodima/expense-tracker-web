@@ -20,7 +20,11 @@ function extractConst(name) {
   return m[0];
 }
 
+const fs = require('fs');
+const path = require('path');
 const ctx = vm.createContext({ JSON, String, Uint8Array, ArrayBuffer });
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'notify.js'), 'utf8') +
+  '\nglobalThis.Notify = Notify;', ctx);
 vm.runInContext([
   "const ENC_MAGIC = 'expense-tracker-encrypted';",
   extractConst('OPEN_BRACE'), extractConst('looksLikeWalletLog'),
@@ -52,6 +56,10 @@ ok('broken JSON says so', k('{"date": ', 'x.json') === 'bad-json');
 const wallet = 'Titolo: buddy\nSottotitolo: The Book Pub. Firenze, Toscana\nCorpo: 5,00 €\nData: 3 ott 2026, 01:30\n';
 ok('a Wallet notification log', k(wallet, 'Notifiche.txt') === 'wallet');
 ok('…in English too', k('Title: Card\nBody: €8.99\nDate: 3 Oct 2026, 10:00', 'n.txt') === 'wallet');
+ok('a MacroDroid notification log', k('PayPal ~  ~ Hai inviato 1,00 € EUR a Filippo ~  ~ PayPal ~  ~ ' +
+  '2026-12-19 17:05:16', 'Wallet_log.txt') === 'notify');
+ok('…even after old " - " lines', k(' - da Filippo -  - Hai ricevuto 1,00 € EUR -  - 2026-12-19 16:39:35\n' +
+  'PayPal ~  ~ Hai inviato 1,00 € EUR a Filippo ~  ~ PayPal ~  ~ 2026-12-19 17:05:16', 'log.txt') === 'notify');
 
 const csv = 'Data;Descrizione;Importo\n02/01/2026;Esselunga;-42,30\n';
 ok('a bank CSV', k(csv, 'movimenti.csv') === 'csv');

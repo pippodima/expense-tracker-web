@@ -176,6 +176,7 @@ It now launches full-screen and works offline. There is nothing to build or conf
 | [`js/xlsx.js`](js/xlsx.js) | Reads Excel workbooks (.xlsx) with the browser's own unzip: no library |
 | [`js/charts.js`](js/charts.js) | Hand-built SVG charts — donut, bars, stacked bars, multi-line, sparkline |
 | [`js/wallet.js`](js/wallet.js) | Parser for the Wallet / bank-app notification log → transactions with stable ids |
+| [`js/notify.js`](js/notify.js) | Parser for the MacroDroid notification log (any app, `~`-separated) → one account per app, one payment from two apps merged |
 | [`js/app/`](js/app/) | The app itself, one feature per file — see below |
 | [`sw.js`](sw.js) | Service worker — network-first for our own files, cache fallback for offline |
 | [`manifest.webmanifest`](manifest.webmanifest) | PWA manifest (standalone, icons, `?action=add` shortcut) |

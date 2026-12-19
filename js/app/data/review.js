@@ -6,6 +6,135 @@ const reviewQueue = () => {
   return DB.state.transactions.filter((t) => t.needsReview || (uc && t.categoryId === uc.id));
 };
 
+/* ---- Questions from the notification log (js/notify.js) ----
+   Two notifications from different apps that might be one payment, and money from a
+   person that might pay back an expense. Answers about pairs live in meta.notifPairs,
+   keyed by the two notifications' ids, so re-importing the file never asks again. */
+function notifQuestions() {
+  const byExt = new Map();
+  DB.state.transactions.forEach((t) => { if (t.externalId) byExt.set(t.externalId, t); });
+  const pairs = [];
+  for (const [key, d] of Object.entries(DB.state.meta.notifPairs || {})) {
+    if (!d || !d.ask) continue;
+    const [ia, ib] = key.split('|');
+    const a = byExt.get(ia), b = byExt.get(ib);
+    if (a && b && a !== b) pairs.push({ key, a, b });
+  }
+  const refunds = DB.state.transactions.filter((t) => t.askRefund && t.type === 'income' && !t.refundOf);
+  return { pairs, refunds };
+}
+
+/** Everything Review is waiting on: categories plus the notification questions. */
+function reviewCount() {
+  const q = notifQuestions();
+  return reviewQueue().length + q.pairs.length + q.refunds.length;
+}
+
+async function saveNotifPair(key, answer) {
+  const pairs = Object.assign({}, DB.state.meta.notifPairs || {});
+  pairs[key] = answer;
+  await DB.setMeta('notifPairs', pairs);
+}
+
+/** Which of the two looks like the paying side: the one whose name is the other's account
+    (a card's "PayPal *x" next to PayPal's own row). */
+function notifPayer(a, b) {
+  const names = (t, o) => {
+    const acct = DB.account(o.accountId);
+    return !!acct && (t.note || '').toLowerCase().includes(acct.name.toLowerCase());
+  };
+  return names(b, a) && !names(a, b) ? b : a;
+}
+
+/** One payment from two apps: keep `keep`, fold the other into it. The kept row
+    carries the other's ids, so the next import finds it by either. */
+async function mergeNotifPair(p, keep) {
+  const drop = keep === p.a ? p.b : p.a;
+  const kept = { ...keep,
+    altIds: [...new Set((keep.altIds || []).concat(drop.externalId, drop.altIds || []))],
+    date: drop.date < keep.date ? drop.date : keep.date };
+  // A name that only names the other app ("PayPal *x" on the card) gives way to the
+  // other row's, as the import does (js/notify.js)
+  const dropAcct = DB.account(drop.accountId);
+  if (drop.note && !keep.userEdited && dropAcct &&
+      (keep.note || '').toLowerCase().includes(dropAcct.name.toLowerCase())) kept.note = drop.note;
+  if (keep.needsReview && !drop.needsReview) {
+    kept.categoryId = drop.categoryId;
+    delete kept.needsReview;
+  }
+  await DB.put('transactions', kept);
+  await DB.del('transactions', drop.id);
+  await saveNotifPair(p.key, { same: true, keep: keep.externalId });
+  await bumpChanges(1);
+}
+
+/** The notification questions, at the top of Review. */
+function notifQuestionRows(body, redraw) {
+  const { pairs, refunds } = notifQuestions();
+  const txLine = (t) => {
+    const acct = DB.account(t.accountId);
+    return el('div', { class: 'nq-tx' }, [
+      el('span', { class: 'nq-main' }, [
+        el('span', { class: 'nq-title', text: t.note || 'Transaction' }),
+        el('span', { class: 'nq-sub', text: (acct ? acct.name + ' · ' : '') + U.fmtDate(t.date) })
+      ]),
+      el('span', { class: 'nq-amt' + (t.type === 'income' ? ' pos' : ''),
+        text: (t.type === 'income' ? '+ ' : '− ') + fmtEUR(t.amount) })
+    ]);
+  };
+  if (pairs.length) {
+    body.append(el('div', { class: 'sub-title', text: 'Same payment?' }),
+      el('p', { class: 'muted nq-help', text: 'Two apps announced the same amount a few ' +
+        'minutes apart. If it was one payment, keep it on the account the money left.' }));
+    pairs.forEach((p) => {
+      const payer = notifPayer(p.a, p.b);
+      const other = payer === p.a ? p.b : p.a;
+      const keepBtn = (t, primary) => {
+        const acct = DB.account(t.accountId);
+        return el('button', { class: 'btn small' + (primary ? ' primary' : ''),
+          text: 'One · keep on ' + (acct ? acct.name : 'this'),
+          onclick: async () => { await mergeNotifPair(p, t); toast('Merged into one'); redraw(); render(); } });
+      };
+      body.append(el('div', { class: 'nq-card' }, [
+        txLine(p.a), txLine(p.b),
+        el('div', { class: 'nq-actions' }, [
+          keepBtn(payer, true), keepBtn(other, false),
+          el('button', { class: 'btn small ghost', text: 'Two payments',
+            onclick: async () => { await saveNotifPair(p.key, { same: false }); redraw(); render(); } })
+        ])
+      ]));
+    });
+  }
+  if (refunds.length) {
+    body.append(el('div', { class: 'sub-title', text: 'Money back from someone?' }),
+      el('p', { class: 'muted nq-help', text: 'Link it to the expense it pays back: that ' +
+        'expense then shows what it really cost you.' }));
+    refunds.forEach((t) => {
+      body.append(el('div', { class: 'nq-card' }, [
+        txLine(t),
+        el('div', { class: 'nq-actions' }, [
+          el('button', { class: 'btn small primary', text: 'Link to an expense',
+            onclick: () => openRefundPickSheet(t, t.amount, async (exp) => {
+              const o = { ...t, refundOf: exp.id };
+              if (exp.categoryId) o.categoryId = exp.categoryId;
+              delete o.askRefund; delete o.needsReview;
+              await DB.put('transactions', o);
+              await bumpChanges(1);
+              toast('Linked'); redraw(); render();
+            }) }),
+          el('button', { class: 'btn small ghost', text: 'Not a refund',
+            onclick: async () => {
+              const o = { ...t }; delete o.askRefund;
+              await DB.put('transactions', o);
+              redraw(); render();
+            } })
+        ])
+      ]));
+    });
+  }
+  if (pairs.length || refunds.length) body.append(el('hr', { class: 'sep' }));
+}
+
 function ruleMatches(text, rule) {
   if (!text || !rule.keyword) return false;
   if (rule.regex) {
@@ -47,10 +176,12 @@ function openReviewSheet() {
     const draw = () => {
       body.innerHTML = '';
       const q = reviewQueue().sort((a, b) => b.date.localeCompare(a.date));
-      if (!q.length) {
+      if (!reviewCount()) {
         body.append(el('div', { class: 'empty', html: '<span class="big">✅</span>All caught up' }));
         return;
       }
+      notifQuestionRows(body, draw);
+      if (!q.length) return;
       body.append(el('p', { class: 'muted', style: 'margin-bottom:10px;line-height:1.5', text:
         q.length + ' imported transaction' + (q.length === 1 ? '' : 's') +
         ' didn’t match any rule. Tap one to give it a category — and optionally teach a rule for next time.' }));

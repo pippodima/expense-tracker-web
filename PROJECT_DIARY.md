@@ -58,6 +58,7 @@ Static files, loaded in order by `index.html`:
 | `js/db.js` | Storage layer — IndexedDB with transparent in-memory fallback; domain helpers (balances, category suggestion, duplicate keys) |
 | `js/csv.js` | CSV parsing (quotes, auto delimiter), bank date/amount parsing, CSV serialization |
 | `js/wallet.js` | Parser for the notification log (`Titolo/Sottotitolo/Corpo/Data` blocks, Wallet + buddybank app) → transactions with stable ids, one account per card, Wallet/bank duplicates merged |
+| `js/notify.js` | Parser for the MacroDroid log (`App ~ … ~ date` records, any app) → transactions, one account per app; one payment announced by two apps merged when sure, asked in Review when not |
 | `js/charts.js` | Hand-built SVG charts: donut, single bars, grouped bars, net line |
 | `js/app/` | Everything else, one feature per file (Chapter 54): `core/` (state, navigation, sheets, icons, blocks), the money model (`budget`, `trips`, `categories`, `merchants`, `subscriptions`), `privacy`, `onboarding`, `views/` (one per screen), `data/` (backup, autosave, encryption, reminders, statement import, review, CSV wizard), and `boot.js` last |
 | `sw.js` | Service worker — precache app shell, cache-first, offline fallback |
@@ -92,7 +93,8 @@ installed copies pick up changes.
 round **+** button for adding a transaction from anywhere.
 
 **Home:** always the current month, and built around the budget. The title row has the
-combined balance (tap → Accounts), a Wallet sync button, and a ⋯ menu (Search, Hide
+combined balance (tap → Accounts), a notification sync button (the iOS Wallet log or the
+Android MacroDroid log, told apart by content), and a ⋯ menu (Search, Hide
 amounts, Arrange). Under it, the one big number: **left to spend today** with today's bar
 and tomorrow's figure, then a "This month" card that opens a sheet explaining why the number
 is what it is. With no budget set, that spot asks "How much can you spend a day?" with an
@@ -2363,3 +2365,60 @@ Checked against the real file with Supermercato's May set to −20:
 In the app at 375 px, the wizard said "1 minus cell imported as money back" and showed
 Supermercato's year less the 20 €. The preview already held this year's import, so it offered
 "1 to update"; nothing was imported. Cache `v73`.
+
+### Chapter 71 — Any app's notifications, from MacroDroid (2026-12-19)
+Moving to Android, payments are logged by **MacroDroid**, not by the iOS Shortcut. It writes one
+record per notification: `App ~ ticker ~ text ~ sub text ~ title ~ text lines ~ date`. The
+apps are PayPal, Wallet, Revolut and the banks, and they will change. So `js/notify.js` reads
+any app by its words and amounts, not by a template. Design: `docs/design/notification-log.md`.
+
+**What the parser does:**
+- **A record ends at its date.** A text can span lines (PayPal's "…💳⏎Saldo EUR"). Old ` - `
+  lines, which have no app name, are skipped and counted.
+- **The app is the account.** PayPal is a prepaid card with its own account. Each app's account
+  is created the first time it shows up, with the same remembered mapping that Wallet cards use.
+- **Euro wins.** "1,06 € (1,12 USD)" is 1,06 € and remembers the 1,12 USD. A balance line is
+  never the amount.
+- **What happened** comes from the words:
+  - pagato / inviato is spending, and ricevuto / rimborso is money in;
+  - requests, codes, pending payments and promotions are skipped;
+  - top-ups and transfers between your own accounts are skipped and counted, to add by hand.
+- **Title and text are read together**, because PayPal swaps them for "Hai ricevuto".
+- **Two notifications from one app are two payments**, even 40 s apart. Only a record written
+  twice counts once.
+
+**One payment, several apps (option C).**
+- *Candidates:* two notifications from different apps, the same kind, the same euro amount
+  (or the same foreign amount), at most 10 minutes apart.
+- *Sure, so merged on import:* the amounts match to the cent, the gap is ≤ 5 minutes, and one
+  text names the other app (Revolut saying "PayPal").
+  - The row lands on the paying account and keeps both ids.
+  - If the twin only arrives in a later import, the existing row moves to the paying account,
+    unless you edited it yourself.
+- *Otherwise, Review asks "Same payment?":* keep it on one account, or say "two payments". The
+  answer is kept in `meta.notifPairs`, so a re-import never asks again or brings back a merged
+  row (`applyBankSync` now also finds a row by its `altIds`).
+
+**Money from a person** ("ricevuto … da Filippo") waits in Review with *Link to an expense*,
+which uses the refund picker, or *Not a refund*. Home and Settings count these questions with
+the uncategorised rows (`reviewCount`).
+
+**Also fixed:** the Categories grid in Settings. With a long category name, the second column
+went off a phone screen, because `1fr` won't shrink below its content. It is now
+`minmax(0, 1fr)`.
+
+`notify.test.js` covers:
+- the real PayPal lines and the old format;
+- requests, codes, transfers and balances;
+- Revolut naming PayPal, Revolut in USD only, a doubtful pair, and remembered answers;
+- end to end through the real `applyBankSync`, including a twin arriving later, your own edit
+  winning, and a Review merge staying merged.
+
+`import-route.test.js` recognises the new file. In the app at 375 px, a sample log imported
+5 rows:
+- the old line was skipped;
+- PayPal and Revolut were merged on Revolut;
+- one pair was asked about and two refunds were offered.
+
+"Two payments", "Link to an expense" and "One · keep on Revolut" all worked, and re-importing
+added nothing and asked nothing. Cache `v74`.

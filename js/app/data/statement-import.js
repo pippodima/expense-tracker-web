@@ -6,7 +6,8 @@
 /** The Wallet notification log (see js/wallet.js). The file only grows, so the whole
     thing is re-read every time and the externalId upsert keeps it idempotent. */
 function importWalletNotifications() {
-  pickFile('.txt,text/plain', (text) => handleWalletText(text));
+  pickFile('.txt,text/plain', (text) =>
+    Notify.looksLikeLog(text) ? handleNotifyText(text) : handleWalletText(text));
 }
 
 async function handleWalletText(text) {
@@ -37,6 +38,45 @@ async function handleWalletText(text) {
   }
   await DB.setMeta('walletImportedAt', Date.now());
   await applyBankSync({ kind: 'bank-sync', title: 'Wallet payments imported',
+    transactions: rows, summaryNotes: notes }, map);
+}
+
+/** A MacroDroid notification log (see js/notify.js). Like the Wallet log it only grows,
+    so it's re-read whole; your answers in Review (meta.notifPairs) steer the merging. */
+async function handleNotifyText(text) {
+  const pairs = Object.assign({}, DB.state.meta.notifPairs || {});
+  const { rows, doubts, foreign, old, notPayment, transfers, merged } = Notify.parse(text, pairs);
+  if (!rows.length) {
+    return toast(old && !notPayment ? 'Only old-format lines (no app name) in this file'
+      : 'No payments found in this file');
+  }
+  const { map, created } = await walletAccountMap(rows);
+  // New doubtful pairs wait in Review; an answered one is never asked again
+  let asked = 0;
+  for (const d of doubts) {
+    const key = Notify.pairKey(d.a, d.b);
+    if (!pairs[key]) { pairs[key] = { ask: true }; asked++; }
+  }
+  if (asked) await DB.setMeta('notifPairs', pairs);
+  const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
+  const notes = [];
+  if (created.length) {
+    notes.push('New account' + (created.length === 1 ? ': ' : 's: ') + created.join(', ') +
+      ' — created for an app seen for the first time.');
+  }
+  if (merged) notes.push(n(merged, 'notification', 'notifications') + ' for a payment already ' +
+    'counted (the same payment from two apps, or written twice) merged into one.');
+  if (doubts.length) notes.push(n(doubts.length, 'pair', 'pairs') + ' that might be one payment ' +
+    'from two apps — Review asks you.');
+  if (transfers) notes.push(n(transfers, 'move', 'moves') + ' between your own accounts ' +
+    '(top-ups, to the bank) skipped — add ' + (transfers === 1 ? 'it' : 'them') + ' by hand.');
+  if (foreign) notes.push(n(foreign, 'payment', 'payments') + ' with no euro amount skipped — ' +
+    'add ' + (foreign === 1 ? 'it' : 'them') + ' by hand.');
+  if (notPayment) notes.push(n(notPayment, 'notification', 'notifications') + ' that ' +
+    (notPayment === 1 ? "wasn't a payment" : "weren't payments") + ' skipped (requests, codes, pending…).');
+  if (old) notes.push(n(old, 'line', 'lines') + ' in the old format, with no app name, skipped.');
+  await DB.setMeta('walletImportedAt', Date.now());
+  await applyBankSync({ kind: 'bank-sync', title: 'Notifications imported',
     transactions: rows, summaryNotes: notes }, map);
 }
 
@@ -122,7 +162,12 @@ async function applyBankSync(data, map) {
   // Manual/CSV transactions (no externalId) indexed by date+signed-amount for adoption.
   const adoptable = new Map();
   DB.state.transactions.forEach((t) => {
-    if (t.externalId) { byExternal.set(t.externalId, t); return; }
+    if (t.externalId) {
+      byExternal.set(t.externalId, t);
+      // A row merged in Review keeps the id of the one it replaced
+      (t.altIds || []).forEach((id) => byExternal.set(id, t));
+      return;
+    }
     if (t.type === 'transfer') return;      // never adopt a transfer as a bank row
     const signed = t.type === 'income' ? t.amount : -t.amount;
     const k = t.date + '|' + signed.toFixed(2);
@@ -145,9 +190,19 @@ async function applyBankSync(data, map) {
       ids.forEach((id) => byExternal.set(id, existing));
       // Bank data wins for date/amount/type, unless you changed one of those yourself
       // (a late notification's date, say); category/note edits always survive.
-      if (!existing.userEdited &&
-          (existing.date !== r.date || existing.amount !== amount || existing.type !== type)) {
-        toPut.push({ ...existing, date: r.date, amount, type });
+      const next = { ...existing, date: r.date, amount, type };
+      // A payment whose twin from another app just showed up (js/notify.js) moves to the
+      // account that paid it and takes the better name — unless you set the note yourself
+      if (r.altIds && map[r.accountUuid]) {
+        next.accountId = map[r.accountUuid];
+        if ((r.notes || []).includes(existing.note)) next.note = r.note || existing.note;
+        next.altIds = [...new Set((existing.altIds || []).concat(ids))]
+          .filter((id) => id !== existing.externalId);
+      }
+      const changed = ['date', 'amount', 'type', 'accountId', 'note']
+        .some((f) => next[f] !== existing[f]);
+      if (!existing.userEdited && changed) {
+        toPut.push(next);
         updated++;
       } else unchanged++;
       continue;
@@ -188,6 +243,13 @@ async function applyBankSync(data, map) {
       categoryId: (cat || uncat).id, accountId: map[r.accountUuid], note: r.note || ''
     };
     if (!cat) tx.needsReview = true;
+    if (r.altIds) tx.altIds = r.altIds.slice();
+    if (r.askRefund) tx.askRefund = true;
+    if (r.origCurrency && r.origAmount) {
+      tx.origCurrency = r.origCurrency;
+      tx.origAmount = r.origAmount;
+      tx.rate = Math.round((amount / r.origAmount) * 1e6) / 1e6;
+    }
     toPut.push(tx);
     ids.forEach((id) => byExternal.set(id, tx));
     added++;
@@ -216,7 +278,7 @@ async function applyBankSync(data, map) {
     }));
     (data.summaryNotes || []).forEach((n) => body.append(el('p', { class: 'muted',
       style: 'margin:0 0 12px;line-height:1.5', text: n })));
-    if (review) {
+    if (review || reviewCount()) {
       body.append(el('button', {
         class: 'btn block primary', text: 'Review them now',
         onclick: () => { api.close(); openReviewSheet(); }
