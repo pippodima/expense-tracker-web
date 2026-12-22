@@ -57,10 +57,10 @@ ok('broken JSON says so', k('{"date": ', 'x.json') === 'bad-json');
 const wallet = 'Titolo: buddy\nSottotitolo: The Book Pub. Firenze, Toscana\nCorpo: 5,00 €\nData: 3 ott 2026, 01:30\n';
 ok('a Wallet notification log', k(wallet, 'Notifiche.txt') === 'wallet');
 ok('…in English too', k('Title: Card\nBody: €8.99\nDate: 3 Oct 2026, 10:00', 'n.txt') === 'wallet');
-ok('a MacroDroid notification log', k('PayPal ~  ~ Hai inviato 1,00 € EUR a Filippo ~  ~ PayPal ~  ~ ' +
+ok('a MacroDroid notification log', k('PayPal ~  ~ Hai inviato 1,00 € EUR a Marco ~  ~ PayPal ~  ~ ' +
   '2026-12-19 17:05:16', 'Wallet_log.txt') === 'notify');
-ok('…even after old " - " lines', k(' - da Filippo -  - Hai ricevuto 1,00 € EUR -  - 2026-12-19 16:39:35\n' +
-  'PayPal ~  ~ Hai inviato 1,00 € EUR a Filippo ~  ~ PayPal ~  ~ 2026-12-19 17:05:16', 'log.txt') === 'notify');
+ok('…even after old " - " lines', k(' - da Marco -  - Hai ricevuto 1,00 € EUR -  - 2026-12-19 16:39:35\n' +
+  'PayPal ~  ~ Hai inviato 1,00 € EUR a Marco ~  ~ PayPal ~  ~ 2026-12-19 17:05:16', 'log.txt') === 'notify');
 
 const csv = 'Data;Descrizione;Importo\n02/01/2026;Esselunga;-42,30\n';
 ok('a bank CSV', k(csv, 'movimenti.csv') === 'csv');

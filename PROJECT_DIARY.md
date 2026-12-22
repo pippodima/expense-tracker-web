@@ -2406,7 +2406,7 @@ any app by its words and amounts, not by a template. Design: `docs/design/notifi
   answer is kept in `meta.notifPairs`, so a re-import never asks again or brings back a merged
   row (`applyBankSync` now also finds a row by its `altIds`).
 
-**Money from a person** ("ricevuto … da Filippo") waits in Review with *Link to an expense*,
+**Money from a person** ("ricevuto … da Marco") waits in Review with *Link to an expense*,
 which uses the refund picker, or *Not a refund*. Home and Settings count these questions with
 the uncategorised rows (`reviewCount`).
 

@@ -21,16 +21,16 @@ const line = (app, text, title, when, sub = '', lines = '') =>
 
 // The real log: older " - " lines first (no app name), then the "~" format
 const OLD = [
-  'PayPal2026-12-19 16:25:29 - Hai inviato 1,00 € EUR a Filippo Di martino -  - PayPal -  - 2026-12-19 16:29:36',
-  ' - Hai pagato 1,06 € (1,12 USD) presso Paypal *pippodima99 💳',
-  'Saldo EUR: 153,63 € -  - Paypal *pippodima99 -  - 2026-12-19 16:33:13',
-  ' - da Filippo Di martino -  - Hai ricevuto 1,00 € EUR -  - 2026-12-19 16:39:35'
+  'PayPal2026-12-19 16:25:29 - Hai inviato 1,00 € EUR a Marco De santis -  - PayPal -  - 2026-12-19 16:29:36',
+  ' - Hai pagato 1,06 € (1,12 USD) presso Paypal *marcods99 💳',
+  'Saldo EUR: 153,63 € -  - Paypal *marcods99 -  - 2026-12-19 16:33:13',
+  ' - da Marco De santis -  - Hai ricevuto 1,00 € EUR -  - 2026-12-19 16:39:35'
 ].join('\n');
-const REAL = 'PayPal ~  ~ Hai inviato 1,00 € EUR a Filippo Di martino ~  ~ PayPal ~  ~ 2026-12-19 17:05:16';
-const PAID = 'PayPal ~  ~ Hai pagato 1,06 € (1,12 USD) presso Paypal *pippodima99 💳\n' +
-  'Saldo EUR: 153,63 € ~  ~ Paypal *pippodima99 ~  ~ 2026-12-19 16:33:13';
-const GOT1 = line('PayPal', 'da Filippo Di martino', 'Hai ricevuto 1,00 € EUR', '2026-12-19 16:39:35');
-const GOT2 = line('PayPal', 'da Filippo Di martino', 'Hai ricevuto 1,00 € EUR', '2026-12-19 16:40:18');
+const REAL = 'PayPal ~  ~ Hai inviato 1,00 € EUR a Marco De santis ~  ~ PayPal ~  ~ 2026-12-19 17:05:16';
+const PAID = 'PayPal ~  ~ Hai pagato 1,06 € (1,12 USD) presso Paypal *marcods99 💳\n' +
+  'Saldo EUR: 153,63 € ~  ~ Paypal *marcods99 ~  ~ 2026-12-19 16:33:13';
+const GOT1 = line('PayPal', 'da Marco De santis', 'Hai ricevuto 1,00 € EUR', '2026-12-19 16:39:35');
+const GOT2 = line('PayPal', 'da Marco De santis', 'Hai ricevuto 1,00 € EUR', '2026-12-19 16:40:18');
 
 console.log('reading the file');
 ok('recognised as a notification log', Notify.looksLikeLog(OLD + '\n' + REAL));
@@ -39,19 +39,19 @@ let r = Notify.parse(OLD + '\n' + REAL);
 ok('old " - " lines skipped without a word', r.rows.length === 1 && !r.notPayment && !('old' in r), r);
 ok('sent money: an expense of 1 €', r.rows[0].amount === -1 && r.rows[0].date === '2026-12-19' &&
   r.rows[0].time === '17:05', r.rows[0]);
-ok('person as the note', r.rows[0].note === 'Filippo Di martino', r.rows[0].note);
+ok('person as the note', r.rows[0].note === 'Marco De santis', r.rows[0].note);
 ok('app name is the account', r.rows[0].accountUuid === 'app:paypal' && r.rows[0].card === 'PayPal', r.rows[0]);
 
 r = Notify.parse(PAID);
 ok('a text on two lines is one record', r.rows.length === 1, r);
 ok('euro wins over USD, and the balance is not the amount', r.rows[0].amount === -1.06, r.rows[0].amount);
 ok('foreign amount remembered', r.rows[0].origCurrency === 'USD' && r.rows[0].origAmount === 1.12, r.rows[0]);
-ok('merchant after "presso", no emoji', r.rows[0].note === 'Paypal *pippodima99', r.rows[0].note);
+ok('merchant after "presso", no emoji', r.rows[0].note === 'Paypal *marcods99', r.rows[0].note);
 
 r = Notify.parse([GOT1, GOT2].join('\n'));
 ok('title and text swapped: still money in', r.rows.length === 2 && r.rows.every((x) => x.amount === 1), r.rows);
 ok('same app, 40 s apart: two payments', r.rows[0].externalId !== r.rows[1].externalId && !r.merged, r);
-ok('money from a person asks for a refund link', r.rows.every((x) => x.askRefund && x.note === 'Filippo Di martino'), r.rows);
+ok('money from a person asks for a refund link', r.rows.every((x) => x.askRefund && x.note === 'Marco De santis'), r.rows);
 
 r = Notify.parse([GOT1, GOT1].join('\n'));
 ok('the same record written twice counts once', r.rows.length === 1 && r.merged === 1, r);
@@ -62,7 +62,7 @@ ok('ids are stable and different per second', r.rows[0].externalId === 'ntf-PAYP
 
 console.log('what is not a payment');
 r = Notify.parse([
-  line('PayPal', 'Filippo ti ha richiesto 5,00 € EUR', 'PayPal', '2026-12-19 18:00:00'),
+  line('PayPal', 'Marco ti ha richiesto 5,00 € EUR', 'PayPal', '2026-12-19 18:00:00'),
   line('Revolut', 'Il tuo codice è 123456', 'Revolut', '2026-12-19 18:01:00'),
   line('PayPal', 'Hai trasferito 50,00 € sul tuo conto bancario', 'PayPal', '2026-12-19 18:02:00'),
   line('Revolut', 'Ricarica di 20,00 € completata', 'Revolut', '2026-12-19 18:03:00'),
@@ -82,11 +82,11 @@ r = Notify.parse(line('Revolut', 'Hai pagato 1,12 $ a Steam', 'Steam', '2026-12-
 ok('only a foreign amount, nothing to pair with: skipped', !r.rows.length && r.foreign === 1, r);
 
 console.log('one payment, several apps');
-const REV = line('Revolut', 'Hai pagato 1,06 € a PayPal *pippodima99', 'PayPal *pippodima99', '2026-12-19 16:33:20');
+const REV = line('Revolut', 'Hai pagato 1,06 € a PayPal *marcods99', 'PayPal *marcods99', '2026-12-19 16:33:20');
 r = Notify.parse(PAID + '\n' + REV);
 ok('PayPal + Revolut naming PayPal: merged', r.rows.length === 1 && r.merged === 1 && !r.doubts.length, r);
 ok('kept on the paying account (Revolut)', r.rows[0].accountUuid === 'app:revolut', r.rows[0]);
-ok('merchant from PayPal', r.rows[0].note === 'Paypal *pippodima99', r.rows[0].note);
+ok('merchant from PayPal', r.rows[0].note === 'Paypal *marcods99', r.rows[0].note);
 ok('both ids, the first one in the file as main', r.rows[0].externalId.startsWith('ntf-PAYPAL') &&
   r.rows[0].altIds[0].startsWith('ntf-REVOLUT'), r.rows[0]);
 ok('earliest time', r.rows[0].time === '16:33', r.rows[0].time);
@@ -134,17 +134,17 @@ ok('past a week: two payments, no question', !Notify.parse(SPENT + '\n' + W('202
 r = Notify.parse([SPENT, W('2026-12-20 19:10:58'), SPENT.replace('2026-12-20', '2026-12-21'), W('2026-12-21 19:10:58')].join('\n'));
 ok('the same dinner two nights running: two payments', r.rows.length === 2 && r.merged === 2 &&
   r.rows[0].date === '2026-12-20' && r.rows[1].date === '2026-12-21', r.rows);
-r = Notify.parse(line('PayPal', 'Hai inviato 21,20 € EUR a Filippo', 'PayPal', '2026-12-20 19:12:00') + '\n' + W('2026-12-20 19:10:58'),
+r = Notify.parse(line('PayPal', 'Hai inviato 21,20 € EUR a Marco', 'PayPal', '2026-12-20 19:12:00') + '\n' + W('2026-12-20 19:10:58'),
   {}, { accounts: { 'app:revolut': 'rv' } });
 ok('a card known to be Revolut\'s is never paired with PayPal', r.rows.length === 2 && !r.doubts.length, r);
 
-const INTESA = ['Intesa Sanpaolo Mobile', '💸 Hai pagato 0,99 € con la carta *6181 il 20.12 alle ore 09:41 da Negozio Prime Vi.',
-  '💸 Hai pagato 0,99 € con la carta *6181 il 20.12 alle ore 09:41 da Negozio Prime Vi.', '', 'Negozio Prime Vi', '', '2026-12-20 09:41:49'].join(' ~ ');
-const WI = wal('0,99 € con Visa •••• 6181', 'NEGOZIO PRIME VI', '2026-12-20 09:41:55');
+const INTESA = ['Intesa Sanpaolo Mobile', '💸 Hai pagato 0,99 € con la carta *1234 il 20.12 alle ore 09:41 da Negozio Prime Vi.',
+  '💸 Hai pagato 0,99 € con la carta *1234 il 20.12 alle ore 09:41 da Negozio Prime Vi.', '', 'Negozio Prime Vi', '', '2026-12-20 09:41:49'].join(' ~ ');
+const WI = wal('0,99 € con Visa •••• 1234', 'NEGOZIO PRIME VI', '2026-12-20 09:41:55');
 r = Notify.parse(INTESA + '\n' + WI);
 ok('a card named differently from its app: a question that says whose it might be', r.rows.length === 2 && r.doubts.length === 1 &&
-  r.doubts[0].card === 'card:visa 6181' && r.hints['card:visa 6181'] === 'app:intesa sanpaolo mobile', r);
-r = Notify.parse(INTESA + '\n' + WI, {}, { links: { 'card:visa 6181': 'app:intesa sanpaolo mobile' } });
+  r.doubts[0].card === 'card:visa 1234' && r.hints['card:visa 1234'] === 'app:intesa sanpaolo mobile', r);
+r = Notify.parse(INTESA + '\n' + WI, {}, { links: { 'card:visa 1234': 'app:intesa sanpaolo mobile' } });
 ok('once told, it merges on its own', r.rows.length === 1 && r.rows[0].accountUuid === 'app:intesa sanpaolo mobile' &&
   r.rows[0].note === 'Negozio Prime Vi', r.rows);
 const shared = { 'app:revolut': 'a', 'app:intesa sanpaolo mobile': 'a' };
@@ -152,7 +152,7 @@ r = Notify.parse([SPENT, INTESA.replace(/0,99/g, '21,20').replace('09:41:49', '1
 ok('two cards grouped in one account: two bank apps are still two payments', r.rows.length === 2, r.rows);
 
 console.log('readings that used to go wrong');
-r = Notify.parse('Revolut ~  ~ Ha aggiunto una spesa di 50 € al tuo gruppo 💰 ~  ~ Nano🎈 ~  ~ 2026-12-19 18:20:46');
+r = Notify.parse('Revolut ~  ~ Ha aggiunto una spesa di 50 € al tuo gruppo 💰 ~  ~ Amici🎈 ~  ~ 2026-12-19 18:20:46');
 ok('someone\'s expense in a shared group is not yours', !r.rows.length && r.notPayment === 1, r);
 const SOON = line('Revolut', 'Farera ha inviato il tuo rimborso di 138,46 €. Dovresti riceverlo entro 5 giorni', 'Stai per ricevere un rimborso', '2026-12-20 08:05:26');
 r = Notify.parse(SOON);
@@ -161,8 +161,8 @@ const LANDED = line('Revolut', 'Hai ricevuto un rimborso di 138,46 € da Farera
 r = Notify.parse(SOON + '\n' + LANDED);
 ok('…and when it lands it\'s the same one', r.rows.length === 1 && r.merged === 1, r.rows);
 ok('two refunds that both landed are two', Notify.parse(LANDED + '\n' + LANDED.replace('10:00:00', '10:05:00')).rows.length === 2);
-r = Notify.parse(line('Revolut', 'Filippo ti ha inviato 5,00 €', 'Revolut', '2026-12-20 10:00:00'));
-ok('"ti ha inviato" is money in, not spending', r.rows[0].amount === 5 && r.rows[0].note === 'Filippo' && r.rows[0].askRefund, r.rows);
+r = Notify.parse(line('Revolut', 'Marco ti ha inviato 5,00 €', 'Revolut', '2026-12-20 10:00:00'));
+ok('"ti ha inviato" is money in, not spending', r.rows[0].amount === 5 && r.rows[0].note === 'Marco' && r.rows[0].askRefund, r.rows);
 
 const LATE = line('Revolut', 'Hai pagato 1,00 € a PayPal', 'PayPal', '2026-12-19 17:30:00');
 r = Notify.parse(REAL + '\n' + LATE);

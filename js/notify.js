@@ -4,7 +4,7 @@
    one record each, fields separated by " ~ ":
 
      App ~ ticker ~ notification ~ sub_text ~ title ~ text_lines ~ 2026-12-19 17:05:16
-     PayPal ~  ~ Hai inviato 1,00 € EUR a Filippo ~  ~ PayPal ~  ~ 2026-12-19 17:05:16
+     PayPal ~  ~ Hai inviato 1,00 € EUR a Marco ~  ~ PayPal ~  ~ 2026-12-19 17:05:16
 
    A record ends at " ~ YYYY-MM-DD HH:MM:SS" at the end of a line: a text can span lines
    ("…💳⏎Saldo EUR: 153,63 €"). Older lines in the " - " format carry no app name and are
@@ -36,7 +36,7 @@ const Notify = (() => {
   // Someone writing a shared expense into a Revolut group: no money moved. If you paid,
   // your own "Hai speso" says so.
   const GROUP_RE = /\b(?:aggiunt|modificat|eliminat)[oa] (?:una|la) spesa\b|\b(?:added|edited|deleted) an? expense\b/i;
-  // "Filippo ti ha inviato 5 €": the same verb as spending, but towards you
+  // "Marco ti ha inviato 5 €": the same verb as spending, but towards you
   const TO_ME_RE = /\bti ha (?:inviat|mandat|pagat|trasferit)|\b(?:sent|paid) you\b/i;
   const REFUND_RE = /rimbors|\brefund/i;
   // A refund that's been announced but hasn't landed; its arrival may notify again
@@ -51,7 +51,7 @@ const Notify = (() => {
   // Apps that carry other banks' cards. They're a channel, never an account.
   const isWalletApp = (app) =>
     /^(?:(?:google|samsung|apple|huawei|garmin|fitbit)\s+)?(?:wallet|pay)$/i.test(String(app || '').trim());
-  /** A card's name as Wallet writes it ("Visa •••• 6181") → its key ("card:visa 6181"). */
+  /** A card's name as Wallet writes it ("Visa •••• 1234") → its key ("card:visa 1234"). */
   const cardKey = (label) => 'card:' +
     String(label || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const pairKey = (a, b) => [a, b].sort().join('|');

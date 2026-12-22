@@ -22,7 +22,7 @@ PayPal notification and a Revolut one. Counting both doubles the spending, so th
 MacroDroid appends one record per notification. The fields are separated by ` ~ `:
 
     App ~ not_ticker ~ notification ~ not_sub_text ~ not_title ~ not_text_lines ~ datetime
-    PayPal ~  ~ Hai inviato 1,00 € EUR a Filippo Di martino ~  ~ PayPal ~  ~ 2026-12-19 17:05:16
+    PayPal ~  ~ Hai inviato 1,00 € EUR a Marco De santis ~  ~ PayPal ~  ~ 2026-12-19 17:05:16
 
 - A record **ends** at ` ~ YYYY-MM-DD HH:MM:SS` at the end of a line. The text can span lines
   ("…💳⏎Saldo EUR: 153,63 €"), so a newline alone doesn't end a record.
@@ -35,7 +35,7 @@ MacroDroid appends one record per notification. The fields are separated by ` ~ 
 ## 3. Reading one notification
 
 Title, text, sub-text and text lines are read **together**, because apps swap them. PayPal puts
-"Hai ricevuto 1,00 € EUR" in the title and "da Filippo" in the text.
+"Hai ricevuto 1,00 € EUR" in the title and "da Marco" in the text.
 
 - **Account = the app name.** "PayPal", "Revolut" and so on each map to an account with that
   name. The account is created the first time an app shows up, and the mapping is remembered,
@@ -51,7 +51,7 @@ Title, text, sub-text and text lines are read **together**, because apps swap th
 - **What happened**, read from the words in Italian or English:
   - spending: pagato, speso, inviato, addebito / paid, spent, sent
   - money in: ricevuto, accredito, rimborso / received, refund
-  - "Filippo **ti ha** inviato 5 €" is money in, though "inviato" alone is spending
+  - "Marco **ti ha** inviato 5 €" is money in, though "inviato" alone is spending
   - skipped and counted: "Ha aggiunto una spesa di 50 € al tuo gruppo" (a shared Revolut
     group: no money moved)
   - skipped and counted: transfers and top-ups between your own accounts (trasferito,
@@ -59,7 +59,7 @@ Title, text, sub-text and text lines are read **together**, because apps swap th
     without an amount.
 - **Who.** The merchant or person comes from "presso / a / da / c/o / at / to / from…".
   Otherwise it is the title, when the title isn't the app's name or a sentence. Money **from a
-  person** ("ricevuto … da Filippo") is marked as a refund to link (see §5).
+  person** ("ricevuto … da Marco") is marked as a refund to link (see §5).
 - **A refund that's only announced** ("Dovresti riceverlo entro 5 giorni") is imported at once,
   from the shop that sends it, to link to its expense. If the same app then reports the same
   amount as received within 7 days, that's the same refund, not a second one.
@@ -98,7 +98,7 @@ Closest pairs first, each notification used once, so the same coffee on two morn
 A card known to be Revolut's is never paired with another app.
 
 **Whose card is it?** If the card carries the app's name ("Revolut", "Carta Revolut") nothing is
-asked. Otherwise ("Visa •••• 6181" and *Intesa Sanpaolo Mobile*) the first import that has it
+asked. Otherwise ("Visa •••• 1234" and *Intesa Sanpaolo Mobile*) the first import that has it
 opens **Which account is this?**, suggesting the app that announced the same amount at the same
 time. The same sheet asks about an app whose name no account has. The answer is kept
 (`meta.notifCards`: card → app, `meta.bankAccountMap`: source → account) and can be changed in
@@ -125,7 +125,7 @@ import puts it right.
 
 ## 5. Money back from a person
 
-"Hai ricevuto 1,00 € da Filippo" is imported as money in. It also waits in Review with
+"Hai ricevuto 1,00 € da Marco" is imported as money in. It also waits in Review with
 **"Link to an expense"**, which reuses the refund picker (`openRefundPickSheet`). Once linked,
 it lowers that expense, as linked refunds already do. *Not a refund* clears the question.
 

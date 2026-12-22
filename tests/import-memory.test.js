@@ -71,9 +71,9 @@ const line = (a, text, title, when) => [a, '', text, '', title, '', when].join('
 const wal = (text, title, when) => line('Google Wallet', text, title, when);
 const REV = 'Revolut ~  ~ 🍽️ Hai speso 34 €\nSaldo di EUR: 119,63 € ~  ~ Il Ritrovo ~  ~ 2026-12-19 20:21:43';
 const REVW = wal('34,00 € con Revolut', 'IL RITROVO', '2026-12-19 20:21:59');
-const INT = line('Intesa Sanpaolo Mobile', '💸 Hai pagato 0,99 € con la carta *6181 da Prime Video', 'Prime Video', '2026-12-20 09:41:49');
-const INTW = wal('0,99 € con Visa •••• 6181', 'PRIME VIDEO', '2026-12-20 09:41:55');
-const PP = line('PayPal', 'Hai inviato 1,00 € EUR a Filippo', 'PayPal', '2026-12-19 17:05:16');
+const INT = line('Intesa Sanpaolo Mobile', '💸 Hai pagato 0,99 € con la carta *1234 da Prime Video', 'Prime Video', '2026-12-20 09:41:49');
+const INTW = wal('0,99 € con Visa •••• 1234', 'PRIME VIDEO', '2026-12-20 09:41:55');
+const PP = line('PayPal', 'Hai inviato 1,00 € EUR a Marco', 'PayPal', '2026-12-19 17:05:16');
 const LOG = [PP, REV, REVW, INT, INTW].join('\n');
 
 (async () => {
@@ -84,7 +84,7 @@ const LOG = [PP, REV, REVW, INT, INTW].join('\n');
   ok('asks which accounts they are', ask.title === 'Which account is this?' && !a.txs().length, ask.title);
   const labels = ask.body.all('label').map((l) => l.text);
   ok('one question per app and per unknown card; Google Wallet is none of them', labels.length === 4 &&
-    labels[3].includes('Visa •••• 6181') && !labels.some((l) => /Google Wallet”/.test(l)), labels);
+    labels[3].includes('Visa •••• 1234') && !labels.some((l) => /Google Wallet”/.test(l)), labels);
   ok('the card is suggested as the bank app that announced the same payment',
     ask.body.all('select')[3].value === 'app:intesa sanpaolo mobile', ask.body.all('select')[3].value);
   await a.press(ask, 'Continue');
@@ -144,9 +144,9 @@ const LOG = [PP, REV, REVW, INT, INTW].join('\n');
   await a.load(INT + '\n' + INTW, visa);
   q = a.ctx.notifQuestions();
   ok('a card kept apart: two rows and a question', a.txs().length === 2 && q.pairs.length === 1, a.txs());
-  const spent = a.txs().find((t) => t.accountId === a.acct('Visa •••• 6181').id);
+  const spent = a.txs().find((t) => t.accountId === a.acct('Visa •••• 1234').id);
   await a.DB.put('transactions', { ...spent, tripId: 'trip1' });
-  await a.ctx.placeSource('card:visa 6181', 'Visa', 'app:intesa sanpaolo mobile');
+  await a.ctx.placeSource('card:visa 1234', 'Visa', 'app:intesa sanpaolo mobile');
   await a.load(INT + '\n' + INTW);
   ok('tied to its app in Settings: folded into one on the next import', a.txs().length === 1 &&
     a.txs()[0].accountId === a.acct('Intesa Sanpaolo Mobile').id, a.txs());

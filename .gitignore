@@ -1,31 +1,44 @@
-# macOS
-.DS_Store
+# This repo is public. Anything that can hold real money data stays out, wherever it's saved.
 
-# Logs / temp
-*.log
-node_modules/
+# ---- Personal data ----
+# Backups and exports from the app, plain or encrypted, with any name
+*expense-tracker-backup*
+*.csv
+/*.json
 
-# Local backups exported from the app (never commit personal data)
-*expense-tracker-backup-*.json
-transactions-*.csv
+# Spreadsheets, statements and notification logs used for local testing
+*.xlsx
+*.xls
+*.ods
+*.pdf
+*.paste.txt
+*notifiche*.txt
+/*.txt
+data_test_add/
+test_files/
 
-# Bank sync: credentials, tokens, link state, and fetched data stay local
-sync/.env
+# Statement converter: credentials, tokens, and what it reads and writes
+.env
+.env.*
 sync/.tokens.json
-sync/state.json
+sync/*.json
+sync/*.txt
 bank-sync-*.json
 
-# Python bytecode
+# ---- Not part of the project ----
+# Local tools, working notes and editor settings
+.claude/
+.vscode/
+.idea/
+docs/superpowers/
+convert.py
+
+# Generated: demo data for screenshots (rebuild with: node tools/demo-data.js)
+tools/demo-backup.json
+
+# System, logs, caches
+.DS_Store
+*.log
+node_modules/
 __pycache__/
 *.pyc
-
-# Pasted bank statements used only for local testing
-test.txt
-*.paste.txt
-*_notifiche.txt
-test.json
-
-# Generated demo dataset for screenshots (rebuild with: node tools/demo-data.js)
-tools/demo-backup.json
-data_test_add
-convert.py
