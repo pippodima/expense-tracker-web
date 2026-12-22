@@ -36,9 +36,14 @@ async function saveNotifPair(key, answer) {
   await DB.setMeta('notifPairs', pairs);
 }
 
-/** Which of the two looks like the paying side: the one whose name is the other's account
+/** A row that came from Google Wallet and the like, by its import id (js/notify.js). */
+const fromWalletApp = (t) =>
+  /^ntf-(?:GOOGLE|SAMSUNG|APPLE|HUAWEI|GARMIN|FITBIT)?(?:WALLET?|PAY)-/.test(t.externalId || '');
+
+/** Which of the two looks like the paying side: never the Wallet one, else the one whose name is the other's account
     (a card's "PayPal *x" next to PayPal's own row). */
 function notifPayer(a, b) {
+  if (fromWalletApp(a) !== fromWalletApp(b)) return fromWalletApp(a) ? b : a;
   const names = (t, o) => {
     const acct = DB.account(o.accountId);
     return !!acct && (t.note || '').toLowerCase().includes(acct.name.toLowerCase());
@@ -48,24 +53,38 @@ function notifPayer(a, b) {
 
 /** One payment from two apps: keep `keep`, fold the other into it. The kept row
     carries the other's ids, so the next import finds it by either. */
-async function mergeNotifPair(p, keep) {
+async function foldNotifPair(p, keep) {
   const drop = keep === p.a ? p.b : p.a;
-  const kept = { ...keep,
-    altIds: [...new Set((keep.altIds || []).concat(drop.externalId, drop.altIds || []))],
-    date: drop.date < keep.date ? drop.date : keep.date };
+  const { kept, relink } = foldTx(keep, drop);
+  if (!keep.userEdited && drop.date < keep.date) kept.date = drop.date;
   // A name that only names the other app ("PayPal *x" on the card) gives way to the
   // other row's, as the import does (js/notify.js)
   const dropAcct = DB.account(drop.accountId);
-  if (drop.note && !keep.userEdited && dropAcct &&
+  if (drop.note && !isEdited(keep) && dropAcct &&
       (keep.note || '').toLowerCase().includes(dropAcct.name.toLowerCase())) kept.note = drop.note;
-  if (keep.needsReview && !drop.needsReview) {
-    kept.categoryId = drop.categoryId;
-    delete kept.needsReview;
-  }
-  await DB.put('transactions', kept);
+  await DB.bulkPut('transactions', [kept, ...relink]);
   await DB.del('transactions', drop.id);
   await saveNotifPair(p.key, { same: true, keep: keep.externalId });
   await bumpChanges(1);
+}
+
+/** The answer "one payment". When the pair was a Wallet card nobody had placed and a bank
+    app, it also says whose card it is: later pairs merge on their own, and the other open
+    questions about the two are answered the same way. */
+async function mergeNotifPair(p, keep) {
+  const ask = (DB.state.meta.notifPairs || {})[p.key] || {};
+  await foldNotifPair(p, keep);
+  if (!ask.card || !ask.app) return;
+  await placeSource(ask.card, '', ask.app);
+  await placeSource(ask.app, '', keep.accountId);
+  for (;;) {
+    const q = notifQuestions().pairs.find(({ key }) => {
+      const d = DB.state.meta.notifPairs[key];
+      return d.card === ask.card && d.app === ask.app;
+    });
+    if (!q) break;
+    await foldNotifPair(q, notifPayer(q.a, q.b));
+  }
 }
 
 /** The notification questions, at the top of Review. */
@@ -84,29 +103,30 @@ function notifQuestionRows(body, redraw) {
   };
   if (pairs.length) {
     body.append(el('div', { class: 'sub-title', text: 'Same payment?' }),
-      el('p', { class: 'muted nq-help', text: 'Two apps announced the same amount a few ' +
-        'minutes apart. If it was one payment, keep it on the account the money left.' }));
+      el('p', { class: 'muted nq-help', text: 'Two notifications with the same amount. ' +
+        'If it was one payment, keep it on the account the money left.' }));
     pairs.forEach((p) => {
       const payer = notifPayer(p.a, p.b);
       const other = payer === p.a ? p.b : p.a;
       const keepBtn = (t, primary) => {
         const acct = DB.account(t.accountId);
         return el('button', { class: 'btn small' + (primary ? ' primary' : ''),
-          text: 'One · keep on ' + (acct ? acct.name : 'this'),
+          text: p.a.accountId === p.b.accountId ? 'One payment'
+            : 'One · keep on ' + (acct ? acct.name : 'this'),
           onclick: async () => { await mergeNotifPair(p, t); toast('Merged into one'); redraw(); render(); } });
       };
       body.append(el('div', { class: 'nq-card' }, [
         txLine(p.a), txLine(p.b),
         el('div', { class: 'nq-actions' }, [
-          keepBtn(payer, true), keepBtn(other, false),
+          keepBtn(payer, true), p.a.accountId === p.b.accountId ? null : keepBtn(other, false),
           el('button', { class: 'btn small ghost', text: 'Two payments',
             onclick: async () => { await saveNotifPair(p.key, { same: false }); redraw(); render(); } })
-        ])
+        ].filter(Boolean))
       ]));
     });
   }
   if (refunds.length) {
-    body.append(el('div', { class: 'sub-title', text: 'Money back from someone?' }),
+    body.append(el('div', { class: 'sub-title', text: 'Money back?' }),
       el('p', { class: 'muted nq-help', text: 'Link it to the expense it pays back: that ' +
         'expense then shows what it really cost you.' }));
     refunds.forEach((t) => {

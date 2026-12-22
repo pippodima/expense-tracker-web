@@ -219,10 +219,11 @@ function gridLinkRefunds(rows, existing) {
 
 /**
  * New rows against what earlier imports of the same year left.
- *   { add: [tx], update: [tx], same: n, remove: [id] }
+ *   { add: [tx], update: [tx], same: n, remove: [id], out: [tx] }
  * An existing grid row keeps its id; its amount, date and whether it's a month
  * total follow the file unless you edited them yourself (`userEdited`), and its
- * category follows the mapping you just confirmed. Removal only touches grid rows
+ * category follows the mapping you just confirmed, unless you changed that row's own.
+ * `out` are rows you deleted in the app (opts.gone): they stay out. Removal only touches grid rows
  * of this year, of an imported type, in a month being imported.
  */
 function gridDiff(fresh, existing, opts) {
@@ -230,14 +231,20 @@ function gridDiff(fresh, existing, opts) {
   for (const t of existing) if (t.externalId && t.externalId.startsWith(GRID_PREFIX)) {
     byExt.set(t.externalId, t); extById.set(t.id, t.externalId);
   }
-  const add = [], update = [];
+  const add = [], update = [], out = [];
   let same = 0;
   const seen = new Set();
   for (const t of fresh) {
     seen.add(t.externalId);
     const old = byExt.get(t.externalId);
-    if (!old) { add.push(t); continue; }
-    const next = { ...old, categoryId: t.categoryId, accountId: t.accountId };
+    if (!old) {
+      if (opts.gone && opts.gone[t.externalId]) out.push(t); else add.push(t);
+      continue;
+    }
+    const mine = old.userFields || [];       // the category or account you chose in the app
+    const next = { ...old,
+      categoryId: mine.includes('categoryId') ? old.categoryId : t.categoryId,
+      accountId: mine.includes('accountId') ? old.accountId : t.accountId };
     if (!old.userEdited) {
       next.amount = t.amount; next.date = t.date; next.type = t.type;
       if (t.monthly) next.monthly = true; else delete next.monthly;
@@ -257,7 +264,7 @@ function gridDiff(fresh, existing, opts) {
     if (!p || p.y !== opts.year || !opts.types.includes(p.type) || opts.skip.has(p.type + ':' + p.m)) continue;
     remove.push(t.id);
   }
-  return { add, update, same, remove };
+  return { add, update, same, remove, out };
 }
 
 /** Months of `year` that already hold `type` transactions that didn't come from a
@@ -486,12 +493,16 @@ function openGridMapping(st, grid, skip, closeWizard) {
       return c ? c.icon + ' ' + c.name : '＋ ' + l.ownName;
     };
 
+    // Rows you deleted after an earlier import stay out, until you ask for them
+    let withDeleted = false;
+    const gone = () => (withDeleted ? null : DB.state.meta.deletedImports);
+
     const result = () => {
       const made = gridCreations(lines, DB.state.categories, categoryGroups());
       const fresh = gridTransactions(lines, { year: st.year, accountId: st.accountId, mode: st.mode,
         day: st.day, skip, catFor: (l) => l.target || l.ownCatId || 'new:' + catKey(l.ownName) });
       const diff = gridDiff(fresh, DB.state.transactions,
-        { year: st.year, types: [...new Set(chosen.map((s) => s.type))], skip });
+        { year: st.year, types: [...new Set(chosen.map((s) => s.type))], skip, gone: gone() });
       return { made, fresh, diff };
     };
 
@@ -509,7 +520,12 @@ function openGridMapping(st, grid, skip, closeWizard) {
           (diff.remove.length ? ' · ' + diff.remove.length + ' to remove (now empty)' : '') +
           (diff.same ? ' · ' + diff.same + ' unchanged' : '') }),
         el('div', { class: 'dup', text: parts.length ? 'Creates ' + parts.join(' and ') : 'Uses only categories you have' }),
-        skipped ? el('div', { class: 'dup', text: skipped + ' month' + (skipped === 1 ? '' : 's') + ' skipped: already tracked' }) : null
+        skipped ? el('div', { class: 'dup', text: skipped + ' month' + (skipped === 1 ? '' : 's') + ' skipped: already tracked' }) : null,
+        diff.out.length ? el('div', { class: 'dup' }, [
+          el('span', { text: diff.out.length + ' you had deleted left out ' }),
+          el('button', { class: 'btn small ghost', text: 'Include',
+            onclick: () => { withDeleted = true; drawHead(); } })
+        ]) : null
       ]));
       api.setFooter(el('button', { class: 'btn block primary',
         text: diff.add.length || diff.update.length || diff.remove.length ? 'Import' : 'Nothing to change',
@@ -609,8 +625,9 @@ function openGridMapping(st, grid, skip, closeWizard) {
         const fresh = gridTransactions(lines, { year: st.year, accountId: st.accountId, mode: st.mode,
           day: st.day, skip, catFor: (l) => l.target || l.ownCatId || newId.get(catKey(l.ownName)) });
         const diff = gridDiff(fresh, DB.state.transactions,
-          { year: st.year, types: [...new Set(chosen.map((s) => s.type))], skip });
+          { year: st.year, types: [...new Set(chosen.map((s) => s.type))], skip, gone: gone() });
         const put = gridLinkRefunds([...diff.add, ...diff.update], DB.state.transactions);
+        if (withDeleted) await forgetDeleted(diff.add.map((t) => t.externalId));
         if (put.length) await DB.bulkPut('transactions', put);
         if (diff.remove.length) await DB.bulkDel('transactions', diff.remove);
         if (st.startBal && st.canStartBal) {

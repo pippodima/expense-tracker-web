@@ -47,6 +47,12 @@ function buildBackupPayload() {
       budget: m.budget || null,
       backupReminder: m.backupReminder || null,
       bankAccountMap: m.bankAccountMap || null,
+      // Which app a Wallet card belongs to, source names, answers in Review, and what
+      // you deleted: without them a restored phone would ask, and add, it all again
+      notifCards: m.notifCards || null,
+      importNames: m.importNames || null,
+      notifPairs: m.notifPairs || null,
+      deletedImports: m.deletedImports || null,
       budgetSkip: m.budgetSkip || null,
       categoryBudgets: m.categoryBudgets || null,
       plan: m.plan || null,

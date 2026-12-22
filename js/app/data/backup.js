@@ -182,7 +182,10 @@ async function mergeBackup(data) {
       excludeFromBudget: t.excludeFromBudget, tripId: t.tripId,
       // Rebuilt field by field, so anything omitted here is dropped on merge:
       // without these a merged trip loses the amounts as they were actually paid.
-      origAmount: t.origAmount, origCurrency: t.origCurrency, rate: t.rate
+      origAmount: t.origAmount, origCurrency: t.origCurrency, rate: t.rate,
+      // …and without these the next import would duplicate or overwrite the row
+      altIds: t.altIds, importKey: t.importKey, monthly: t.monthly, askRefund: t.askRefund,
+      userEdited: t.userEdited, userFields: t.userFields
     });
     if (t.externalId) byExt.set(t.externalId, id);
     byKey.set(key, id); added++;
@@ -227,6 +230,10 @@ async function mergeBackup(data) {
       if (!map[uuid]) map[uuid] = acctRemap.get(acctId) || acctId;
     }
     await DB.setMeta('bankAccountMap', map);
+  }
+  // What imports remember: both sides' answers count, this device's first
+  for (const k of ['notifCards', 'importNames', 'notifPairs', 'deletedImports']) {
+    if (m[k]) await DB.setMeta(k, Object.assign({}, m[k], DB.state.meta[k] || {}));
   }
   await bumpChanges(added);
   return { added, skipped, newCats, newAccts, newRules };

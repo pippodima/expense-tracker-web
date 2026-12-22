@@ -111,7 +111,15 @@ afterthought — the app actively nudges you to export.
   Ambiguous DD/MM vs MM/DD is flagged, not guessed.
 - **Never duplicates.** Re-importing is safe: bank rows upsert by `externalId` and are adopted
   by matching manual entries; CSV skips date+amount+description duplicates; JSON backups offer
-  **Merge** (matching categories and accounts by name) or Replace.
+  **Merge** (matching categories and accounts by name) or Replace. What you **changed or
+  deleted** in the app stays that way on the next import; deleted rows can be added back from
+  the import summary.
+- **Phone notifications** (Android, via MacroDroid): any app's payment notifications from one
+  text file. Google Wallet is a channel, not an account: its payments go to the card that paid,
+  and a payment announced twice is one transaction, even if Wallet notifies up to 48 hours
+  late. The first time a card has a name no account has, the app asks whose it is.
+- **Accounts can be merged**, and any imported app or card can be sent to the account you
+  choose, so two cards can share one (Settings → Accounts).
 - Likely **cash withdrawals** are offered as transfers to a cash account instead of expenses.
 - **Excel workbooks** (.xlsx) are read directly, with no library: a whole budget workbook in
   one go, or a bank's Excel export through the ordinary column mapper.
@@ -176,7 +184,7 @@ It now launches full-screen and works offline. There is nothing to build or conf
 | [`js/xlsx.js`](js/xlsx.js) | Reads Excel workbooks (.xlsx) with the browser's own unzip: no library |
 | [`js/charts.js`](js/charts.js) | Hand-built SVG charts — donut, bars, stacked bars, multi-line, sparkline |
 | [`js/wallet.js`](js/wallet.js) | Parser for the Wallet / bank-app notification log → transactions with stable ids |
-| [`js/notify.js`](js/notify.js) | Parser for the MacroDroid notification log (any app, `~`-separated) → one account per app, one payment from two apps merged |
+| [`js/notify.js`](js/notify.js) | Parser for the MacroDroid notification log (any app, `~`-separated) → the account that paid, one payment announced twice merged |
 | [`js/app/`](js/app/) | The app itself, one feature per file — see below |
 | [`sw.js`](sw.js) | Service worker — network-first for our own files, cache fallback for offline |
 | [`manifest.webmanifest`](manifest.webmanifest) | PWA manifest (standalone, icons, `?action=add` shortcut) |
@@ -199,7 +207,7 @@ key/value store — all carry a stable `id`.
 | `budget.js` · `refunds.js` · `trips.js` · `categories.js` · `groups.js` · `merchants.js` · `subscriptions.js` | The money model: allowance and limits, linked refunds (`ledger()`, the list stats count from), trips and their currency, categories and rules, optional category groups, place grouping, the subscription radar |
 | `privacy.js` · `onboarding.js` | Private mode; the getting-started checklist |
 | `views/` | One file per screen: `dashboard`, `search`, `stats` (+ `stats-trends`, `stats-calendar`, `stats-places`), `transactions`, `tx-sheet`, `accounts`, `settings` |
-| `data/` | Getting data in and out: `backup`, `autosave`, `encryption`, `reminders`, `statement-import`, `review`, `csv-wizard`, `grid-import` (yearly sheets) |
+| `data/` | Getting data in and out: `backup`, `autosave`, `encryption`, `reminders`, `statement-import`, `import-memory` (what you changed or deleted, kept across imports), `review`, `csv-wizard`, `grid-import` (yearly sheets) |
 | `boot.js` | Startup — loads last |
 
 They're plain `<script>`s, not ES modules: no build step, and their top-level declarations

@@ -125,9 +125,9 @@ function openImportHelp() {
         'goes to the account with its name, created the first time a card shows up.'),
       ...item('Phone notifications (MacroDroid)', 'The text file MacroDroid writes your ' +
         'payment notifications to, one line each: App ~ ticker ~ text ~ sub text ~ title ~ ' +
-        'text lines ~ date. Each app becomes the account with its name. When two apps ' +
-        'announce the same payment (PayPal and the card that paid), it\u2019s added once; if ' +
-        'that isn\u2019t certain, Review asks you.'),
+        'text lines ~ date. Each app goes to an account; Google Wallet isn\u2019t one, so its ' +
+        'payments go to the card that paid. A payment announced twice (Wallet and the bank, ' +
+        'PayPal and the card) is added once; if that isn\u2019t certain, Review asks you.'),
       ...item('A yearly budget sheet', 'A spreadsheet with your categories down the side and ' +
         'the months across: an Excel workbook, a sheet saved as CSV, or a year exported from ' +
         'Stats. Each amount becomes a month\u2019s total.'),
@@ -490,12 +490,12 @@ function openMappingSheet(rows, filename) {
   });
 }
 
-function openImportPreview(rows, st) {
+function openImportPreview(rows, st, withDeleted) {
   const dataRows = st.hasHeader ? rows.slice(1) : rows;
   const existing = DB.existingDupKeys();
   const seen = new Set();
   const good = [], dups = [];
-  let invalid = 0;
+  let invalid = 0, stayedOut = 0;
 
   for (const r of dataRows) {
     const dateISO = st.dateFmt
@@ -527,6 +527,8 @@ function openImportPreview(rows, st) {
     const key = DB.dupKey(dateISO, signed, desc);
     if (existing.has(key) || seen.has(key)) { dups.push(r); continue; }
     seen.add(key);
+    // You deleted it after an earlier import: it stays out unless you ask for it
+    if (!withDeleted && wasDeleted(['csv:' + key])) { stayedOut++; continue; }
 
     good.push({
       id: null,
@@ -536,6 +538,7 @@ function openImportPreview(rows, st) {
       categoryId: null,                       // resolved below, once the plan is known
       accountId: st.accountId,
       note: desc,
+      importKey: key,                         // finds this row again after you edit it
       _rawCat: st.catCol == null ? '' : String(r[st.catCol] || '').trim(),
       // Money leaving the bank with a withdrawal wording: probably cash, not spending
       _withdrawal: signed < 0 && Detect.looksWithdrawal(desc)
@@ -592,6 +595,13 @@ function openImportPreview(rows, st) {
     };
     drawSummary();
     body.append(summary);
+    if (stayedOut) {
+      body.append(el('p', { class: 'muted', style: 'margin:0 0 8px;line-height:1.5', text:
+        stayedOut + ' you had deleted ' + (stayedOut === 1 ? 'is' : 'are') + ' left out.' }),
+      el('button', { class: 'btn small', style: 'margin-bottom:14px',
+        text: stayedOut === 1 ? 'Include it' : 'Include them',
+        onclick: () => { api.close(); openImportPreview(rows, st, true); } }));
+    }
 
     // --- Cash withdrawals: offer to book them as transfers to a cash account ---
     const cashAccts = DB.state.accounts.filter((a) => a.type === 'cash');
@@ -743,6 +753,7 @@ function openImportPreview(rows, st) {
           good.forEach((g) => {
             delete g._withdrawal; delete g._rawCat; delete g._catSource;
           });
+          if (withDeleted) await forgetDeleted(good.map((g) => 'csv:' + g.importKey));
           await DB.bulkPut('transactions', good);
           await bumpChanges(good.length);
           await DB.setMeta('everImported', true);   // ticks the setup checklist

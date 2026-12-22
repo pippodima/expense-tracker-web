@@ -58,7 +58,8 @@ Static files, loaded in order by `index.html`:
 | `js/db.js` | Storage layer — IndexedDB with transparent in-memory fallback; domain helpers (balances, category suggestion, duplicate keys) |
 | `js/csv.js` | CSV parsing (quotes, auto delimiter), bank date/amount parsing, CSV serialization |
 | `js/wallet.js` | Parser for the notification log (`Titolo/Sottotitolo/Corpo/Data` blocks, Wallet + buddybank app) → transactions with stable ids, one account per card, Wallet/bank duplicates merged |
-| `js/notify.js` | Parser for the MacroDroid log (`App ~ … ~ date` records, any app) → transactions, one account per app; one payment announced by two apps merged when sure, asked in Review when not |
+| `js/notify.js` | Parser for the MacroDroid log (`App ~ … ~ date` records, any app) → transactions on the account that paid (a wallet app is never one); one payment announced twice merged when sure, asked in Review when not |
+| `js/app/data/import-memory.js` | What you changed or deleted, kept across imports; folding one payment that got in twice |
 | `js/charts.js` | Hand-built SVG charts: donut, single bars, grouped bars, net line |
 | `js/app/` | Everything else, one feature per file (Chapter 54): `core/` (state, navigation, sheets, icons, blocks), the money model (`budget`, `trips`, `categories`, `merchants`, `subscriptions`), `privacy`, `onboarding`, `views/` (one per screen), `data/` (backup, autosave, encryption, reminders, statement import, review, CSV wizard), and `boot.js` last |
 | `sw.js` | Service worker — precache app shell, cache-first, offline fallback |
@@ -2429,3 +2430,47 @@ reads bytes 0x80–0x9F as Latin-1 control characters, so € became U+0080. The
 be bumped from here (the token lacks the `workflow` scope). Instead, `decodeFileBytes` now
 maps those 32 bytes itself, which is right on any engine. A test reproduces Node 20's
 behaviour. Cache `v75`.
+
+### Chapter 72 — Google Wallet isn't an account, and your changes win (2026-12-22)
+A longer MacroDroid log, now with Revolut, Google Wallet and Intesa, showed what Chapter 71 got
+wrong. Every contactless payment landed on a "Google Wallet" account. A friend's expense in a
+shared Revolut group counted as spending. An announced refund had the wrong name, and would have
+counted again on arrival. Wallet arriving 15 minutes late made a duplicate.
+
+**Reading.**
+- **A wallet app is a channel.** "34,00 € con Revolut" goes to Revolut, even when only Wallet
+  notified. Payments already filed under Google Wallet move on the next import, and the summary
+  says when that account is empty and can be deleted.
+- **Late Wallet.** Same card, same amount: up to 48 hours apart is one payment; up to a week,
+  Review asks; beyond that, two payments.
+- **Group expenses** are skipped. **"Ti ha inviato"** is money in. An **announced refund** is
+  imported once and absorbs its own arrival (same app and amount, within 7 days).
+- The old ` - ` lines were early tests, so they're skipped without being mentioned.
+
+**Whose card is it?** The first time an app or a card has a name no account has, the import asks
+*Which account is this?*, and suggests the app that announced the same amount at the same time.
+A card is tied to an **app**, not just to an account: with two cards grouped in one account,
+Wallet still pairs only with the right bank.
+
+**Settings → Accounts.** *Merge two accounts* moves transactions, starting balance and future
+imports, drops transfers between the two, and can be undone. *Where imported payments go* lists
+every app and card with its account; choosing the same one twice groups two cards.
+
+**What you did in the app wins.** The new `js/app/data/import-memory.js` remembers deleted
+imports (`meta.deletedImports`) and which fields you changed (`userFields`, next to
+`userEdited`). Deleted rows stay out, and the summary can add them back. This covers
+notifications, the iOS Wallet log, statements, CSVs (rows imported from now on) and yearly
+sheets. Backups carry all of it.
+
+**Found on the way.**
+- Two rows that turn out to be one payment are now folded, keeping your edits, the trip and any
+  refund linked to either. Before, the second one was left behind.
+- A Wallet notification first paired with yesterday's identical coffee, because its real twin
+  wasn't in the file yet, would have swallowed today's. The next import now puts it right.
+- In the app, the first try named an account "revolut": the name came from the lookup key.
+
+`import-memory.test.js` loads all the real scripts with the in-memory DB and presses the real
+buttons: first-time question, late Wallet, folding, edits, deletions, CSV, yearly sheet, account
+merge and undo. In the app at 375 px, the log gave the right accounts and amounts. An edit and a
+deletion made in the transaction sheet survived a re-import, and so did an account merge. Cache
+`v76`.

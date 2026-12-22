@@ -89,7 +89,8 @@ function renderSettings() {
         'contents, so unnamed or unusual files usually still work \u2014 you confirm before ' +
         'anything is added.',
         'If the file has its own category column, matching names are reused and the rest can ' +
-        'be created in one step. Re-importing the same file is safe: duplicates are skipped.'
+        'be created in one step. Re-importing the same file is safe: duplicates are skipped, ' +
+        'what you changed stays as you left it, and what you deleted stays deleted.'
       ]);
       topic('Private mode', [
         'The eye in the Home header blurs your balances, or every amount if you set level 2 ' +
@@ -131,6 +132,21 @@ function renderSettings() {
             ? ' (' + (budgetSkipCfg().categories.length + budgetSkipCfg().keywords.length) + ')'
             : ''),
           onclick: openBudgetSkipSheet })
+      );
+    }));
+
+  /* ---------- Accounts: merging, and where imports go ---------- */
+  const nAcct = DB.state.accounts.length;
+  S.accounts = (settingsSection('accounts', '🏦', 'Accounts',
+    nAcct + (nAcct === 1 ? ' account' : ' accounts') + ' · merge, cards and apps', (b) => {
+      b.append(
+        el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
+          'Two cards can share one account: send both to it, and their payments land together.' }),
+        el('button', { class: 'btn block', text: 'Where imported payments go', onclick: openImportSourcesSheet }),
+        el('div', { class: 'spacer' }),
+        el('button', { class: 'btn block', text: 'Merge two accounts', onclick: () => openMergeAccountsSheet() }),
+        el('div', { class: 'spacer' }),
+        el('button', { class: 'btn block ghost', text: 'See all accounts', onclick: () => show('accounts') })
       );
     }));
 
@@ -373,7 +389,7 @@ function renderSettings() {
     } });
 
   root.append(
-    settingsGroup('Money', [S.budget, S.categories, S.trips]),
+    settingsGroup('Money', [S.budget, S.accounts, S.categories, S.trips]),
     settingsGroup('Data', [S.import, S.backup]),
     settingsGroup('App', [S.privacy, S.quickadd, S.help]),
     settingsGroup(null, [wipe])

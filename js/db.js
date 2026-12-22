@@ -302,6 +302,7 @@ const DB = (() => {
     for (const t of state.transactions) {
       const signed = t.type === 'income' ? t.amount : -t.amount;
       set.add(dupKey(t.date, signed, t.note));
+      if (t.importKey) set.add(t.importKey);     // as the file had it, before your edits
     }
     return set;
   }

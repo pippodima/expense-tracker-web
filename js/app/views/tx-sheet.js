@@ -251,13 +251,8 @@ function openTxSheet(existing, preset) {
         } else {
           delete draft.refundOf;
         }
-        // An imported row whose date/amount/type you changed keeps your values on
-        // every later import (see applyBankSync).
-        if (existing && existing.externalId && (draft.date !== existing.date ||
-            draft.amount !== existing.amount || draft.type !== existing.type ||
-            !!draft.monthly !== !!existing.monthly)) {
-          draft.userEdited = true;
-        }
+        // What you changed on an imported row stays yours on every later import
+        markEdits(existing, draft);
         await DB.put('transactions', draft);
         if (draft.categoryId) await rememberCategoryPick(draft.categoryId);
         await bumpChanges(1);
@@ -449,11 +444,11 @@ function openTxSheet(existing, preset) {
           class: 'btn block danger', text: 'Delete transaction',
           onclick: async () => {
             const snapshot = { ...existing };
-            await DB.del('transactions', existing.id);
+            await deleteTransactions([existing]);
             await bumpChanges(1);
             api.close();
             toastUndo('Deleted', async () => {
-              await DB.put('transactions', snapshot);
+              await restoreTransactions([snapshot]);
               await bumpChanges(1);
               render();
             });

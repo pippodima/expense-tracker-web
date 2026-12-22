@@ -139,6 +139,7 @@ ok('three days apart never pairs', Wallet.parse(conf('4,50', 'BAR ROMA', '09/10/
 
 /* ---- Pull a top-level function out of js/app/ ---- */
 const src = require('./app-source').src;
+const memory = fs.readFileSync(require('path').join(__dirname, '../js/app/data/import-memory.js'), 'utf8') + '\n';
 const extract = (sig) => {
   const s = src.indexOf(sig);
   let depth = 0;
@@ -161,7 +162,7 @@ const makeDB = (accounts, bankAccountMap) => {
 };
 const mapFor = async (DB, rows) => {
   const ctx = vm.createContext({ DB, Object, Map });
-  vm.runInContext(extract('async function walletAccountMap(') + '\nglobalThis.f = walletAccountMap;', ctx);
+  vm.runInContext(memory + src.match(/^const stillWanted = .*$/m)[0] + '\n' + extract('async function walletAccountMap(') + '\nglobalThis.f = walletAccountMap;', ctx);
   return ctx.f(rows);
 };
 
@@ -178,9 +179,9 @@ const syncDB = () => {
     setMeta: async (k, v) => { DB.state.meta[k] = v; },
     suggestCategory: () => ({ id: 'c1' })
   };
-  const ctx = vm.createContext({ DB, ui: { stats: {} }, ensureCategory: async () => ({ id: 'uc' }),
+  const ctx = vm.createContext({ DB, U: { uid: () => 't' + (++n) }, ui: { stats: {} }, ensureCategory: async () => ({ id: 'uc' }),
     bumpChanges: async () => {}, openSheet: () => {}, render: () => {}, el: () => ({}) });
-  vm.runInContext(extract('async function applyBankSync(') + '\nglobalThis.f = applyBankSync;', ctx);
+  vm.runInContext(memory + extract('async function applyBankSync(') + '\nglobalThis.f = applyBankSync;', ctx);
   const sync = (text) => ctx.f({ transactions: Wallet.parse(text).rows }, { 'wallet:buddy': 'a1' });
   return { DB, sync };
 };

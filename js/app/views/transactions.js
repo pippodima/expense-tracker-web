@@ -271,11 +271,11 @@ function txRow(t) {
     onDelete: async () => {
       // Immediate + undoable, rather than a modal to confirm a gesture
       const snapshot = { ...t };
-      await DB.del('transactions', t.id);
+      await deleteTransactions([t]);
       await bumpChanges(1);
       render();
       toastUndo('Deleted', async () => {
-        await DB.put('transactions', snapshot);
+        await restoreTransactions([snapshot]);
         await bumpChanges(1);
         render();
       });
