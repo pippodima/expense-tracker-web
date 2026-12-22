@@ -1,8 +1,43 @@
 /* Categories and rules: lookup helpers, the category picker, and the category / rule edit sheets. */
 'use strict';
 
-const uncategorizedCat = () =>
-  DB.state.categories.find((c) => c.name.toLowerCase() === 'uncategorized') || null;
+/* ---- The two categories the app itself uses ----
+   Imported rows with no match wait in "Uncategorized", and "Other" takes what a deleted
+   category leaves behind. They're found by `role`, saved on the category, never by name:
+   the name is yours to change, and depends on the language it was made in. */
+
+const roleCat = (role) => DB.state.categories.find((c) => c.role === role) || null;
+const uncategorizedCat = () => roleCat('uncategorized');
+
+/** The role a name stands for, in either language: for files and older backups, which
+    only carry names. */
+const BUILTIN_NAMES = {
+  uncategorized: ['uncategorized', 'senza categoria'],
+  other: ['other', 'altro']
+};
+const builtinRole = (name) => {
+  const k = String(name || '').trim().toLowerCase();
+  return Object.keys(BUILTIN_NAMES).find((r) => BUILTIN_NAMES[r].includes(k)) || null;
+};
+
+/** Data from before roles existed: mark the categories that had them by name. Once a
+    role is taken, a second category with that name is just a category. */
+async function tagBuiltinCategories() {
+  const tagged = [];
+  for (const role of Object.keys(BUILTIN_NAMES)) {
+    if (roleCat(role)) continue;
+    const c = DB.state.categories.find((x) => !x.role && builtinRole(x.name) === role);
+    if (c) tagged.push({ ...c, role });
+  }
+  if (tagged.length) await DB.bulkPut('categories', tagged);
+}
+
+/** Where imported rows wait for a category; made the first time one is needed. */
+async function ensureUncategorized() {
+  await tagBuiltinCategories();
+  return uncategorizedCat() || DB.put('categories',
+    { id: null, name: tr('Uncategorized'), icon: '❓', color: 'blue', role: 'uncategorized' });
+}
 
 /** Category order for pickers: the last few you chose, then the most used.
     Keeps today's context at your fingertips without reshuffling constantly. */
@@ -22,11 +57,11 @@ function orderedCategories() {
 /** The full catalogue, searchable — for whoever outgrew the chips.
     Matching runs through catKey, so accents and case don't matter. */
 function openCategoryPickSheet(currentId, onPick) {
-  openSheet('Pick a category', (body, api) => {
+  openSheet(tr('Pick a category'), (body, api) => {
     const input = el('input', { class: 'searchbox', type: 'search',
-      placeholder: 'Search categories…', autocomplete: 'off' });
+      placeholder: tr('Search categories…'), autocomplete: 'off' });
     const grid = el('div', { class: 'cat-grid' });
-    const none = el('p', { class: 'muted', text: 'No category matches' });
+    const none = el('p', { class: 'muted', text: tr('No category matches') });
     const draw = () => {
       grid.innerHTML = '';
       const q = catKey(input.value);
@@ -58,20 +93,16 @@ async function rememberCategoryPick(catId) {
   await DB.setMeta('recentCategories', [catId, ...prev].slice(0, 4));
 }
 
-async function ensureCategory(name, icon, color) {
-  let cat = DB.state.categories.find((c) => c.name.toLowerCase() === name.toLowerCase());
-  if (!cat) {
-    cat = { id: null, name, icon, color: color || 'blue' };
-    await DB.put('categories', cat);
-  }
-  return cat;
-}
+/** A palette color's name, read out by screen readers. */
+const colorName = (key) => ({ blue: tr('blue'), green: tr('green'), magenta: tr('magenta'),
+  yellow: tr('yellow'), aqua: tr('aqua'), orange: tr('orange'), violet: tr('violet'),
+  red: tr('red') }[key] || key);
 
 function openCategorySheet(existing) {
   const draft = existing ? { ...existing } :
     { id: null, name: '', icon: '🛒', color: 'blue' };
-  openSheet(existing ? 'Edit category' : 'New category', (body, api) => {
-    const name = el('input', { type: 'text', placeholder: 'e.g. Groceries', value: draft.name });
+  openSheet(existing ? tr('Edit category') : tr('New category'), (body, api) => {
+    const name = el('input', { type: 'text', placeholder: tr('e.g. Groceries'), value: draft.name });
 
     const emojiGrid = emojiPicker(draft.icon, EMOJI, (e) => { draft.icon = e; });
 
@@ -80,21 +111,21 @@ function openCategorySheet(existing) {
       swatches.innerHTML = '';
       U.PALETTE_ORDER.forEach((key) => swatches.append(el('button', {
         class: 'swatch' + (draft.color === key ? ' active' : ''),
-        style: 'background:' + U.colorOf(key), 'aria-label': key,
+        style: 'background:' + U.colorOf(key), 'aria-label': colorName(key),
         onclick: () => { draft.color = key; drawSwatches(); }
       })));
     };
     drawSwatches();
 
     body.append(
-      el('div', { class: 'field' }, [el('label', { text: 'Name' }), name]),
-      el('div', { class: 'field' }, [el('label', { text: 'Icon' }), emojiGrid]),
-      el('div', { class: 'field' }, [el('label', { text: 'Color' }), swatches]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Name') }), name]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Icon') }), emojiGrid]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Color') }), swatches]),
       groupPickField(draft),     // only once a group exists (groups.js)
       el('button', {
-        class: 'btn block primary', text: existing ? 'Save changes' : 'Add category',
+        class: 'btn block primary', text: existing ? tr('Save changes') : tr('Add category'),
         onclick: async () => {
-          if (!name.value.trim()) return toast('Enter a name');
+          if (!name.value.trim()) return toast(tr('Enter a name'));
           draft.name = name.value.trim();
           await DB.put('categories', draft);
           api.close(); render();
@@ -106,16 +137,19 @@ function openCategorySheet(existing) {
       body.append(
         el('div', { class: 'spacer' }),
         el('button', {
-          class: 'btn block danger', text: 'Delete category',
+          class: 'btn block danger', text: tr('Delete category'),
           onclick: async () => {
-            if (DB.state.categories.length <= 1) return toast('Keep at least one category');
-            const fallback = DB.state.categories.find((c) =>
-              c.id !== existing.id && c.name === 'Other') ||
-              DB.state.categories.find((c) => c.id !== existing.id);
+            if (DB.state.categories.length <= 1) return toast(tr('Keep at least one category'));
+            const other = roleCat('other');
+            const fallback = other && other.id !== existing.id ? other
+              : DB.state.categories.find((c) => c.id !== existing.id);
             const msg = used.length > 0
-              ? `Delete "${existing.name}"? Its ${used.length} transactions will move to "${fallback.name}".`
-              : `Delete "${existing.name}"?`;
-            if (!(await confirmSheet(msg, 'Delete', true))) return;
+              ? trn(used.length,
+                'Delete "{name}"? Its {n} transaction will move to "{other}".',
+                'Delete "{name}"? Its {n} transactions will move to "{other}".',
+                { name: existing.name, other: fallback.name })
+              : tr('Delete "{name}"?', { name: existing.name });
+            if (!(await confirmSheet(msg, tr('Delete'), true))) return;
             if (used.length) {
               await DB.bulkPut('transactions',
                 used.map((t) => ({ ...t, categoryId: fallback.id })));
@@ -134,9 +168,9 @@ function openCategorySheet(existing) {
 function openRuleSheet(existing) {
   const draft = existing ? { ...existing } :
     { id: null, keyword: '', categoryId: DB.state.categories[0] ? DB.state.categories[0].id : '' };
-  openSheet(existing ? 'Edit rule' : 'New rule', (body, api) => {
+  openSheet(existing ? tr('Edit rule') : tr('New rule'), (body, api) => {
     const kw = el('input', {
-      type: 'text', placeholder: 'e.g. ESSELUNGA', value: draft.keyword,
+      type: 'text', placeholder: tr('e.g. ESSELUNGA'), value: draft.keyword,
       autocapitalize: 'characters'
     });
     const rx = el('input', { type: 'checkbox' });
@@ -145,16 +179,16 @@ function openRuleSheet(existing) {
       el('option', { value: c.id, text: c.icon + ' ' + c.name })));
     if (draft.categoryId) cat.value = draft.categoryId;
     body.append(
-      el('div', { class: 'field' }, [el('label', { text: 'If the note contains…' }), kw]),
+      el('div', { class: 'field' }, [el('label', { text: tr('If the note contains…') }), kw]),
       el('label', { style: 'display:flex;gap:8px;align-items:center;font-size:0.85rem;margin-bottom:14px' },
-        [rx, el('span', { text: 'Treat as regular expression (e.g. ^POS.*MILANO)' })]),
-      el('div', { class: 'field' }, [el('label', { text: 'Suggest category' }), cat]),
+        [rx, el('span', { text: tr('Treat as regular expression (e.g. ^POS.*MILANO)') })]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Suggest category') }), cat]),
       el('button', {
-        class: 'btn block primary', text: existing ? 'Save changes' : 'Add rule',
+        class: 'btn block primary', text: existing ? tr('Save changes') : tr('Add rule'),
         onclick: async () => {
-          if (!kw.value.trim()) return toast('Enter a keyword');
+          if (!kw.value.trim()) return toast(tr('Enter a keyword'));
           if (rx.checked) {
-            try { new RegExp(kw.value.trim()); } catch { return toast('Invalid regular expression'); }
+            try { new RegExp(kw.value.trim()); } catch { return toast(tr('Invalid regular expression')); }
           }
           draft.keyword = kw.value.trim();
           draft.regex = rx.checked || undefined;
@@ -170,7 +204,7 @@ function openRuleSheet(existing) {
       body.append(
         el('div', { class: 'spacer' }),
         el('button', {
-          class: 'btn block danger', text: 'Delete rule',
+          class: 'btn block danger', text: tr('Delete rule'),
           onclick: async () => {
             await DB.del('rules', existing.id);
             api.close(); render();

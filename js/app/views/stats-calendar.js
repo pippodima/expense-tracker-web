@@ -20,7 +20,7 @@ function statsCalendar(root) {
   // Its ‹ month › bar is drawn by renderStats (statsMonthStepper), in place of the period
   const card = el('div', { class: 'card' }, [
     el('div', { class: 'card-head' }, [
-      el('h2', { text: 'Spending calendar' }),
+      el('h2', { text: tr('Spending calendar') }),
       el('span', { class: 'muted', text: fmtEUR(total) })
     ])
   ]);
@@ -56,14 +56,14 @@ function statsCalendar(root) {
   }
   card.append(grid);
   card.append(el('div', { class: 'cal-legend muted' }, [
-    el('span', { text: 'Less' }),
+    el('span', { text: tr('Less') }),
     el('span', { class: 'cal-scale' }),
-    el('span', { text: 'More' }),
-    dailyBase ? el('span', { class: 'cal-over-key', text: '□ over ' + fmtEUR(dailyBase) }) : null
+    el('span', { text: tr('More|than less') }),
+    dailyBase ? el('span', { class: 'cal-over-key', text: tr('□ over {amount}', { amount: fmtEUR(dailyBase) }) }) : null
   ]));
   if (monthly > 0) {
     card.append(el('div', { class: 'cal-monthly muted', text:
-      '📅 Monthly totals: ' + fmtEUR(monthly) + ', not on any day' }));
+      tr('📅 Monthly totals: {amount}, not on any day', { amount: fmtEUR(monthly) }) }));
   }
   root.append(card);
 
@@ -72,15 +72,15 @@ function statsCalendar(root) {
   const busiest = [...byDay.entries()].sort((a, b) => b[1] - a[1])[0];
   root.append(el('div', { class: 'tiles' }, [
     el('div', { class: 'tile' }, [
-      el('div', { class: 't-label', text: 'Days with spending' }),
+      el('div', { class: 't-label', text: tr('Days with spending') }),
       el('div', { class: 't-value', style: 'font-size:1.2rem', text: daysWith + ' / ' + D })
     ]),
     el('div', { class: 'tile' }, [
-      el('div', { class: 't-label', text: 'No-spend days' }),
+      el('div', { class: 't-label', text: tr('No-spend days') }),
       el('div', { class: 't-value pos', style: 'font-size:1.2rem', text: String(D - daysWith) })
     ]),
     busiest ? el('button', { class: 'tile tile-btn wide', onclick: () => openDayDetail(busiest[0]) }, [
-      el('div', { class: 't-label', text: 'Busiest day ›' }),
+      el('div', { class: 't-label', text: tr('Busiest day ›') }),
       el('div', { class: 't-value', style: 'font-size:1.2rem',
         text: U.fmtDate(busiest[0]) + ' · ' + fmtEUR(busiest[1]) })
     ]) : null
@@ -102,17 +102,17 @@ function openDayDetail(iso) {
   openSheet(U.fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' }), (body) => {
     body.append(el('div', { class: 'cat-detail-head' }, [
       el('div', { class: 'cat-detail-total', text: fmtEUR(spent) }),
-      el('div', { class: 'muted', text: txs.length + ' transaction' + (txs.length === 1 ? '' : 's') })
+      el('div', { class: 'muted', text: trn(txs.length, '{n} transaction', '{n} transactions') })
     ]));
     if (!txs.length) {
-      body.append(el('div', { class: 'empty', html: '<span class="big">🌤</span>No spending — nice' }));
+      body.append(el('div', { class: 'empty', html: '<span class="big">🌤</span>' + tr('No spending — nice') }));
       return;
     }
     txs.forEach((t) => {
       const c = DB.category(t.categoryId);
       body.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
         el('div', { class: 'cat-tx-main' }, [
-          el('div', { class: 'cat-tx-note', text: t.note || 'Transaction' }),
+          el('div', { class: 'cat-tx-note', text: t.note || tr('Transaction') }),
           el('div', { class: 'cat-tx-sub', text: c ? c.icon + ' ' + c.name : '—' }),
           refundTag(t)
         ]),

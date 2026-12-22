@@ -9,8 +9,13 @@
        scripts  — every local <script src> in index.html, in load order
        refundCore — the real ledger() and its helpers (js/app/refunds.js), ready to
                   run in a vm context. Stats, budgets and trips all read ledger(), so
-                  any test that runs them needs it. The context must provide DB, Map, Set. */
+                  any test that runs them needs it. The context must provide DB, Map, Set.
+       lang     — tr() and trn() from js/i18n.js, in English: spread it into the context of
+                  any function that shows text. Also builtinRole(), which knows "Other" and
+                  "Uncategorized" in both languages. The tests all read the app in English;
+                  i18n.test.js covers the Italian. */
 const fs = require('fs');
+const vm = require('vm');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -41,4 +46,11 @@ const refundCore = [
   extractFn('linkedRefundTarget'), extractFn('refundLinks'), extractFn('ledger'), extractFn('rawTx')
 ].join('\n');
 
-module.exports = { ROOT, src, files, scripts, refundCore };
+const langCtx = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/i18n.js'), 'utf8') +
+  '\nglobalThis.lang = { I18N, tr, trn };', langCtx);
+const builtins = src.slice(src.indexOf('const BUILTIN_NAMES ='), src.indexOf('/** Data from before roles existed'));
+vm.runInContext(builtins + '\nglobalThis.builtins = { BUILTIN_NAMES, builtinRole };', langCtx);
+const lang = { ...langCtx.lang, applyLanguage() {}, ...langCtx.builtins };
+
+module.exports = { ROOT, src, files, scripts, refundCore, lang };

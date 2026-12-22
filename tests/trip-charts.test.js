@@ -2,6 +2,7 @@
    with every requestAnimationFrame callback forced so the charts actually draw. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const src = require('./app-source').src;
@@ -25,7 +26,7 @@ const document = { createElement: node, createElementNS: (ns, t) => node(t),
   body: node('body') };
 const window = { matchMedia: () => ({ matches: false }) };
 const rafQueue = [];
-const base = vm.createContext({ document, window, console, Intl, Date, Math, Number,
+const base = vm.createContext({ ...lang, document, window, console, Intl, Date, Math, Number,
   String, Array, Map, Set, Object, JSON, setTimeout, clearTimeout, isFinite,
   crypto: { randomUUID: () => 'x' },
   getComputedStyle: () => ({ getPropertyValue: () => '#888888' }),
@@ -67,7 +68,7 @@ function build({ today, trip, txs, confirmed }) {
   const DB = { state: { transactions: txs, meta: { trips: [trip],
     subscriptions: { confirmed: confirmed || {} } } },
     category: (id) => CATS.find((c) => c.id === id) || null };
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ ...lang,
     document, window, console, Intl, Date, Math, Number, String, Array, Map, Set,
     Object, JSON, setTimeout, clearTimeout,
     requestAnimationFrame: (f) => rafQueue.push(f),

@@ -138,15 +138,17 @@ function refundLine(t) {
     return {
       full: net < 0.01,
       text: net < 0.01
-        ? '↩ Fully refunded · ' + shortDate(last)
-        : '↩ Refunded ' + fmtEUR(back) + ' · ' + shortDate(last) + ' · net ' + fmtEUR(net)
+        ? tr('↩ Fully refunded · {date}', { date: shortDate(last) })
+        : tr('↩ Refunded {amount} · {date} · net {net}',
+          { amount: fmtEUR(back), date: shortDate(last), net: fmtEUR(net) })
     };
   }
   const e = linkedRefundTarget(row);
   if (!e) return null;
   const c = DB.category(e.categoryId);
   return { refund: true,
-    text: '↩ Refund of ' + (e.note || (c ? c.name : 'an expense')) + ' · ' + shortDate(e.date) };
+    text: tr('↩ Refund of {what} · {date}',
+      { what: e.note || (c ? c.name : tr('an expense')), date: shortDate(e.date) }) };
 }
 
 /** refundLine() as an element, or null; for every list that shows a row. */
@@ -174,11 +176,11 @@ function openRefundPickSheet(draft, refundAmount, onPick) {
       return sb - sa || b.t.date.localeCompare(a.t.date);
     });
 
-  openSheet('Refund of…', (body, api) => {
+  openSheet(tr('Refund of…'), (body, api) => {
     const input = el('input', { class: 'searchbox', type: 'search',
-      placeholder: 'Search expenses…', autocomplete: 'off' });
+      placeholder: tr('Search expenses…'), autocomplete: 'off' });
     const list = el('div');
-    const none = el('p', { class: 'muted', text: 'No expense matches' });
+    const none = el('p', { class: 'muted', text: tr('No expense matches') });
     const draw = () => {
       list.innerHTML = '';
       const q = input.value.trim().toLowerCase();
@@ -194,10 +196,10 @@ function openRefundPickSheet(draft, refundAmount, onPick) {
         list.append(el('button', { class: 'cat-tx', onclick: () => { api.close(); onPick(t); } }, [
           el('div', { class: 'cat-tx-main' }, [
             el('div', { class: 'cat-tx-note', text: (c ? c.icon + ' ' : '') +
-              (t.note || (c ? c.name : 'Expense')) }),
+              (t.note || (c ? c.name : tr('Expense'))) }),
             el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) +
               (c ? ' · ' + c.name : '') + (acct ? ' · ' + acct.name : '') +
-              (left < t.amount ? ' · ' + fmtEUR(left) + ' left to refund' : '') })
+              (left < t.amount ? ' · ' + tr('{amount} left to refund', { amount: fmtEUR(left) }) : '') })
           ]),
           el('div', { class: 'cat-tx-amt', text: '− ' + fmtEUR(t.amount) })
         ]));
@@ -206,8 +208,8 @@ function openRefundPickSheet(draft, refundAmount, onPick) {
     };
     input.addEventListener('input', draw);
     body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-      'The refund comes off this expense: its category and month show what it really ' +
-      'cost, and the refund stops counting as income.' }),
+      tr('The refund comes off this expense: its category and month show what it really ' +
+      'cost, and the refund stops counting as income.') }),
       el('div', { class: 'field' }, [input]), list, none);
     draw();
   }, { tall: true });

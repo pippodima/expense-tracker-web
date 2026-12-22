@@ -3,11 +3,12 @@
    the flag. Runs the real budgetSkipReason / countsInBudget / budgetOutliers. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const src = require('./app-source').src;
 
-const baseCtx = vm.createContext({ console, Intl, Date, Math, Number, String, Array, Object,
+const baseCtx = vm.createContext({ ...lang, console, Intl, Date, Math, Number, String, Array, Object,
   JSON, isFinite, crypto: { randomUUID: () => 'x' },
   window: { matchMedia: () => ({ matches: false }) },
   document: { createElement: () => ({ style: {}, setAttribute() {}, appendChild() {},
@@ -40,7 +41,7 @@ function world({ today = '2026-09-15', txs = [], meta = {}, trips = [] } = {}) {
   };
   const ui = { period: { type: 'month', y: Number(today.slice(0, 4)),
     m0: Number(today.slice(5, 7)) - 1 } };
-  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, Set,
+  const ctx = vm.createContext({ ...lang, console, Date, Math, Number, String, Array, Object, Map, Set,
     U, DB, ui });
   vm.runInContext([
     require('./app-source').refundCore,

@@ -43,16 +43,16 @@ function groupSections(cats, withEmpty) {
 
 /** Groups and the categories in them, managed from Settings → Categories. */
 function openGroupsSheet() {
-  openSheet('Category groups', (body, api) => {
+  openSheet(tr('Category groups'), (body, api) => {
     const list = el('div');
     const draw = () => {
       list.innerHTML = '';
       const groups = categoryGroups();
       if (!groups.length) {
         list.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
-          'Optional. A group gathers categories under one heading, like Casa for Affitto, ' +
+          tr('Optional. A group gathers categories under one heading, like Casa for Affitto, ' +
           'Condominio and Bollette. Stats can then total by group. Nothing else changes: ' +
-          'you still pick a category when adding, and limits stay per category.' }));
+          'you still pick a category when adding, and limits stay per category.') }));
       }
       groups.forEach((g, i) => {
         const n = DB.state.categories.filter((c) => c.groupId === g.id).length;
@@ -68,19 +68,19 @@ function openGroupsSheet() {
               style: 'background:' + U.tintOf(g.color) }),
             el('span', { class: 'cat-cell-main' }, [
               el('span', { class: 'cat-cell-name', text: g.name }),
-              el('span', { class: 'cat-cell-count', text: n + (n === 1 ? ' category' : ' categories') })
+              el('span', { class: 'cat-cell-count', text: trn(n, '{n} category', '{n} categories') })
             ])
           ]),
-          el('button', { class: 'btn small ghost', text: '↑', 'aria-label': 'Move up',
+          el('button', { class: 'btn small ghost', text: '↑', 'aria-label': tr('Move up'),
             onclick: () => i > 0 && move(-1) }),
-          el('button', { class: 'btn small ghost', text: '↓', 'aria-label': 'Move down',
+          el('button', { class: 'btn small ghost', text: '↓', 'aria-label': tr('Move down'),
             onclick: () => i < groups.length - 1 && move(1) })
         ]));
       });
     };
     draw();
     body.append(list, el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block', text: '+ New group',
+      el('button', { class: 'btn block', text: tr('+ New group'),
         onclick: () => openGroupSheet(null, draw) }));
   }, { tall: true });
 }
@@ -89,15 +89,15 @@ function openGroupsSheet() {
     edited here too, because that's where you think "Casa is these five". */
 function openGroupSheet(existing, onDone) {
   const draft = existing ? { ...existing } : { id: null, name: '', icon: '📁', color: 'blue' };
-  openSheet(existing ? 'Edit group' : 'New group', (body, api) => {
-    const name = el('input', { type: 'text', placeholder: 'e.g. Casa', value: draft.name });
+  openSheet(existing ? tr('Edit group') : tr('New group'), (body, api) => {
+    const name = el('input', { type: 'text', placeholder: tr('e.g. Casa'), value: draft.name });
     const emojiGrid = emojiPicker(draft.icon, EMOJI, (e) => { draft.icon = e; });
     const swatches = el('div', { class: 'swatches' });
     const drawSwatches = () => {
       swatches.innerHTML = '';
       U.PALETTE_ORDER.forEach((key) => swatches.append(el('button', {
         class: 'swatch' + (draft.color === key ? ' active' : ''),
-        style: 'background:' + U.colorOf(key), 'aria-label': key,
+        style: 'background:' + U.colorOf(key), 'aria-label': colorName(key),
         onclick: () => { draft.color = key; drawSwatches(); }
       })));
     };
@@ -118,7 +118,7 @@ function openGroupSheet(existing, onDone) {
         el('span', { class: 's-main' }, [
           el('span', { text: c.name }),
           other && (!existing || other.id !== existing.id)
-            ? el('span', { class: 'muted', style: 'font-size:0.75rem', text: '  · in ' + other.name })
+            ? el('span', { class: 'muted', style: 'font-size:0.75rem', text: '  ' + tr('· in {group}', { group: other.name }) })
             : null
         ]),
         cb
@@ -126,18 +126,18 @@ function openGroupSheet(existing, onDone) {
     });
 
     body.append(
-      el('div', { class: 'field' }, [el('label', { text: 'Name' }), name]),
-      el('div', { class: 'field' }, [el('label', { text: 'Icon' }), emojiGrid]),
-      el('div', { class: 'field' }, [el('label', { text: 'Color' }), swatches]),
-      el('div', { class: 'field' }, [el('label', { text: 'Categories in this group' }), checks]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Name') }), name]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Icon') }), emojiGrid]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Color') }), swatches]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Categories in this group') }), checks]),
       el('button', {
-        class: 'btn block primary', text: existing ? 'Save changes' : 'Add group',
+        class: 'btn block primary', text: existing ? tr('Save changes') : tr('Add group'),
         onclick: async () => {
           const nm = name.value.trim();
-          if (!nm) return toast('Enter a name');
+          if (!nm) return toast(tr('Enter a name'));
           const clash = categoryGroups().find((g) => g.id !== draft.id &&
             g.name.toLowerCase() === nm.toLowerCase());
-          if (clash) return toast('There is already a group called ' + clash.name);
+          if (clash) return toast(tr('There is already a group called {name}', { name: clash.name }));
           draft.name = nm;
           if (!draft.id) draft.id = U.uid();
           const groups = categoryGroups();
@@ -152,7 +152,7 @@ function openGroupSheet(existing, onDone) {
             return o;
           });
           if (changed.length) await DB.bulkPut('categories', changed);
-          api.close(); toast(existing ? 'Group saved' : 'Group added');
+          api.close(); toast(existing ? tr('Group saved') : tr('Group added'));
           if (onDone) onDone();
           render();
         }
@@ -161,20 +161,21 @@ function openGroupSheet(existing, onDone) {
 
     if (existing) {
       body.append(el('div', { class: 'spacer' }), el('button', {
-        class: 'btn block danger', text: 'Delete group',
+        class: 'btn block danger', text: tr('Delete group'),
         onclick: async () => {
           const inside = DB.state.categories.filter((c) => c.groupId === existing.id);
           const msg = inside.length
-            ? `Delete "${existing.name}"? Its ${inside.length} categories stay, just ungrouped.`
-            : `Delete "${existing.name}"?`;
-          if (!(await confirmSheet(msg, 'Delete', true))) return;
+            ? trn(inside.length, 'Delete "{name}"? Its {n} category stays, just ungrouped.',
+              'Delete "{name}"? Its {n} categories stay, just ungrouped.', { name: existing.name })
+            : tr('Delete "{name}"?', { name: existing.name });
+          if (!(await confirmSheet(msg, tr('Delete'), true))) return;
           await DB.setMeta('categoryGroups', categoryGroups().filter((g) => g.id !== existing.id));
           if (inside.length) {
             await DB.bulkPut('categories', inside.map((c) => {
               const o = { ...c }; delete o.groupId; return o;
             }));
           }
-          api.close(); toast('Group deleted');
+          api.close(); toast(tr('Group deleted'));
           if (onDone) onDone();
           render();
         }
@@ -191,12 +192,12 @@ function groupPickField(draft) {
   const draw = () => {
     chips.innerHTML = '';
     chips.append(el('button', { class: 'chip' + (!groupById(draft.groupId) ? ' active' : ''),
-      text: 'None', onclick: () => { delete draft.groupId; draw(); } }));
+      text: tr('None|group'), onclick: () => { delete draft.groupId; draw(); } }));
     groups.forEach((g) => chips.append(el('button', {
       class: 'chip' + (draft.groupId === g.id ? ' active' : ''), text: g.icon + ' ' + g.name,
       onclick: () => { draft.groupId = g.id; draw(); }
     })));
   };
   draw();
-  return el('div', { class: 'field' }, [el('label', { text: 'Group' }), chips]);
+  return el('div', { class: 'field' }, [el('label', { text: tr('Group') }), chips]);
 }

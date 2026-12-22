@@ -3,6 +3,7 @@
    each card lands in. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 
@@ -161,7 +162,7 @@ const makeDB = (accounts, bankAccountMap) => {
   return DB;
 };
 const mapFor = async (DB, rows) => {
-  const ctx = vm.createContext({ DB, Object, Map });
+  const ctx = vm.createContext({ ...lang, DB, Object, Map });
   vm.runInContext(memory + src.match(/^const stillWanted = .*$/m)[0] + '\n' + extract('async function walletAccountMap(') + '\nglobalThis.f = walletAccountMap;', ctx);
   return ctx.f(rows);
 };
@@ -179,7 +180,7 @@ const syncDB = () => {
     setMeta: async (k, v) => { DB.state.meta[k] = v; },
     suggestCategory: () => ({ id: 'c1' })
   };
-  const ctx = vm.createContext({ DB, U: { uid: () => 't' + (++n) }, ui: { stats: {} }, ensureCategory: async () => ({ id: 'uc' }),
+  const ctx = vm.createContext({ ...lang, DB, U: { uid: () => 't' + (++n) }, ui: { stats: {} }, ensureUncategorized: async () => ({ id: 'uc' }),
     bumpChanges: async () => {}, openSheet: () => {}, render: () => {}, el: () => ({}) });
   vm.runInContext(memory + extract('async function applyBankSync(') + '\nglobalThis.f = applyBankSync;', ctx);
   const sync = (text) => ctx.f({ transactions: Wallet.parse(text).rows }, { 'wallet:buddy': 'a1' });

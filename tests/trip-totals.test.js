@@ -5,11 +5,12 @@
    Runs the real tripTotals / tripBudgetStatus, plus tripCharts' own filter. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const src = require('./app-source').src;
 
-const baseCtx = vm.createContext({ console, Intl, Date, Math, Number, String, Array, Object,
+const baseCtx = vm.createContext({ ...lang, console, Intl, Date, Math, Number, String, Array, Object,
   JSON, isFinite, crypto: { randomUUID: () => 'x' },
   window: { matchMedia: () => ({ matches: false }) },
   document: { createElement: () => ({ style: {}, setAttribute() {}, appendChild() {},
@@ -49,7 +50,7 @@ function world(txs, confirmed) {
       subscriptions: { confirmed: confirmed || {} } } },
     category: () => null
   };
-  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, U, DB,
+  const ctx = vm.createContext({ ...lang, console, Date, Math, Number, String, Array, Object, Map, U, DB,
     ui: { period: { type: 'month', y: 2026, m0: 8 } } });
   vm.runInContext([
     require('./app-source').refundCore,

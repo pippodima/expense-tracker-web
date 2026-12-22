@@ -201,20 +201,22 @@ const DB = (() => {
   }
 
   async function seed() {
+    // Named once, in the language the app opens in; after that they're the user's own
+    // names. `role` is how the app finds "Other" whatever it's called.
     const cats = [
-      { id: U.uid(), name: 'Groceries', icon: '🛒', color: 'green' },
-      { id: U.uid(), name: 'Dining', icon: '🍕', color: 'orange' },
-      { id: U.uid(), name: 'Transport', icon: '🚌', color: 'blue' },
-      { id: U.uid(), name: 'Shopping', icon: '🛍️', color: 'magenta' },
-      { id: U.uid(), name: 'Bills', icon: '💡', color: 'yellow' },
-      { id: U.uid(), name: 'Health', icon: '💊', color: 'red' },
-      { id: U.uid(), name: 'Entertainment', icon: '🎬', color: 'violet' },
-      { id: U.uid(), name: 'Salary', icon: '💰', color: 'aqua' },
-      { id: U.uid(), name: 'Other', icon: '📦', color: 'blue' }
+      { id: U.uid(), name: tr('Groceries'), icon: '🛒', color: 'green' },
+      { id: U.uid(), name: tr('Dining'), icon: '🍕', color: 'orange' },
+      { id: U.uid(), name: tr('Transport'), icon: '🚌', color: 'blue' },
+      { id: U.uid(), name: tr('Shopping'), icon: '🛍️', color: 'magenta' },
+      { id: U.uid(), name: tr('Bills'), icon: '💡', color: 'yellow' },
+      { id: U.uid(), name: tr('Health'), icon: '💊', color: 'red' },
+      { id: U.uid(), name: tr('Entertainment'), icon: '🎬', color: 'violet' },
+      { id: U.uid(), name: tr('Salary'), icon: '💰', color: 'aqua' },
+      { id: U.uid(), name: tr('Other'), icon: '📦', color: 'blue', role: 'other' }
     ];
     const accounts = [
-      { id: U.uid(), name: 'Checking', type: 'checking', startingBalance: 0 },
-      { id: U.uid(), name: 'Cash', type: 'cash', startingBalance: 0 }
+      { id: U.uid(), name: tr('Checking'), type: 'checking', startingBalance: 0 },
+      { id: U.uid(), name: tr('Cash'), type: 'cash', startingBalance: 0 }
     ];
     const byName = (n) => cats.find((c) => c.name === n).id;
     /* Common chains and services, nothing tied to one person or city. Rules are read
@@ -222,17 +224,17 @@ const DB = (() => {
        same text. Short or ambiguous words are regexes with word boundaries: plain
        "BAR" would catch BARCLAYS, "ALDI" GARIBALDI, and "ATM" cash withdrawals. */
     const defaults = [
-      ['Groceries', 'ESSELUNGA', 'CONAD', 'LIDL', 'CARREFOUR', 'EUROSPIN', 'DESPAR',
+      [tr('Groceries'), 'ESSELUNGA', 'CONAD', 'LIDL', 'CARREFOUR', 'EUROSPIN', 'DESPAR',
         'PENNY MARKET', /\b(ALDI|(UNI)?COOP)\b/],
-      ['Dining', /\b(BAR|CAFFE|PIZZERIA|RISTORANTE|TRATTORIA|OSTERIA|SUSHI)\b/, 'MCDONALD',
+      [tr('Dining'), /\b(BAR|CAFFE|PIZZERIA|RISTORANTE|TRATTORIA|OSTERIA|SUSHI)\b/, 'MCDONALD',
         'BURGER KING', 'DELIVEROO', 'JUST EAT', 'GLOVO', 'UBER EATS'],
-      ['Transport', 'TRENITALIA', 'FLIXBUS', 'RYANAIR', 'EASYJET', 'TELEPASS', /\bITALO/,
+      [tr('Transport'), 'TRENITALIA', 'FLIXBUS', 'RYANAIR', 'EASYJET', 'TELEPASS', /\bITALO/,
         /\bUBER\b(?!.*EATS)/],
-      ['Shopping', 'AMAZON', 'ZALANDO', 'IKEA', 'DECATHLON'],
-      ['Bills', 'VODAFONE', 'WINDTRE', 'ILIAD', 'FASTWEB', /\b(ENEL|TIM|A2A|HERA|IREN)\b/],
-      ['Health', 'FARMACIA', 'PHARMACY'],
-      ['Entertainment', 'NETFLIX', 'SPOTIFY', 'DISNEY', 'DAZN', 'CINEMA'],
-      ['Salary', 'STIPENDIO']
+      [tr('Shopping'), 'AMAZON', 'ZALANDO', 'IKEA', 'DECATHLON'],
+      [tr('Bills'), 'VODAFONE', 'WINDTRE', 'ILIAD', 'FASTWEB', /\b(ENEL|TIM|A2A|HERA|IREN)\b/],
+      [tr('Health'), 'FARMACIA', 'PHARMACY'],
+      [tr('Entertainment'), 'NETFLIX', 'SPOTIFY', 'DISNEY', 'DAZN', 'CINEMA'],
+      [tr('Salary'), 'STIPENDIO']
     ];
     const rules = defaults.flatMap(([cat, ...keys]) => keys.map((k) => (k instanceof RegExp
       ? { id: U.uid(), keyword: k.source, regex: true, categoryId: byName(cat) }

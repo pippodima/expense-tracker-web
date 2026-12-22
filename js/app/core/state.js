@@ -32,7 +32,7 @@ const ui = {
 };
 
 /** Destructive actions are immediate + undoable instead of confirm-gated. */
-const toastUndo = (msg, undo) => U.toastAction(msg, 'Undo', undo);
+const toastUndo = (msg, undo) => U.toastAction(msg, tr('Undo'), undo);
 
 /** Land Stats on the most recent month that actually has data, so it isn't empty
     when all the history is in a month other than the real "today" (e.g. imported

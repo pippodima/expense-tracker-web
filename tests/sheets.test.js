@@ -4,6 +4,7 @@
    Runs the real openSheet / enableDragClose / typingIn from js/app/core/sheets.js on
    a fake DOM, plus the rule suggestion in the review queue's assign sheet. */
 const vm = require('vm');
+const { lang } = require('./app-source');
 const { src } = require('./app-source');
 
 function slice(startIdx) {
@@ -58,7 +59,7 @@ function makeWorld() {
   }
   doc.body = node('body');
   doc.activeElement = doc.body;
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ ...lang,
     document: doc, ui: { sheetZ: 50 }, Math, String, Object,
     el: node, requestAnimationFrame: (f) => f(), setTimeout: (f) => f()
   });
@@ -169,7 +170,7 @@ console.log('rule suggestion in the review queue');
     n.append(children);
     return n;
   };
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ ...lang,
     el: node, toast() {}, fmtEUR: (n) => n + ' €', orderedCategories: () => [],
     U: { colorOf: () => '', fmtDate: (d) => d },
     openSheet: (title, build) => build(node('div'), { close() {} })

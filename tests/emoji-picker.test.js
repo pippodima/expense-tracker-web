@@ -4,6 +4,7 @@
    Runs the real graphemes / lastGrapheme from js/app/. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const src = require('./app-source').src;
@@ -20,7 +21,7 @@ function extract(name) {
 }
 
 const mk = (withSegmenter) => {
-  const ctx = vm.createContext({ console, String, Array, Object,
+  const ctx = vm.createContext({ ...lang, console, String, Array, Object,
     Intl: withSegmenter ? Intl : {} });
   vm.runInContext([extract('graphemes'), extract('lastGrapheme'),
     'globalThis.api = { graphemes, lastGrapheme };'].join('\n'), ctx);

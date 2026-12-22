@@ -22,7 +22,7 @@ function frequentTransactions(limit) {
 
 /** `preset` prefills a new transaction (Record a refund uses it). */
 function openTxSheet(existing, preset) {
-  if (DB.state.accounts.length === 0) return toast('Create an account first');
+  if (DB.state.accounts.length === 0) return toast(tr('Create an account first'));
   existing = rawTx(existing);   // stats hand over ledger() copies; edit the stored row
   const draft = existing ? { ...existing } : Object.assign({
     id: null, type: 'expense', amount: 0, date: U.todayISO(),
@@ -30,13 +30,13 @@ function openTxSheet(existing, preset) {
   }, preset || {});
   let manualCat = !!existing; // don't auto-override an existing/manual choice
 
-  openSheet(existing ? 'Edit transaction' : 'New transaction', (body, api) => {
+  openSheet(existing ? tr('Edit transaction') : tr('New transaction'), (body, api) => {
     // Type toggle — transfers move money between accounts, so they are neither
     // income nor expense and never appear in spending stats.
     const seg = el('div', { class: 'seg' });
-    const bExp = el('button', { text: 'Expense' });
-    const bInc = el('button', { text: 'Income' });
-    const bTrf = el('button', { text: 'Transfer' });
+    const bExp = el('button', { text: tr('Expense') });
+    const bInc = el('button', { text: tr('Income|one') });
+    const bTrf = el('button', { text: tr('Transfer') });
     const syncSeg = () => {
       bExp.className = draft.type === 'expense' ? 'active exp' : '';
       bInc.className = draft.type === 'income' ? 'active inc' : '';
@@ -48,8 +48,8 @@ function openTxSheet(existing, preset) {
       refundField.style.display = draft.type === 'income' ? '' : 'none';
       // Only expenses draw on the budget, so only they can be held back from it
       budgetField.style.display = draft.type === 'expense' ? '' : 'none';
-      noteField.querySelector('label').textContent = isTrf ? 'Note (optional)' : 'Note';
-      acctLabel.textContent = isTrf ? 'From account' : 'Account';
+      noteField.querySelector('label').textContent = isTrf ? tr('Note (optional)') : tr('Note');
+      acctLabel.textContent = isTrf ? tr('From account') : tr('Account');
       toField.style.display = isTrf ? '' : 'none';
       if (isTrf) drawToAccts();
     };
@@ -92,8 +92,8 @@ function openTxSheet(existing, preset) {
       fxLine.append(
         el('span', { text: useLocal
           ? '≈ ' + fmtEUR(v * fx.rate) + '  (1 ' + fx.currency + ' = ' + fmtEUR(fx.rate) + ')'
-          : 'Entering euro directly' }),
-        el('button', { class: 'btn small ghost', text: useLocal ? 'Use €' : 'Use ' + fx.currency,
+          : tr('Entering euro directly') }),
+        el('button', { class: 'btn small ghost', text: tr('Use {currency}', { currency: useLocal ? '€' : fx.currency }),
           onclick: () => { useLocal = !useLocal; syncFx(); } })
       );
     };
@@ -108,15 +108,15 @@ function openTxSheet(existing, preset) {
     const drawDate = () => {
       dateField.innerHTML = '';
       if (!isMonthlyTotal(draft)) {
-        dateField.append(el('label', { text: 'Date' }), date);
+        dateField.append(el('label', { text: tr('Date') }), date);
         return;
       }
       const sw = el('input', { type: 'checkbox' });
       sw.addEventListener('change', () => { delete draft.monthly; date.value = draft.date; drawDate(); });
-      dateField.append(el('label', { text: 'Date' }),
-        el('div', { class: 'monthly-when', text: '📅 Monthly total · ' + monthOfTx(draft) }),
+      dateField.append(el('label', { text: tr('Date') }),
+        el('div', { class: 'monthly-when', text: '📅 ' + tr('Monthly total') + ' · ' + monthOfTx(draft) }),
         el('label', { class: 'switch-row' }, [
-          el('span', { class: 's-main', text: 'Give it a date instead' }), sw]));
+          el('span', { class: 's-main', text: tr('Give it a date instead') }), sw]));
     };
     drawDate();
 
@@ -180,7 +180,7 @@ function openTxSheet(existing, preset) {
       });
       if (all.length > MAX) {
         catChips.append(el('button', {
-          class: 'chip chip-more', text: 'All ' + all.length + ' ›',
+          class: 'chip chip-more', text: tr('All {n} ›', { n: all.length }),
           onclick: () => openCategoryPickSheet(draft.categoryId, (c) => pickCat(c.id))
         }));
       }
@@ -189,7 +189,7 @@ function openTxSheet(existing, preset) {
 
     // Note + rule-based suggestion
     const note = el('input', {
-      type: 'text', placeholder: 'Note (e.g. ESSELUNGA)', value: draft.note || '',
+      type: 'text', placeholder: tr('Note (e.g. ESSELUNGA)'), value: draft.note || '',
       autocomplete: 'off', autocapitalize: 'characters'
     });
     const suggest = el('div', { class: 'note-suggest' });
@@ -199,7 +199,7 @@ function openTxSheet(existing, preset) {
       const hit = DB.suggestCategory(note.value);
       if (hit) {
         draft.categoryId = hit.id;
-        suggest.textContent = '💡 Suggested: ' + hit.icon + ' ' + hit.name;
+        suggest.textContent = tr('💡 Suggested: {category}', { category: hit.icon + ' ' + hit.name });
         drawCats();
       } else {
         suggest.textContent = '';
@@ -207,22 +207,22 @@ function openTxSheet(existing, preset) {
     });
 
     const save = el('button', {
-      class: 'btn block primary', text: existing ? 'Save changes' : 'Add transaction',
+      class: 'btn block primary', text: existing ? tr('Save changes') : tr('Add transaction'),
       onclick: async () => {
         const val = CSV.parseAmount(amount.value);
-        if (val == null || val <= 0) return toast('Enter an amount');
-        if (!draft.accountId) return toast('Pick an account');
-        if (!draft.date) return toast('Pick a date');
+        if (val == null || val <= 0) return toast(tr('Enter an amount'));
+        if (!draft.accountId) return toast(tr('Pick an account'));
+        if (!draft.date) return toast(tr('Pick a date'));
         if (draft.type === 'transfer') {
-          if (!draft.toAccountId) return toast('Pick the destination account');
-          if (draft.toAccountId === draft.accountId) return toast('Pick two different accounts');
+          if (!draft.toAccountId) return toast(tr('Pick the destination account'));
+          if (draft.toAccountId === draft.accountId) return toast(tr('Pick two different accounts'));
           draft.categoryId = null;      // transfers are not spending
           delete draft.needsReview;
         } else {
           // A linked refund files under its expense's category
           const linkedTo = draft.type === 'income' ? refundTarget() : null;
           if (linkedTo && linkedTo.categoryId) draft.categoryId = linkedTo.categoryId;
-          if (!draft.categoryId) return toast('Pick a category');
+          if (!draft.categoryId) return toast(tr('Pick a category'));
           delete draft.toAccountId;
           delete draft.needsReview;     // manually edited = reviewed
         }
@@ -245,8 +245,8 @@ function openTxSheet(existing, preset) {
           const left = refundRemaining(linkedTo, draft.id);
           if (draft.amount > left + 0.005) {
             return toast(left >= 0.01
-              ? 'Only ' + fmtEUR(left) + ' left to refund on this expense'
-              : 'That expense is already fully refunded');
+              ? tr('Only {amount} left to refund on this expense', { amount: fmtEUR(left) })
+              : tr('That expense is already fully refunded'));
           }
         } else {
           delete draft.refundOf;
@@ -257,19 +257,19 @@ function openTxSheet(existing, preset) {
         if (draft.categoryId) await rememberCategoryPick(draft.categoryId);
         await bumpChanges(1);
         api.close();
-        toast(existing ? 'Saved' : linkedTo ? 'Refund of ' + fmtEUR(draft.amount) + ' linked'
-          : 'Added ' + fmtEUR(draft.amount));
+        toast(existing ? tr('Saved') : linkedTo ? tr('Refund of {amount} linked', { amount: fmtEUR(draft.amount) })
+          : tr('Added {amount}', { amount: fmtEUR(draft.amount) }));
         render();
       }
     });
 
-    const acctLabel = el('label', { text: 'Account' });
+    const acctLabel = el('label', { text: tr('Account') });
     const catField = el('div', { class: 'field' },
-      [el('label', { text: 'Category' }), catChips]);
+      [el('label', { text: tr('Category') }), catChips]);
     const noteField = el('div', { class: 'field' },
-      [el('label', { text: 'Note' }), note, suggest]);
+      [el('label', { text: tr('Note') }), note, suggest]);
     const toField = el('div', { class: 'field', style: 'display:none' },
-      [el('label', { text: 'To account' }), toChips]);
+      [el('label', { text: tr('To account') }), toChips]);
 
     /* Refunds. An income can say which expense it gives money back on; it then
        stops counting as income and comes off that expense instead (refunds.js). */
@@ -284,13 +284,13 @@ function openTxSheet(existing, preset) {
       const e = refundTarget();
       if (!e) {
         refundField.append(el('button', {
-          class: 'btn block ghost', text: '↩ It’s a refund of an expense ›',
+          class: 'btn block ghost', text: tr('↩ It’s a refund of an expense ›'),
           onclick: () => openRefundPickSheet(draft, CSV.parseAmount(amount.value) || 0, (exp) => {
             draft.refundOf = exp.id;
             if (exp.categoryId) { draft.categoryId = exp.categoryId; manualCat = true; }
             const c = DB.category(exp.categoryId);
             if (!note.value.trim()) {
-              note.value = draft.note = 'Refund · ' + (exp.note || (c ? c.name : 'expense'));
+              note.value = draft.note = tr('Refund · {what}', { what: exp.note || (c ? c.name : tr('expense')) });
             }
             if (!(CSV.parseAmount(amount.value) > 0)) {
               amount.value = refundRemaining(exp, draft.id).toFixed(2).replace('.', ',');
@@ -304,15 +304,15 @@ function openTxSheet(existing, preset) {
       }
       const c = DB.category(e.categoryId);
       refundField.append(
-        el('label', { text: 'Refund of' }),
+        el('label', { text: tr('Refund of') }),
         el('div', { class: 'refund-of' }, [
           el('button', { class: 'refund-of-main', onclick: () => openTxSheet(e) }, [
             el('span', { class: 'tx-title', text: (c ? c.icon + ' ' : '') +
-              (e.note || (c ? c.name : 'Expense')) }),
+              (e.note || (c ? c.name : tr('Expense'))) }),
             el('span', { class: 'tx-sub', text: U.fmtDate(e.date) + ' · ' + fmtEUR(e.amount) +
               (c ? ' · ' + c.name : '') })
           ]),
-          el('button', { class: 'btn small ghost', text: 'Unlink', onclick: () => {
+          el('button', { class: 'btn small ghost', text: tr('Unlink'), onclick: () => {
             delete draft.refundOf; drawRefund(); syncSeg();
           } })
         ]));
@@ -327,24 +327,24 @@ function openTxSheet(existing, preset) {
       if (refunds.length || left >= 0.01) {
         refundsBlock = el('div', { class: 'field refund-block' });
         if (refunds.length) {
-          refundsBlock.append(el('label', { text: 'Refunds' }));
+          refundsBlock.append(el('label', { text: tr('Refunds') }));
           refunds.forEach((r) => refundsBlock.append(el('button', {
             class: 'refund-of-main', onclick: () => openTxSheet(r)
           }, [
             el('span', { class: 'tx-title', text: '↩ ' + fmtEUR(r.amount) + ' · ' + U.fmtDate(r.date) }),
-            el('span', { class: 'tx-sub', text: (r.note || 'Refund') +
+            el('span', { class: 'tx-sub', text: (r.note || tr('Refund')) +
               (DB.account(r.accountId) ? ' · ' + DB.account(r.accountId).name : '') })
           ])));
         }
         if (left >= 0.01) {
           const c = DB.category(existing.categoryId);
           refundsBlock.append(el('button', {
-            class: 'btn block ghost', text: '↩ Record a refund', onclick: () => {
+            class: 'btn block ghost', text: tr('↩ Record a refund'), onclick: () => {
               api.close();
               openTxSheet(null, {
                 type: 'income', amount: left, date: U.todayISO(),
                 accountId: existing.accountId, categoryId: existing.categoryId,
-                note: 'Refund · ' + (existing.note || (c ? c.name : 'expense')),
+                note: tr('Refund · {what}', { what: existing.note || (c ? c.name : tr('expense')) }),
                 refundOf: existing.id
               });
             }
@@ -363,9 +363,9 @@ function openTxSheet(existing, preset) {
       const reason = budgetSkipReason(draft);
       budgetToggle.checked = !reason;
       budgetHint.textContent = !reason ? ''
-        : reason === 'category' ? 'This category is set to stay out of the daily budget.'
-        : reason === 'keyword' ? 'A keyword in the note keeps this out of the daily budget.'
-        : 'Kept out of the daily budget — it still counts everywhere else.';
+        : reason === 'category' ? tr('This category is set to stay out of the daily budget.')
+        : reason === 'keyword' ? tr('A keyword in the note keeps this out of the daily budget.')
+        : tr('Kept out of the daily budget — it still counts everywhere else.');
     };
     budgetToggle.addEventListener('change', () => {
       if (budgetToggle.checked) {
@@ -381,7 +381,7 @@ function openTxSheet(existing, preset) {
     note.addEventListener('input', syncBudgetToggle);
     const budgetField = el('div', { class: 'field' }, [
       el('label', { class: 'switch-row', style: 'display:flex' }, [
-        el('span', { class: 's-main', text: 'Counts toward the daily budget' }),
+        el('span', { class: 's-main', text: tr('Counts toward the daily budget') }),
         budgetToggle
       ]),
       budgetHint
@@ -403,7 +403,7 @@ function openTxSheet(existing, preset) {
             await DB.put('transactions', copy);
             await bumpChanges(1);
             api.close();
-            toastUndo('Added ' + fmtEUR(copy.amount), async () => {
+            toastUndo(tr('Added {amount}', { amount: fmtEUR(copy.amount) }), async () => {
               await DB.del('transactions', copy.id);
               await bumpChanges(1);
               render();
@@ -418,7 +418,7 @@ function openTxSheet(existing, preset) {
           ]));
         });
         body.append(el('div', { class: 'field' }, [
-          el('label', { text: 'Repeat a frequent one' }), chips
+          el('label', { text: tr('Repeat a frequent one') }), chips
         ]));
       }
     }
@@ -433,7 +433,7 @@ function openTxSheet(existing, preset) {
       noteField,
       budgetField,
       save,
-      refundsBlock
+      refundsBlock || ''     // append() would print a null as "null"
     );
     syncSeg();   // apply per-type field visibility now that fields exist
 
@@ -441,13 +441,13 @@ function openTxSheet(existing, preset) {
       body.append(
         el('div', { class: 'spacer' }),
         el('button', {
-          class: 'btn block danger', text: 'Delete transaction',
+          class: 'btn block danger', text: tr('Delete transaction'),
           onclick: async () => {
             const snapshot = { ...existing };
             await deleteTransactions([existing]);
             await bumpChanges(1);
             api.close();
-            toastUndo('Deleted', async () => {
+            toastUndo(tr('Deleted'), async () => {
               await restoreTransactions([snapshot]);
               await bumpChanges(1);
               render();

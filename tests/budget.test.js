@@ -2,10 +2,11 @@
    Runs the REAL budgetStatus / tripBudgetStatus / countsInBudget from js/app/. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 
-const baseCtx = vm.createContext({ console, Intl, Date, Math, Number, String, Array,
+const baseCtx = vm.createContext({ ...lang, console, Intl, Date, Math, Number, String, Array,
   Object, JSON, setTimeout, clearTimeout, isFinite, crypto: { randomUUID: () => 'x' },
   window: { matchMedia: () => ({ matches: false }) },
   document: { createElement: () => ({ style: {}, setAttribute() {}, appendChild() {},
@@ -36,7 +37,7 @@ function world({ today, budget, mode = 'daily', trips = [], txs = [], period }) 
   };
   const ui = { period: period || { type: 'month', y: Number(today.slice(0, 4)),
     m0: Number(today.slice(5, 7)) - 1 } };
-  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, Set,
+  const ctx = vm.createContext({ ...lang, console, Date, Math, Number, String, Array, Object, Map, Set,
     U, DB, ui, merchantKey: (s) => String(s || '').toUpperCase().split(/\s+/)[0] });
   vm.runInContext([
     require('./app-source').refundCore,

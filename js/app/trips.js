@@ -140,7 +140,7 @@ function tripTotals(trip) {
     dates and not already claimed by another trip; the ones near the trip come first,
     since a flight is usually bought within a few months of leaving. */
 function openTripAttachSheet(trip, onDone) {
-  openSheet('Travel & bookings', (body, api) => {
+  openSheet(tr('Travel & bookings'), (body, api) => {
     const saved = new Set(tripTagged(trip).map((t) => t.id));
     const chosen = new Set(saved);
     const inTrip = (iso) => iso >= trip.from && iso <= trip.to;
@@ -162,24 +162,24 @@ function openTripAttachSheet(trip, onDone) {
        starved the during-the-trip rows: with a long history the whole of it outranks
        them, so a ticket bought on the trip never reached the visible slice at all. */
     const groups = [
-      { key: 'attached', title: 'Attached',
+      { key: 'attached', title: tr('Attached'),
         rows: candidates.filter((t) => saved.has(t.id))
           .sort((a, b) => a.date.localeCompare(b.date)) },
-      { key: 'around', title: 'Around the trip',
+      { key: 'around', title: tr('Around the trip'),
         rows: candidates.filter((t) => !saved.has(t.id) && !inTrip(t.date))
           .sort((a, b) => dayGap(a.date) - dayGap(b.date)) },
-      { key: 'during', title: 'During the trip',
+      { key: 'during', title: tr('During the trip'),
         rows: candidates.filter((t) => !saved.has(t.id) && inTrip(t.date))
           .sort((a, b) => b.date.localeCompare(a.date)) }
     ];
 
     body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
-      'The cost of getting there and back. Anything paid before you left is added to ' +
+      tr('The cost of getting there and back. Anything paid before you left is added to ' +
       'what the trip cost and stays in the month you paid it; anything bought during ' +
-      'the trip already counts, and is listed here for the record.' }));
+      'the trip already counts, and is listed here for the record.') }));
 
     const search = el('input', { class: 'searchbox', type: 'search',
-      placeholder: 'Search by note, category or amount…', autocomplete: 'off' });
+      placeholder: tr('Search by note, category or amount…'), autocomplete: 'off' });
     const list = el('div');
     const count = el('div', { class: 'muted', style: 'margin:6px 0' });
 
@@ -203,10 +203,10 @@ function openTripAttachSheet(trip, onDone) {
         (q ? hits : hits.slice(0, PER_GROUP)).forEach((t) => row(t, list));
         if (!q && hits.length > PER_GROUP) {
           list.append(el('p', { class: 'muted', style: 'padding:4px 0', text:
-            '…and ' + (hits.length - PER_GROUP) + ' more — search to find them' }));
+            tr('…and {n} more — search to find them', { n: hits.length - PER_GROUP }) }));
         }
       });
-      if (!any) list.append(el('p', { class: 'muted', text: 'Nothing matches.' }));
+      if (!any) list.append(el('p', { class: 'muted', text: tr('Nothing matches.') }));
     };
     const row = (t, into) => {
         const c = DB.category(t.categoryId);
@@ -220,14 +220,14 @@ function openTripAttachSheet(trip, onDone) {
           el('span', { class: 'tx-icon', text: c ? c.icon : '🎫',
             style: 'background:' + U.tintOf(c ? c.color : 'blue') }),
           el('div', { class: 's-main' }, [
-            el('div', { text: t.note || (c ? c.name : 'Expense') }),
+            el('div', { text: t.note || (c ? c.name : tr('Expense')) }),
             el('div', { class: 's-sub muted', text:
               U.fmtDate(t.date, { day: 'numeric', month: 'short', year: 'numeric' }) +
               ' · ' + fmtEUR(t.amount) +
               (!inTrip(t.date) ? ''
                 : countsAsTripSpending(trip, t)
-                  ? ' · during the trip, already counted'
-                  : ' · during the trip, outside its budget') })
+                  ? ' · ' + tr('during the trip, already counted')
+                  : ' · ' + tr('during the trip, outside its budget')) })
           ]),
           cb
         ]));
@@ -236,19 +236,19 @@ function openTripAttachSheet(trip, onDone) {
        away from the tick that needed saving. The bar sticks to the bottom of the
        sheet instead, and only appears once there is actually something to save —
        including un-ticking everything, which is a change worth keeping too. */
-    const saveBtn = el('button', { class: 'btn primary', text: 'Save' });
+    const saveBtn = el('button', { class: 'btn primary', text: tr('Save') });
     const barText = el('div', { class: 'savebar-text' });
     const bar = el('div', { class: 'savebar' }, [barText, saveBtn]);
     const sync = () => {
       const sum = candidates.filter((t) => chosen.has(t.id))
         .reduce((s, t) => s + t.amount, 0);
       count.textContent = chosen.size
-        ? chosen.size + (chosen.size === 1 ? ' item · ' : ' items · ') + fmtEUR(sum)
-        : 'Nothing selected yet';
+        ? trn(chosen.size, '{n} item', '{n} items') + ' · ' + fmtEUR(sum)
+        : tr('Nothing selected yet');
       const dirty = chosen.size !== saved.size ||
         [...chosen].some((id) => !saved.has(id));
       api.setFooter(dirty ? bar : null);
-      barText.textContent = 'Unsaved changes';
+      barText.textContent = tr('Unsaved changes');
     };
     search.addEventListener('input', draw);
     draw();
@@ -273,7 +273,9 @@ function openTripAttachSheet(trip, onDone) {
         }
         api.close();
         if (onDone) onDone();
-        toast(chosen.size ? chosen.size + ' attached to ' + trip.name : 'Nothing attached');
+        toast(chosen.size
+          ? trn(chosen.size, '{n} attached to {trip}', '{n} attached to {trip}', { trip: trip.name })
+          : tr('Nothing attached'));
     } });
   }, { tall: true });
 }
@@ -344,7 +346,7 @@ function detectTrips() {
     const id = run.from + '_' + run.to;
     if (dismissed.includes(id)) return false;
     // Skip anything already covered by a saved trip
-    if (existing.some((tr) => run.from <= tr.to && run.to >= tr.from)) return false;
+    if (existing.some((x) => run.from <= x.to && run.to >= x.from)) return false;
     return true;
   }).map((run) => {
     const txs = expenses.filter((t) => t.date >= run.from && t.date <= run.to);
@@ -362,7 +364,7 @@ function statsTrips(root) {
 
   if (suggestions.length) {
     const sCard = el('div', { class: 'card' }, [
-      el('div', { class: 'card-head' }, [el('h2', { text: 'Looks like a trip' })])
+      el('div', { class: 'card-head' }, [el('h2', { text: tr('Looks like a trip') })])
     ]);
     suggestions.forEach((s) => {
       sCard.append(el('div', { class: 'sub-suggest' }, [
@@ -371,14 +373,15 @@ function statsTrips(root) {
             U.fmtDate(s.from, { day: 'numeric', month: 'short' }) + ' – ' +
             U.fmtDate(s.to, { day: 'numeric', month: 'short' }) }),
           el('div', { class: 'sub-sub', text:
-            fmtEUR(s.spent) + ' · ' + s.count + ' transactions · ' + s.places.join(', ') })
+            fmtEUR(s.spent) + ' · ' + trn(s.count, '{n} transaction', '{n} transactions') +
+            ' · ' + s.places.join(', ') })
         ]),
-        el('button', { class: 'btn small', text: 'No', onclick: async () => {
+        el('button', { class: 'btn small', text: tr('No'), onclick: async () => {
           const d = DB.state.meta.tripsDismissed || [];
           await DB.setMeta('tripsDismissed', [...new Set([...d, s.id])]);
           renderStats();
         } }),
-        el('button', { class: 'btn small primary', text: 'Save', onclick: () =>
+        el('button', { class: 'btn small primary', text: tr('Save'), onclick: () =>
           openTripSheet({ from: s.from, to: s.to, name: '' }) })
       ]));
     });
@@ -387,40 +390,40 @@ function statsTrips(root) {
 
   const card = el('div', { class: 'card' }, [
     el('div', { class: 'card-head' }, [
-      el('h2', { text: 'Trips' }),
-      el('button', { class: 'btn small', text: '+ New', onclick: () => openTripSheet(null) })
+      el('h2', { text: tr('Trips') }),
+      el('button', { class: 'btn small', text: tr('+ New|trip'), onclick: () => openTripSheet(null) })
     ])
   ]);
   if (!saved.length) {
     card.append(el('div', { class: 'empty', html:
-      '<span class="big">✈️</span>No trips yet — save one to track a holiday separately' }));
+      '<span class="big">✈️</span>' + tr('No trips yet — save one to track a holiday separately') }));
   } else {
-    saved.forEach((tr) => {
-      const t = tripTotals(tr);
-      card.append(el('button', { class: 'trip-row', onclick: () => openTripDetail(tr) }, [
-        el('span', { class: 'trip-emoji', text: tr.emoji || '✈️' }),
+    saved.forEach((trip) => {
+      const t = tripTotals(trip);
+      card.append(el('button', { class: 'trip-row', onclick: () => openTripDetail(trip) }, [
+        el('span', { class: 'trip-emoji', text: trip.emoji || '✈️' }),
         el('div', { class: 'trip-main' }, [
-          el('div', { class: 'trip-name', text: tr.name }),
+          el('div', { class: 'trip-name', text: trip.name }),
           el('div', { class: 'trip-sub', text:
-            U.fmtDate(tr.from, { day: 'numeric', month: 'short' }) + ' – ' +
-            U.fmtDate(tr.to, { day: 'numeric', month: 'short', year: 'numeric' }) +
-            ' · ' + t.days + ' days' })
+            U.fmtDate(trip.from, { day: 'numeric', month: 'short' }) + ' – ' +
+            U.fmtDate(trip.to, { day: 'numeric', month: 'short', year: 'numeric' }) +
+            ' · ' + trn(t.days, '{n} day', '{n} days') })
         ]),
         el('div', { class: 'trip-right' }, [
           // What the trip cost, booked-ahead included — matches the sheet's headline.
           // Mixed currencies can only be added in euro, so fall back to it.
           el('div', { class: 'trip-amt',
-            text: t.ahead > 0 ? fmtEUR(t.total) : fmtTripMoney(tr, t.spent) }),
-          tr.budget ? el('div', { class: 'trip-bud ' +
-            (t.spent > tr.budget ? 'neg' : 'muted'),
-            text: 'of ' + fmtTripMoney(tr, tr.budget) }) : null
+            text: t.ahead > 0 ? fmtEUR(t.total) : fmtTripMoney(trip, t.spent) }),
+          trip.budget ? el('div', { class: 'trip-bud ' +
+            (t.spent > trip.budget ? 'neg' : 'muted'),
+            text: tr('of {amount}', { amount: fmtTripMoney(trip, trip.budget) }) }) : null
         ]),
         el('span', { class: 's-chev', text: '›' })
       ]));
     });
-    const grand = saved.reduce((s, tr) => s + tripTotals(tr).total, 0);
+    const grand = saved.reduce((s, trip) => s + tripTotals(trip).total, 0);
     card.append(el('p', { class: 'muted', style: 'margin-top:10px;text-align:right', text:
-      'Total across trips: ' + fmtEUR(grand) }));
+      tr('Total across trips: {amount}', { amount: fmtEUR(grand) }) }));
   }
   root.append(card);
 }
@@ -429,15 +432,15 @@ function openTripSheet(preset) {
   const existing = preset && preset.id ? preset : null;
   const draft = Object.assign({ id: null, name: '', emoji: '✈️', from: U.todayISO(),
     to: U.todayISO() }, preset || {});
-  openSheet(existing ? 'Edit trip' : 'New trip', (body, api) => {
-    const name = el('input', { type: 'text', placeholder: 'e.g. Lyon', value: draft.name });
+  openSheet(existing ? tr('Edit trip') : tr('New trip'), (body, api) => {
+    const name = el('input', { type: 'text', placeholder: tr('e.g. Lyon'), value: draft.name });
     const from = el('input', { type: 'date', value: draft.from });
     const to = el('input', { type: 'date', value: draft.to });
     const emojiWrap = el('div');   // the picker brings its own grid
     // Same freedom as categories: the eight are shortcuts, not the whole menu
     const EMOJIS = ['✈️', '🚆', '🏖️', '⛰️', '🏙️', '🎪', '🎿', '🚗'];
     emojiWrap.append(emojiPicker(draft.emoji, EMOJIS, (e) => { draft.emoji = e; }));
-    const budget = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'No budget',
+    const budget = el('input', { type: 'text', inputmode: 'decimal', placeholder: tr('No budget'),
       value: draft.budget ? String(draft.budget).replace('.', ',') : '' });
     const cur = el('input', { type: 'text', placeholder: 'EUR', maxlength: '3',
       autocapitalize: 'characters', value: draft.currency || '' });
@@ -453,7 +456,7 @@ function openTripSheet(preset) {
     const bPerEur = el('button', {});
     const bPerUnit = el('button', {});
     const rateHint = el('div', { class: 'note-suggest' });
-    const rateLabel = el('label', { text: 'Exchange rate' });
+    const rateLabel = el('label', { text: tr('Exchange rate') });
 
     const canonicalRate = () => {
       const v = U.parseRate(rate.value);
@@ -470,7 +473,7 @@ function openTripSheet(preset) {
       rateHint.textContent = r
         ? '100 ' + code + ' ≈ ' + fmtEUR(100 * r) + '  ·  10 € ≈ ' +
           U.fmtCur(10 / r, code === 'XXX' ? null : code)
-        : 'Enter the rate you see on the board.';
+        : tr('Enter the rate you see on the board.');
     };
     bPerEur.addEventListener('click', () => {
       const r = canonicalRate();
@@ -491,38 +494,39 @@ function openTripSheet(preset) {
     const preview = el('p', { class: 'muted', style: 'margin-bottom:12px' });
     const updatePreview = () => {
       const t = tripTotals({ from: from.value, to: to.value });
-      preview.textContent = t.txs.length + ' transactions in range · ' + fmtEUR(t.spent);
+      preview.textContent = trn(t.txs.length, '{n} transaction in range', '{n} transactions in range') +
+        ' · ' + fmtEUR(t.spent);
     };
     from.addEventListener('change', updatePreview);
     to.addEventListener('change', updatePreview);
     updatePreview();
 
     body.append(
-      el('div', { class: 'field' }, [el('label', { text: 'Name' }), name]),
-      el('div', { class: 'field' }, [el('label', { text: 'Icon' }), emojiWrap]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Name') }), name]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Icon') }), emojiWrap]),
       el('div', { class: 'field-row' }, [
-        el('div', { class: 'field' }, [el('label', { text: 'From' }), from]),
-        el('div', { class: 'field' }, [el('label', { text: 'To' }), to])
+        el('div', { class: 'field' }, [el('label', { text: tr('From') }), from]),
+        el('div', { class: 'field' }, [el('label', { text: tr('To') }), to])
       ]),
-      el('div', { class: 'field' }, [el('label', { text: 'Currency' }), cur]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Currency') }), cur]),
       el('div', { class: 'field' }, [rateLabel, dirSeg, rate, rateHint]),
       el('div', { class: 'field' }, [
-        el('label', { text: 'Trip budget (€, optional)' }), budget,
+        el('label', { text: tr('Trip budget (€, optional)') }), budget,
         el('div', { class: 'note-suggest', text:
-          'With a budget set, this trip spends from its own pot instead of your monthly ' +
-          'budget. Subscriptions charged during the trip still count as normal.' })
+          tr('With a budget set, this trip spends from its own pot instead of your monthly ' +
+          'budget. Subscriptions charged during the trip still count as normal.') })
       ]),
       preview,
-      el('button', { class: 'btn block primary', text: existing ? 'Save changes' : 'Save trip',
+      el('button', { class: 'btn block primary', text: existing ? tr('Save changes') : tr('Save trip'),
         onclick: async () => {
-          if (!name.value.trim()) return toast('Name the trip');
-          if (!from.value || !to.value || from.value > to.value) return toast('Invalid dates');
+          if (!name.value.trim()) return toast(tr('Name the trip'));
+          if (!from.value || !to.value || from.value > to.value) return toast(tr('Invalid dates'));
           const list = (DB.state.meta.trips || []).filter((x) => x.id !== draft.id);
           const bud = CSV.parseAmount(budget.value);
           const code = (cur.value || '').toUpperCase().trim();
           const rt = canonicalRate();
           if (code && code !== 'EUR' && (!rt || rt <= 0)) {
-            return toast('Enter the rate for ' + code);
+            return toast(tr('Enter the rate for {currency}', { currency: code }));
           }
           const saved = {
             id: draft.id || U.uid(), name: name.value.trim(), emoji: draft.emoji,
@@ -538,15 +542,15 @@ function openTripSheet(preset) {
             Math.abs(existing.rate - saved.rate) > 1e-9;
           api.close();
           if (rateChanged) await offerRecompute(saved);
-          toast('Trip saved'); renderStats();
+          toast(tr('Trip saved')); renderStats();
         } })
     );
     if (existing) {
       body.append(el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block danger', text: 'Delete trip', onclick: async () => {
+        el('button', { class: 'btn block danger', text: tr('Delete trip'), onclick: async () => {
           const list = (DB.state.meta.trips || []).filter((x) => x.id !== draft.id);
           await DB.setMeta('trips', list);
-          api.close(); toast('Trip deleted'); renderStats();
+          api.close(); toast(tr('Trip deleted')); renderStats();
         } }));
     }
   });
@@ -558,16 +562,18 @@ async function offerRecompute(trip) {
     (t) => t.origCurrency === trip.currency && t.date >= trip.from && t.date <= trip.to);
   if (!affected.length) return;
   const ok = await confirmSheet(
-    `Recalculate ${affected.length} transaction${affected.length === 1 ? '' : 's'} entered in ` +
-    `${trip.currency} at the new rate (1 ${trip.currency} = ${fmtEUR(trip.rate)})?`,
-    'Recalculate', false);
+    trn(affected.length,
+      'Recalculate {n} transaction entered in {currency} at the new rate (1 {currency} = {rate})?',
+      'Recalculate {n} transactions entered in {currency} at the new rate (1 {currency} = {rate})?',
+      { currency: trip.currency, rate: fmtEUR(trip.rate) }),
+    tr('Recalculate'), false);
   if (!ok) return;
   const upd = affected.map((t) => ({
     ...t, rate: trip.rate, amount: Math.round(t.origAmount * trip.rate * 100) / 100
   }));
   await DB.bulkPut('transactions', upd);
   await bumpChanges(upd.length);
-  toast(upd.length + ' amounts updated');
+  toast(trn(upd.length, '{n} amount updated', '{n} amounts updated'));
   render();
 }
 
@@ -585,34 +591,35 @@ function openTripDetail(trip) {
     ];
     if (hasAhead) {
       headLines.push(el('div', { class: 'muted', text:
-        fmtTripMoney(trip, t.spent) + (tripHasFx(trip) ? ' (≈ ' + fmtEUR(t.spent) + ')' : '') +
-        ' on the trip · + ' + fmtEUR(t.ahead) + ' booked ahead' }));
+        tr('{spent} on the trip · + {ahead} booked ahead',
+          { spent: fmtTripBoth(trip, t.spent), ahead: fmtEUR(t.ahead) }) }));
     }
     headLines.push(el('div', { class: 'muted', text:
       (tripHasFx(trip) && !hasAhead ? '≈ ' + fmtEUR(t.spent) + ' · ' : '') +
-      t.days + ' days · ' + fmtTripMoney(trip, t.perDay) + ' per day' }));
+      trn(t.days, '{n} day', '{n} days') + ' · ' +
+      tr('{amount} per day', { amount: fmtTripMoney(trip, t.perDay) }) }));
     body.append(el('div', { class: 'cat-detail-head' }, headLines));
     const tb = tripBudgetStatus(trip);
     if (tb) {
       body.append(el('div', { class: 'catbudget' }, [
         el('div', { class: 'budget-line' }, [
-          el('span', { text: 'Trip budget' }),
+          el('span', { text: tr('Trip budget') }),
           el('span', { class: tb.over ? 'neg' : 'pos',
             text: fmtTripMoney(trip, tb.spent) + ' / ' + fmtTripMoney(trip, tb.budget) })
         ]),
         meter(tb.spent, tb.budget),
         el('div', { class: 'muted', style: 'margin-top:6px', text: tb.over
-          ? fmtTripBoth(trip, -tb.remaining) + ' over'
-          : fmtTripBoth(trip, tb.remaining) + ' left' + (tb.active && tb.daysLeft
-              ? ' · ' + fmtTripMoney(trip, tb.todayAllowance) + ' for today' : '') })
+          ? tr('{amount} over', { amount: fmtTripBoth(trip, -tb.remaining) })
+          : tr('{amount} left', { amount: fmtTripBoth(trip, tb.remaining) }) + (tb.active && tb.daysLeft
+              ? ' · ' + tr('{amount} for today', { amount: fmtTripMoney(trip, tb.todayAllowance) }) : '') })
       ]));
     }
     body.append(el('button', { class: 'btn block ghost', style: 'margin-bottom:12px',
-      text: 'Edit trip', onclick: () => openTripSheet(trip) }));
+      text: tr('Edit trip'), onclick: () => openTripSheet(trip) }));
     if (trip.currency && trip.rate) {
       body.append(el('p', { class: 'muted', style: 'margin-bottom:10px', text:
-        'Amounts converted at 1 ' + trip.currency + ' = ' + fmtEUR(trip.rate) +
-        ' · ' + U.fmtCur(t.spent / trip.rate, trip.currency) + ' spent locally' }));
+        tr('Amounts converted at 1 {currency} = {rate} · {local} spent locally', { currency: trip.currency,
+          rate: fmtEUR(trip.rate), local: U.fmtCur(t.spent / trip.rate, trip.currency) }) }));
     }
 
     /* Booked-ahead costs sit apart from the charts on purpose: a flight bought in
@@ -627,8 +634,8 @@ function openTripDetail(trip) {
         const aheadSum = tripBookedAhead(trip).reduce((s, x) => s + x.amount, 0);
         const duringSum = sum - aheadSum;
         ahead.append(el('div', { class: 'card-head' }, [
-          el('h2', { text: 'Travel & bookings' }),
-          el('button', { class: 'btn small', text: '+ Add',
+          el('h2', { text: tr('Travel & bookings') }),
+          el('button', { class: 'btn small', text: tr('+ Add'),
             onclick: () => openTripAttachSheet(trip, () => {
               drawAhead();
               render();                 // totals above this card moved too
@@ -636,9 +643,9 @@ function openTripDetail(trip) {
         ]));
         if (!list.length) {
           ahead.append(el('p', { class: 'muted', style: 'line-height:1.5', text:
-            'Flights, hotels, insurance, the bus home — the cost of getting there and ' +
+            tr('Flights, hotels, insurance, the bus home — the cost of getting there and ' +
             'back. Anything paid before you left is added to what the trip cost, and ' +
-            'stays in the month you actually paid it.' }));
+            'stays in the month you actually paid it.') }));
           return;
         }
         list.forEach((x) => {
@@ -647,16 +654,16 @@ function openTripDetail(trip) {
             el('span', { class: 'tx-icon', text: c ? c.icon : '🎫',
               style: 'background:' + U.tintOf(c ? c.color : 'blue') }),
             el('div', { class: 'ahead-main' }, [
-              el('div', { class: 'ahead-name', text: x.note || (c ? c.name : 'Expense') }),
+              el('div', { class: 'ahead-name', text: x.note || (c ? c.name : tr('Expense')) }),
               el('div', { class: 'ahead-sub muted', text:
                 U.fmtDate(x.date, { day: 'numeric', month: 'short', year: 'numeric' }) +
-                ' · ' + (x.date < trip.from || x.date > trip.to ? 'booked ahead'
-                  : countsAsTripSpending(trip, x) ? 'during the trip'
-                  : 'during the trip · outside its budget') })
+                ' · ' + (x.date < trip.from || x.date > trip.to ? tr('booked ahead')
+                  : countsAsTripSpending(trip, x) ? tr('during the trip')
+                  : tr('during the trip · outside its budget')) })
             ]),
             // Always euro: these were paid at home, not at the trip's rate
             el('div', { class: 'ahead-amt', text: fmtEUR(x.amount) }),
-            el('button', { class: 'btn small ghost', text: '✕', 'aria-label': 'Remove',
+            el('button', { class: 'btn small ghost', text: '✕', 'aria-label': tr('Remove'),
               onclick: async () => {
                 const next = Object.assign({}, x); delete next.tripId;
                 await DB.put('transactions', next);
@@ -665,19 +672,18 @@ function openTripDetail(trip) {
           ]));
         });
         ahead.append(el('div', { class: 'budget-line', style: 'margin-top:8px' }, [
-          el('span', { class: 'muted', text: list.length +
-            (list.length === 1 ? ' item' : ' items') }),
+          el('span', { class: 'muted', text: trn(list.length, '{n} item', '{n} items') }),
           el('span', { text: fmtEUR(sum) })
         ]));
         /* Two kinds sit in this list and they reach the total differently, so say
            which is which rather than leaving the arithmetic unexplained. */
         ahead.append(el('p', { class: 'muted', style: 'margin-top:6px;line-height:1.5',
           text: duringSum > 0.005
-            ? fmtEUR(aheadSum) + ' was paid before the trip and is added to its total, ' +
-              'outside the trip budget. ' + fmtEUR(duringSum) + ' was spent during the ' +
-              'trip and already counts in both.'
-            : 'Counted in the trip total, not in the trip budget — this money already ' +
-              'came out of the month you paid it.' }));
+            ? tr('{ahead} was paid before the trip and is added to its total, outside the trip ' +
+              'budget. {during} was spent during the trip and already counts in both.',
+              { ahead: fmtEUR(aheadSum), during: fmtEUR(duringSum) })
+            : tr('Counted in the trip total, not in the trip budget — this money already ' +
+              'came out of the month you paid it.') }));
       };
       drawAhead();
       body.append(ahead);
@@ -685,14 +691,14 @@ function openTripDetail(trip) {
 
     tripCharts(body, trip);
 
-    body.append(el('div', { class: 'sub-title', style: 'margin-top:16px', text: 'Places' }));
+    body.append(el('div', { class: 'sub-title', style: 'margin-top:16px', text: tr('Places') }));
     const rg = { from: trip.from, to: trip.to, label: trip.name };
     groups.forEach((g) => {
       body.append(el('button', { class: 'place-row',
         onclick: () => openMerchantDetail(g, rg) }, [
         el('div', { class: 'place-main' }, [
           el('div', { class: 'place-name', text: g.label }),
-          el('div', { class: 'place-count', text: g.count + (g.count === 1 ? ' charge' : ' charges') })
+          el('div', { class: 'place-count', text: trn(g.count, '{n} charge', '{n} charges') })
         ]),
         el('div', { class: 'place-total', text: fmtTripMoney(trip, g.total) }),
         el('span', { class: 'catbar-chev', text: '›' })
@@ -713,7 +719,7 @@ function tripCharts(body, trip) {
       !isProtectedRecurring(t) && !isMonthlyTotal(t) && !budgetSkipReason(t));
   if (!exp.length) {
     body.append(el('div', { class: 'empty', html:
-      '<span class="big">🧳</span>No spending recorded on this trip yet' }));
+      '<span class="big">🧳</span>' + tr('No spending recorded on this trip yet') }));
     return;
   }
   /* Spending inside the dates that isn't travel. Reported below rather than simply
@@ -747,18 +753,18 @@ function tripCharts(body, trip) {
   const perDay = loc(total) / days.length;
   const dayCard = el('div', { class: 'card' }, [
     el('div', { class: 'card-head' }, [
-      el('h2', { text: 'Day by day' }),
-      el('span', { class: 'muted', text: fmtL(perDay) + ' avg' })
+      el('h2', { text: tr('Day by day') }),
+      el('span', { class: 'muted', text: tr('{amount} avg', { amount: fmtL(perDay) }) })
     ])
   ]);
   const dayWrap = el('div', { class: 'chart-wrap' });
   dayCard.append(dayWrap, el('div', { class: 'trend-cap muted',
-    text: 'Day 1 to ' + days.length + ' · tap a day to see what you bought.' }));
+    text: tr('Day 1 to {n} · tap a day to see what you bought.', { n: days.length }) }));
   body.append(dayCard);
   requestAnimationFrame(() => Charts.bars(dayWrap, dayData, {
     color: U.colorOf('blue'), formatValue: fmtL,
     refLine: trip.budget > 0 ? loc(trip.budget / days.length) : null,
-    refLabel: trip.budget > 0 ? 'daily pace' : '',
+    refLabel: trip.budget > 0 ? tr('daily pace') : '',
     onBar: (d) => openDayDetail(d.iso)
   }));
 
@@ -768,19 +774,19 @@ function tripCharts(body, trip) {
   const ranked = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
   let items = ranked.map(([id, value]) => {
     const c = DB.category(id);
-    return { id, value, label: c ? c.name : 'Uncategorized',
+    return { id, value, label: c ? c.name : tr('Uncategorized'),
       color: U.colorOf(c ? c.color : 'blue') };
   });
   if (items.length > 7) {
     const rest = items.slice(6);
     items = items.slice(0, 6);
     items.push({ id: '__other', value: rest.reduce((s, d) => s + d.value, 0),
-      label: 'Other', color: '#898781' });
+      label: tr('Other|categories'), color: '#898781' });
   }
   const catCard = el('div', { class: 'card' }, [
     el('div', { class: 'card-head' }, [
-      el('h2', { text: 'Where it went' }),
-      el('span', { class: 'muted', text: byCat.size + (byCat.size === 1 ? ' category' : ' categories') })
+      el('h2', { text: tr('Where it went') }),
+      el('span', { class: 'muted', text: trn(byCat.size, '{n} category', '{n} categories') })
     ])
   ]);
   const donutWrap = el('div', { class: 'chart-wrap' });
@@ -795,7 +801,7 @@ function tripCharts(body, trip) {
         style: 'background:' + U.tintOf(c ? c.color : 'blue') }),
       el('div', { class: 'catbar-main' }, [
         el('div', { class: 'catbar-top' }, [
-          el('span', { class: 'catbar-name', text: c ? c.name : 'Uncategorized' }),
+          el('span', { class: 'catbar-name', text: c ? c.name : tr('Uncategorized') }),
           el('span', { class: 'catbar-val', text: fmtL(loc(value)) })
         ]),
         el('div', { class: 'catbar-track' }, [
@@ -811,7 +817,7 @@ function tripCharts(body, trip) {
   body.append(catCard);
   requestAnimationFrame(() => Charts.donut(donutWrap,
     items.map((d) => ({ id: d.id, label: d.label, value: d.value, color: d.color })),
-    { centerLabel: 'Spent', centerValue: fmtL(loc(total)) }));
+    { centerLabel: tr('Spent'), centerValue: fmtL(loc(total)) }));
 
   // ---- Pace against the budget ----
   if (trip.budget > 0) {
@@ -820,43 +826,44 @@ function tripCharts(body, trip) {
     for (let i = 0; i < days.length; i++) {
       if (days[i] > today) break;              // an unfinished trip stops at today
       acc += byDay.get(days[i]) || 0;
-      pts.push({ tick: String(i + 1), label: 'Day ' + (i + 1),
+      pts.push({ tick: String(i + 1), label: tr('Day {n}', { n: i + 1 }),
         value: Math.round(loc(acc) * 100) / 100 });
     }
     if (pts.length) {
-      const straight = days.map((iso, i) => ({ tick: String(i + 1), label: 'Day ' + (i + 1),
+      const straight = days.map((iso, i) => ({ tick: String(i + 1), label: tr('Day {n}', { n: i + 1 }),
         value: Math.round(loc(trip.budget / days.length) * (i + 1) * 100) / 100 }));
       const paceCard = el('div', { class: 'card' }, [
         el('div', { class: 'card-head' }, [
-          el('h2', { text: 'Pace' }),
-          el('span', { class: 'muted', text: 'day ' + pts.length + ' of ' + days.length })
+          el('h2', { text: tr('Pace') }),
+          el('span', { class: 'muted', text: tr('day {n} of {total}', { n: pts.length, total: days.length }) })
         ]),
         el('div', { class: 'legend-inline' }, [
-          legendKey(U.colorOf('blue'), 'Spent'),
-          legendKey(U.colorOf('red'), 'On budget')
+          legendKey(U.colorOf('blue'), tr('Spent')),
+          legendKey(U.colorOf('red'), tr('On budget'))
         ])
       ]);
       const paceWrap = el('div', { class: 'chart-wrap' });
       const gap = pts[pts.length - 1].value - straight[pts.length - 1].value;
       paceCard.append(paceWrap, el('div', { class: 'trend-cap' }, [
-        el('span', { class: gap > 0 ? 'neg' : 'pos',
-          text: fmtL(Math.abs(gap)) + (gap > 0 ? ' ahead of ' : ' behind ') }),
-        el('span', { class: 'muted', text: 'an even spend by day ' + pts.length + '.' })
+        el('span', { class: gap > 0 ? 'neg' : 'pos', text: gap > 0
+          ? tr('{amount} ahead of', { amount: fmtL(gap) }) + ' '
+          : tr('{amount} behind', { amount: fmtL(-gap) }) + ' ' }),
+        el('span', { class: 'muted', text: tr('an even spend by day {n}.', { n: pts.length }) })
       ]));
       body.append(paceCard);
       requestAnimationFrame(() => Charts.multiLine(paceWrap, [
-        { label: 'Spent', color: U.colorOf('blue'), points: pts },
-        { label: 'On budget', color: U.colorOf('red'), dash: true, points: straight }
+        { label: tr('Spent'), color: U.colorOf('blue'), points: pts },
+        { label: tr('On budget'), color: U.colorOf('red'), dash: true, points: straight }
       ], { formatValue: fmtL }));
     }
   }
 
   if (skipped > 0) {
     body.append(el('p', { class: 'muted', style: 'margin-top:10px;line-height:1.5', text:
-      'Not counted as travel: ' +
-      [skippedSubs > 0 ? fmtEUR(skippedSubs) + ' of confirmed subscriptions' : null,
-       skippedBudget > 0 ? fmtEUR(skippedBudget) + ' you kept out of the budget' : null]
-        .filter(Boolean).join(' and ') +
-      ', charged during these dates but part of normal life rather than the trip.' }));
+      tr('Not counted as travel: {what}, charged during these dates but part of normal life ' +
+        'rather than the trip.', { what:
+        [skippedSubs > 0 ? tr('{amount} of confirmed subscriptions', { amount: fmtEUR(skippedSubs) }) : null,
+         skippedBudget > 0 ? tr('{amount} you kept out of the budget', { amount: fmtEUR(skippedBudget) }) : null]
+          .filter(Boolean).join(tr(' and ')) }) }));
   }
 }

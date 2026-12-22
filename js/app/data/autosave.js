@@ -63,7 +63,8 @@ function buildBackupPayload() {
       blocks: m.blocks || null,
       withdrawalSettings: m.withdrawalSettings || null,
       privacy: m.privacy || null,
-      exportNaming: m.exportNaming || null
+      exportNaming: m.exportNaming || null,
+      language: m.language || null
     }
   };
 }
@@ -126,21 +127,21 @@ async function writeLinkedFile(json) {
 }
 
 async function linkBackupFile() {
-  if (!fsSupported()) return toast('This browser can’t write files automatically');
+  if (!fsSupported()) return toast(tr('This browser can’t write files automatically'));
   try {
     const handle = await window.showSaveFilePicker({
       suggestedName: 'expense-tracker-backup.json',
-      types: [{ description: 'JSON backup', accept: { 'application/json': ['.json'] } }]
+      types: [{ description: tr('JSON backup'), accept: { 'application/json': ['.json'] } }]
     });
     fileHandle = handle;
     await DB.setMeta('autosaveFile', { name: handle.name, linkedAt: Date.now() });
     await DB.setMeta('autosaveFileHandle', handle);   // structured-cloneable in IDB
     lastSnapshotHash = null;                          // force an immediate write
     await runAutosave('link');
-    toast('Auto-saving to ' + handle.name);
+    toast(tr('Auto-saving to {file}', { file: handle.name }));
     renderSettings();
   } catch (e) {
-    if (e && e.name !== 'AbortError') toast('Could not link that file');
+    if (e && e.name !== 'AbortError') toast(tr('Could not link that file'));
   }
 }
 
@@ -148,7 +149,7 @@ async function unlinkBackupFile() {
   fileHandle = null;
   await DB.setMeta('autosaveFile', null);
   await DB.setMeta('autosaveFileHandle', null);
-  toast('Auto-save file unlinked');
+  toast(tr('Auto-save file unlinked'));
   renderSettings();
 }
 
@@ -172,28 +173,28 @@ async function reauthorizeFile() {
       fileHandle = stored;
       lastSnapshotHash = null;
       await runAutosave('reauth');
-      toast('Auto-save re-enabled');
+      toast(tr('Auto-save re-enabled'));
       renderSettings();
     } else {
-      toast('Permission denied');
+      toast(tr('Permission denied'));
     }
-  } catch { toast('Could not re-enable auto-save'); }
+  } catch { toast(tr('Could not re-enable auto-save')); }
 }
 
 /* ---- Restore ---- */
 
 function openSnapshotsSheet() {
-  openSheet('Automatic snapshots', async (body, api) => {
+  openSheet(tr('Automatic snapshots'), async (body, api) => {
     body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
-      'Saved automatically on this device after changes and when you close the app. ' +
-      'They protect against mistakes — but not against losing the phone, so keep exporting files too.' }));
+      tr('Saved automatically on this device after changes and when you close the app. ' +
+      'They protect against mistakes — but not against losing the phone, so keep exporting files too.') }));
     const list = el('div');
     body.append(list);
     const draw = async () => {
       const snaps = await DB.listSnapshots();
       list.innerHTML = '';
       if (!snaps.length) {
-        list.append(el('div', { class: 'empty', html: '<span class="big">🕘</span>No snapshots yet' }));
+        list.append(el('div', { class: 'empty', html: '<span class="big">🕘</span>' + tr('No snapshots yet') }));
         return;
       }
       snaps.forEach((s) => {
@@ -204,27 +205,27 @@ function openSnapshotsSheet() {
               when.toLocaleDateString('it-IT') + ' ' +
               when.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) }),
             el('div', { class: 'snap-sub', text:
-              s.counts.transactions + ' transactions · ' + Math.round(s.size / 1024) + ' KB' })
+              trn(s.counts.transactions, '{n} transaction', '{n} transactions') +
+              ' · ' + Math.round(s.size / 1024) + ' KB' })
           ]),
-          el('button', { class: 'btn small ghost', text: 'Save', onclick: () => {
+          el('button', { class: 'btn small ghost', text: tr('Save'), onclick: () => {
             U.download('expense-tracker-' +
               new Date(s.at).toISOString().slice(0, 10) + '.json', s.data, 'application/json');
           } }),
-          el('button', { class: 'btn small', text: 'Restore', onclick: async () => {
+          el('button', { class: 'btn small', text: tr('Restore'), onclick: async () => {
             let data;
-            try { data = JSON.parse(s.data); } catch { return toast('Snapshot unreadable'); }
+            try { data = JSON.parse(s.data); } catch { return toast(tr('Snapshot unreadable')); }
             if (!(await confirmSheet(
-              `Restore the snapshot from ${when.toLocaleString('it-IT')}? ` +
-              `It replaces the current data (${DB.state.transactions.length} transactions) ` +
-              `with ${s.counts.transactions}. A new snapshot of the current state is taken first.`,
-              'Restore', true))) return;
+              tr('Restore the snapshot from {date}? It replaces the current data ({now} transactions) ' +
+                'with {then}. A new snapshot of the current state is taken first.',
+                { date: when.toLocaleString('it-IT'), now: DB.state.transactions.length, then: s.counts.transactions }),
+              tr('Restore'), true))) return;
             await runAutosave('pre-restore');     // safety net before overwriting
-            await DB.replaceAll(data);
-            await repairData();
+            await restoreAll(data);
             focusLatestData();
             lastSnapshotHash = null;
             api.close();
-            toast('Snapshot restored');
+            toast(tr('Snapshot restored'));
             render();
           } })
         ]));

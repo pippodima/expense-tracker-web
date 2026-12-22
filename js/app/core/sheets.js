@@ -8,7 +8,7 @@ function openSheet(title, build, opts) {
   const backdrop = el('div', { class: 'sheet-backdrop', style: `z-index:${z}` });
   const head = el('div', { class: 'sheet-head' }, [
     el('h2', { text: title }),
-    el('button', { class: 'btn small ghost', text: 'Close' })
+    el('button', { class: 'btn small ghost', text: tr('Close') })
   ]);
   const body = el('div', { class: 'sheet-body' });
   /* A sibling of the scrolling body, not a sticky child of it: a sticky footer still
@@ -116,16 +116,16 @@ function enableDragClose(sheet, backdrop, body, handles, close) {
 
 function confirmSheet(message, confirmLabel, danger) {
   return new Promise((resolve) => {
-    const api = openSheet('Are you sure?', (body) => {
+    const api = openSheet(tr('Are you sure?'), (body) => {
       body.append(
         el('p', { text: message, style: 'padding:4px 2px 18px;line-height:1.5' }),
         el('button', {
           class: 'btn block ' + (danger ? 'danger' : 'primary'),
-          text: confirmLabel || 'Confirm',
+          text: confirmLabel || tr('Confirm'),
           onclick: () => { done(true); }
         }),
         el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block', text: 'Cancel', onclick: () => done(false) })
+        el('button', { class: 'btn block', text: tr('Cancel'), onclick: () => done(false) })
       );
       function done(v) { api.close(); resolve(v); }
     });

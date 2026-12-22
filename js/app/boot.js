@@ -4,7 +4,9 @@
 /* ======================= Boot ======================= */
 
 async function boot() {
+  applyLanguage();                    // the phone's language, so a new install starts in it
   await DB.init();
+  applyLanguage(DB.state.meta.language);
   await repairData();  // heal any raw/mis-imported records before first render
   focusLatestData();   // don't open onto an empty current month when data is elsewhere
 

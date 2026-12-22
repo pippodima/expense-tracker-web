@@ -44,7 +44,7 @@ function statsTrends(root) {
   const wseg = el('div', { class: 'seg seg-4', style: 'margin-bottom:12px' });
   [6, 12, 24].forEach((n) => {
     wseg.append(el('button', {
-      class: ui.stats.trendWindow === n ? 'active' : '', text: n + ' months',
+      class: ui.stats.trendWindow === n ? 'active' : '', text: tr('{n} months', { n }),
       onclick: () => { ui.stats.trendWindow = n; renderStats(); }
     }));
   });
@@ -55,10 +55,10 @@ function statsTrends(root) {
     // with it showing, the big empty state would only push it down the screen
     const showYear = !blockPrefs('stats-trends').hidden.year;
     root.append(showYear
-      ? el('p', { class: 'muted chart-note solo', text: 'No spending in the last ' + months.length +
-        ' months. The year below can step back to earlier years.' })
+      ? el('p', { class: 'muted chart-note solo', text: tr('No spending in the last {n} months. ' +
+        'The year below can step back to earlier years.', { n: months.length }) })
       : el('div', { class: 'empty', html:
-        '<span class="big">📈</span>No spending in the last ' + months.length + ' months' }));
+        '<span class="big">📈</span>' + tr('No spending in the last {n} months', { n: months.length }) }));
     if (showYear) root.append(yearCard());
     return;
   }
@@ -76,7 +76,7 @@ function statsTrends(root) {
   });
   const sum = (a) => a.reduce((s, v) => s + v, 0);
   const ranked = [...perCat.entries()].sort((a, b) => sum(b[1]) - sum(a[1]));
-  const catName = (id) => { const c = DB.category(id); return c ? c.name : 'Uncategorized'; };
+  const catName = (id) => { const c = DB.category(id); return c ? c.name : tr('Uncategorized'); };
   const catColor = (id) => { const c = DB.category(id); return U.colorOf(c ? c.color : 'blue'); };
 
   renderBlocks(root, 'stats-trends', {
@@ -95,7 +95,7 @@ function statsTrends(root) {
     const top = ranked.slice(0, TOP);
     const rest = ranked.slice(TOP);
     const series = top.map(([id]) => ({ key: id, color: catColor(id), label: catName(id) }));
-    if (rest.length) series.push({ key: '__other', color: '#898781', label: 'Other' });
+    if (rest.length) series.push({ key: '__other', color: '#898781', label: tr('Other|categories') });
 
     const buckets = months.map((m, i) => {
       const b = { tick: m.tick, label: m.label };
@@ -106,8 +106,8 @@ function statsTrends(root) {
 
     const card = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: 'Categories over time' }),
-        el('span', { class: 'muted', text: 'avg ' + fmtEUR(sum(monthTotal) / months.length) + '/mo' })
+        el('h2', { text: tr('Categories over time') }),
+        el('span', { class: 'muted', text: tr('avg {amount}/mo', { amount: fmtEUR(sum(monthTotal) / months.length) }) })
       ])
     ]);
     const wrap = el('div', { class: 'chart-wrap' });
@@ -132,12 +132,12 @@ function statsTrends(root) {
         const avg = sum(arr) / months.length;
         const cur = arr[arr.length - 1];
         const pct = avg > 0 ? Math.round(((cur - avg) / avg) * 100) : null;
-        cap.textContent = s.label + ' · ' + fmtEUR(cur) + ' this month vs ' +
-          fmtEUR(avg) + ' average' +
+        cap.textContent = s.label + ' · ' +
+          tr('{amount} this month vs {avg} average', { amount: fmtEUR(cur), avg: fmtEUR(avg) }) +
           (pct === null ? '' : ' (' + (pct > 0 ? '+' : '') + pct + '%)');
       } else {
         Charts.stackedBars(wrap, buckets, series, { formatValue: fmtEUR });
-        cap.textContent = 'Tap a category to see it on its own.';
+        cap.textContent = tr('Tap a category to see it on its own.');
       }
       chips.innerHTML = '';
       series.forEach((s) => {
@@ -175,8 +175,8 @@ function statsTrends(root) {
     const m = months[last];
     const card = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: 'What changed' }),
-        el('span', { class: 'muted', text: m.label + ' vs its own average' })
+        el('h2', { text: tr('What changed') }),
+        el('span', { class: 'muted', text: tr('{month} vs its own average', { month: m.label }) })
       ])
     ]);
     rows.forEach((r) => {
@@ -191,7 +191,7 @@ function statsTrends(root) {
         el('div', { class: 'mover-main' }, [
           el('div', { class: 'mover-name', text: catName(r.id) }),
           el('div', { class: 'mover-sub muted',
-            text: fmtEUR(r.base) + ' avg → ' + fmtEUR(r.cur) })
+            text: tr('{avg} avg → {now}', { avg: fmtEUR(r.base), now: fmtEUR(r.cur) }) })
         ]),
         Charts.sparkline(r.arr, { color: catColor(r.id) }),
         el('span', { class: 'mover-diff ' + (r.diff < 0 ? 'pos' : ''),
@@ -223,7 +223,7 @@ function statsTrends(root) {
         const iso = m.from.slice(0, 8) + pad2(d);
         if (iso > today) break;                 // don't draw a flat future
         acc += byDay[d];
-        pts.push({ tick: String(d), label: 'Day ' + d, value: Math.round(acc * 100) / 100 });
+        pts.push({ tick: String(d), label: tr('Day {n}', { n: d }), value: Math.round(acc * 100) / 100 });
       }
       return pts;
     };
@@ -239,9 +239,9 @@ function statsTrends(root) {
     if (budAmount > 0) {
       const D = new Date(cur.y, cur.m0 + 1, 0).getDate();
       series.push({
-        label: 'Budget', color: U.colorOf('red'), dash: true,
+        label: tr('Budget'), color: U.colorOf('red'), dash: true,
         points: Array.from({ length: D }, (_, i) => (
-          { tick: String(i + 1), label: 'Day ' + (i + 1),
+          { tick: String(i + 1), label: tr('Day {n}', { n: i + 1 }),
             value: Math.round((budAmount / D) * (i + 1) * 100) / 100 }))
       });
     }
@@ -251,8 +251,8 @@ function statsTrends(root) {
     const diff = curPts[day - 1].value - same;
     const card = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: 'Pace this month' }),
-        el('span', { class: 'muted', text: 'day ' + day })
+        el('h2', { text: tr('Pace this month') }),
+        el('span', { class: 'muted', text: tr('day {n}', { n: day }) })
       ]),
       el('div', { class: 'legend-inline' }, series.map((s) => legendKey(s.color, s.label)))
     ]);
@@ -260,8 +260,9 @@ function statsTrends(root) {
     card.append(wrap);
     card.append(el('div', { class: 'trend-cap' }, [
       el('span', { class: diff > 0 ? '' : 'pos',
-        text: fmtEUR(Math.abs(diff)) + (diff > 0 ? ' ahead of ' : ' behind ') }),
-      el('span', { class: 'muted', text: prev.label + ' at the same day' })
+        text: (diff > 0 ? tr('{amount} ahead of', { amount: fmtEUR(diff) })
+          : tr('{amount} behind', { amount: fmtEUR(-diff) })) + ' ' }),
+      el('span', { class: 'muted', text: tr('{month} at the same day', { month: prev.label }) })
     ]));
     requestAnimationFrame(() => Charts.multiLine(wrap, series, { formatValue: fmtEUR }));
     return card;
@@ -286,19 +287,19 @@ function statsTrends(root) {
     const share = tot > 0 ? Math.round((last.fixed / tot) * 100) : 0;
     const card = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: 'Fixed vs one-off' }),
-        el('span', { class: 'muted', text: share + '% fixed this month' })
+        el('h2', { text: tr('Fixed vs one-off') }),
+        el('span', { class: 'muted', text: tr('{pct}% fixed this month', { pct: share }) })
       ]),
       el('div', { class: 'legend-inline' }, [
-        legendKey(U.colorOf('violet'), 'Subscriptions'),
-        legendKey(U.colorOf('blue'), 'Everything else')
+        legendKey(U.colorOf('violet'), tr('Subscriptions')),
+        legendKey(U.colorOf('blue'), tr('Everything else'))
       ])
     ]);
     const wrap = el('div', { class: 'chart-wrap' });
     card.append(wrap);
     requestAnimationFrame(() => Charts.stackedBars(wrap, buckets, [
-      { key: 'fixed', color: U.colorOf('violet'), label: 'Fixed' },
-      { key: 'oneoff', color: U.colorOf('blue'), label: 'One-off' }
+      { key: 'fixed', color: U.colorOf('violet'), label: tr('Fixed') },
+      { key: 'oneoff', color: U.colorOf('blue'), label: tr('One-off') }
     ], { formatValue: fmtEUR }));
     return card;
   }
@@ -324,23 +325,23 @@ function statsTrends(root) {
       withIncome.reduce((s, i) => s + pts[i].value, 0) / withIncome.length);
     const card = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: 'Savings rate' }),
-        el('span', { class: 'muted', text: avg + '% average' })
+        el('h2', { text: tr('Savings rate') }),
+        el('span', { class: 'muted', text: tr('{pct}% average', { pct: avg }) })
       ])
     ]);
     const wrap = el('div', { class: 'chart-wrap' });
     card.append(wrap);
     card.append(el('div', { class: 'trend-cap muted',
-      text: 'Share of income you kept each month.' }));
+      text: tr('Share of income you kept each month.') }));
     requestAnimationFrame(() => Charts.multiLine(wrap, [
-      { label: 'Kept', color: U.colorOf('aqua'), points: pts }
+      { label: tr('Kept'), color: U.colorOf('aqua'), points: pts }
     ], { formatValue: (v) => v + '%', suffix: '%' }));
     return card;
   }
 
   /* ---------- Card: weekday rhythm ---------- */
   function weekdayCard(months, exp) {
-    const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const NAMES = [tr('Mon'), tr('Tue'), tr('Wed'), tr('Thu'), tr('Fri'), tr('Sat'), tr('Sun')];
     const total = new Array(7).fill(0);
     const count = new Array(7).fill(0);
     const today = U.todayISO();
@@ -369,14 +370,14 @@ function statsTrends(root) {
     const peak = data.reduce((a, b) => (b.value > a.value ? b : a), data[0]);
     const card = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: 'Weekday rhythm' }),
-        el('span', { class: 'muted', text: peak.label + ' is heaviest' })
+        el('h2', { text: tr('Weekday rhythm') }),
+        el('span', { class: 'muted', text: tr('{day} is heaviest', { day: peak.label }) })
       ])
     ]);
     const wrap = el('div', { class: 'chart-wrap' });
     card.append(wrap);
     card.append(el('div', { class: 'trend-cap muted',
-      text: 'Average spend per day of the week.' }));
+      text: tr('Average spend per day of the week.') }));
     requestAnimationFrame(() => Charts.bars(wrap, data,
       { color: U.colorOf('blue'), formatValue: fmtEUR }));
     return card;

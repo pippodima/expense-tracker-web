@@ -7,6 +7,7 @@
    out of trips. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const { src, refundCore } = require('./app-source');
 const ROOT = path.resolve(__dirname, '..');
@@ -32,7 +33,7 @@ const block = (prefix) => {           // a top-level const spanning several line
   return src.slice(i, src.indexOf('];', i) + 2);
 };
 
-const lib = vm.createContext({ Intl, Date, Math, Number, String, Array, Object, Map, Set, JSON });
+const lib = vm.createContext({ ...lang, Intl, Date, Math, Number, String, Array, Object, Map, Set, JSON });
 vm.runInContext(['util.js', 'csv.js', 'detect.js'].map((f) =>
   fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')).join('\n') +
   '\nglobalThis.U = U; globalThis.CSV = CSV; globalThis.Detect = Detect;', lib);
@@ -51,7 +52,7 @@ const PLAN_FNS = ['catKey', 'isMonthlyTotal', 'gridSlug', 'gridMatchCategory', '
   'gridCreations', 'gridIdParts', 'gridTransactions', 'gridDiff', 'gridBusyMonths'];
 function planner() {
   let n = 0;
-  const ctx = vm.createContext({ Date, Math, Number, String, Array, Object, Map, Set, U: { uid: () => 'new' + (++n) } });
+  const ctx = vm.createContext({ ...lang, Date, Math, Number, String, Array, Object, Map, Set, U: { uid: () => 'new' + (++n) } });
   vm.runInContext([block('const GRID_SYNONYMS ='), line('const GRID_PREFIX ='),
     ...PLAN_FNS.map(extract), 'globalThis.api = { ' + PLAN_FNS.join(', ') + ' };'].join('\n'), ctx);
   return ctx.api;
@@ -148,7 +149,7 @@ const g = Detect.detectGrid(USCITE, 'Budget annuale 2025 - Uscite.csv');
 
 console.log('Excel files are recognised, not misread');
 {
-  const ctx = vm.createContext({ Uint8Array, String });
+  const ctx = vm.createContext({ ...lang, Uint8Array, String });
   vm.runInContext(extract('isExcelFile') + '\nglobalThis.f = isExcelFile;', ctx);
   const bytes = (arr) => new Uint8Array(arr).buffer;
   ok('an .xlsx by its zip signature, whatever the name', ctx.f(bytes([0x50, 0x4b, 0x03, 0x04, 0]), 'export.csv'));
@@ -264,7 +265,7 @@ console.log('minus cells: money back');
 
   // Through the real ledger: it comes off February, as the year table counts it
   const DB = { state: { transactions: linked, categories: [], accounts: [], meta: {} } };
-  const ctx = vm.createContext({ Math, Map, Set, Number, String, Array, Object, DB });
+  const ctx = vm.createContext({ ...lang, Math, Map, Set, Number, String, Array, Object, DB });
   vm.runInContext(refundCore + '\nglobalThis.ledger = ledger;', ctx);
   const led = ctx.ledger();
   const feb = led.find((x) => x.externalId === 'grid:2025-02:expense:spese-quotidiane/altro');
@@ -328,7 +329,7 @@ console.log('round trip: the year export reads back');
   const DB = { state: { transactions: txs, categories: cats, accounts: [{ id: 'a', startingBalance: 0 }],
     meta: { trips: [], categoryGroups: [{ id: 'g1', name: 'Casa' }] } },
     category: (id) => cats.find((c) => c.id === id) || null };
-  const ctx = vm.createContext({ Date, Math, Number, String, Array, Object, Map, Set, DB,
+  const ctx = vm.createContext({ ...lang, Date, Math, Number, String, Array, Object, Map, Set, DB,
     U: Object.assign(Object.create(null), U, { todayISO: () => '2026-04-15' }),
     merchantKey: (s) => String(s || '').toUpperCase() });
   vm.runInContext([refundCore,
@@ -362,7 +363,7 @@ console.log('month totals and the daily allowance');
   const run = (txs, today, meta) => {
     const DB = { state: { transactions: txs, categories: [], accounts: [],
       meta: Object.assign({ budget: { amount: 900, mode: 'daily' }, trips: [] }, meta || {}) } };
-    const ctx = vm.createContext({ Date, Math, Number, String, Array, Object, Map, Set, DB,
+    const ctx = vm.createContext({ ...lang, Date, Math, Number, String, Array, Object, Map, Set, DB,
       U: Object.assign(Object.create(null), U, { todayISO: () => today }),
       ui: { period: { type: 'month', y: 2026, m0: 3 } }, merchantKey: (s) => String(s || '').toUpperCase() });
     vm.runInContext([refundCore, ...['isMonthlyTotal', 'tripForDate', 'isProtectedRecurring', 'tripExpenseOf',
@@ -415,7 +416,7 @@ function wizardWorld(seedTxs) {
     async bulkDel(store, ids) { state[store] = state[store].filter((x) => !ids.includes(x.id)); },
     async setMeta(k, v) { state.meta[k] = v; } };
   const log = { toasts: [], shown: [] };
-  const ctx = vm.createContext({ Date, Math, Number, String, Array, Object, Map, Set, JSON, DB,
+  const ctx = vm.createContext({ ...lang, Date, Math, Number, String, Array, Object, Map, Set, JSON, DB,
     U: Object.assign(Object.create(null), U, { todayISO: () => '2026-04-15', uid: () => 'u' + (++n) }),
     Detect, CSV, el: node, fmtEUR: U.fmtEUR, acctIcon: () => '🏦', ui: { stats: {} },
     toast: (m) => log.toasts.push(m), show: (v) => log.shown.push(v), bumpChanges: async () => {},

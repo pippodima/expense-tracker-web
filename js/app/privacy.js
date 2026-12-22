@@ -25,7 +25,7 @@ async function setPrivacy(patch) {
 async function togglePrivacy() {
   const p = privacyCfg();
   await setPrivacy({ on: !p.on });
-  toast(privacyCfg().on ? 'Amounts hidden' : 'Amounts visible');
+  toast(privacyCfg().on ? tr('Amounts hidden') : tr('Amounts visible'));
   render();
 }
 

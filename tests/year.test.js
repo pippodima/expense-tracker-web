@@ -4,6 +4,7 @@
    for the year equals the change in the balance, trips and refunds included. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const { src, refundCore } = require('./app-source');
 const ROOT = path.resolve(__dirname, '..');
@@ -24,7 +25,7 @@ const line = (prefix) => {
   return src.slice(i, src.indexOf('\n', i));
 };
 
-const baseCtx = vm.createContext({ Intl, Date, Math, Number, String, Array, Object });
+const baseCtx = vm.createContext({ ...lang, Intl, Date, Math, Number, String, Array, Object });
 vm.runInContext(fs.readFileSync(ROOT + '/js/util.js', 'utf8') + '\nglobalThis.U = U;', baseCtx);
 const realU = baseCtx.U;
 
@@ -52,7 +53,7 @@ function world(txs, opts = {}) {
       meta: Object.assign({ trips: [] }, opts.meta || {}) },
     category: (id) => (opts.cats || CATS).find((c) => c.id === id) || null
   };
-  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, Set,
+  const ctx = vm.createContext({ ...lang, console, Date, Math, Number, String, Array, Object, Map, Set,
     U, DB, merchantKey: (s) => String(s || '').toUpperCase().split(/\s+/)[0] });
   vm.runInContext([
     refundCore,

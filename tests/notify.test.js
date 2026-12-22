@@ -2,6 +2,7 @@
    phone writes, and the real applyBankSync deciding what lands in the app. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const { src } = require('./app-source');
@@ -190,7 +191,7 @@ const syncDB = () => {
     setMeta: async (k, v) => { DB.state.meta[k] = v; },
     suggestCategory: () => ({ id: 'c1' })
   };
-  const ctx = vm.createContext({ DB, U: { uid: () => 't' + (++n) }, ui: { stats: {} }, ensureCategory: async () => ({ id: 'uc' }),
+  const ctx = vm.createContext({ ...lang, DB, U: { uid: () => 't' + (++n) }, ui: { stats: {} }, ensureUncategorized: async () => ({ id: 'uc' }),
     bumpChanges: async () => {}, openSheet: () => {}, render: () => {}, el: () => ({}) });
   vm.runInContext(fs.readFileSync(ROOT + '/js/app/data/import-memory.js', 'utf8') + '\n' + extract('async function applyBankSync(') + '\nglobalThis.f = applyBankSync;', ctx);
   const map = { 'app:paypal': 'pp', 'app:revolut': 'rv' };

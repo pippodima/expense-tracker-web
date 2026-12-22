@@ -6,6 +6,7 @@
      · merging accounts, and sending two cards to one. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const { ROOT, scripts } = require('./app-source');
 
@@ -32,7 +33,7 @@ class Node {
 async function app() {
   const document = { createElement: (t) => new Node(t), addEventListener() {}, body: new Node('body'),
     querySelector: () => new Node('x'), querySelectorAll: () => [], createTextNode: (t) => { const n = new Node('#'); n.textContent = t; return n; } };
-  const ctx = vm.createContext({ console: { ...console, warn() {} }, Intl, Date, Math, Number, String, Array, Object, JSON,
+  const ctx = vm.createContext({ ...lang, console: { ...console, warn() {} }, Intl, Date, Math, Number, String, Array, Object, JSON,
     Map, Set, Promise, setTimeout: () => 0, clearTimeout() {}, crypto: require('crypto').webcrypto, Node,
     window: { matchMedia: () => ({ matches: false }), addEventListener() {} },
     document, navigator: {}, location: { search: '' }, requestAnimationFrame() {} });

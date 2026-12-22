@@ -1,11 +1,14 @@
 /* Service worker: network-first for our own files (so updates always reach the
    device when online), cache fallback so the app still works fully offline. */
-const CACHE = 'expense-tracker-v76';
+const CACHE = 'expense-tracker-v77';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './manifest.it.webmanifest',
   './css/style.css',
+  './js/i18n.js',
+  './js/i18n-it.js',
   './js/util.js',
   './js/db.js',
   './js/charts.js',

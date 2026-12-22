@@ -8,6 +8,7 @@
    The figures are made up. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const { src, refundCore } = require('./app-source');
@@ -33,7 +34,7 @@ const block = (prefix) => {
   return src.slice(i, src.indexOf('];', i) + 2);
 };
 
-const lib = vm.createContext({ Intl, Date, Math, Number, String, Array, Object, Map, Set, JSON });
+const lib = vm.createContext({ ...lang, Intl, Date, Math, Number, String, Array, Object, Map, Set, JSON });
 vm.runInContext(['util.js', 'csv.js', 'detect.js'].map((f) =>
   fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')).join('\n') +
   '\nglobalThis.U = U; globalThis.CSV = CSV; globalThis.Detect = Detect;', lib);
@@ -116,7 +117,7 @@ ok('a workbook: the sheet with the typed-in columns wins', wb && wb.sheet === 'P
 function world({ cats = [], plan = null, txs = [], budgetSkip = null } = {}) {
   const DB = { state: { transactions: txs, categories: cats, meta: { plan, budgetSkip, trips: [] } },
     category: (id) => cats.find((c) => c.id === id) || null };
-  const ctx = vm.createContext({ Math, Number, String, Array, Object, Map, Set, U, DB });
+  const ctx = vm.createContext({ ...lang, Math, Number, String, Array, Object, Map, Set, U, DB });
   vm.runInContext([
     refundCore,
     'const tripSettings = () => Object.assign({ excludeFromStats: true }, DB.state.meta.tripSettings || {});',

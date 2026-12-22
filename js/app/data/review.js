@@ -94,7 +94,7 @@ function notifQuestionRows(body, redraw) {
     const acct = DB.account(t.accountId);
     return el('div', { class: 'nq-tx' }, [
       el('span', { class: 'nq-main' }, [
-        el('span', { class: 'nq-title', text: t.note || 'Transaction' }),
+        el('span', { class: 'nq-title', text: t.note || tr('Transaction') }),
         el('span', { class: 'nq-sub', text: (acct ? acct.name + ' · ' : '') + U.fmtDate(t.date) })
       ]),
       el('span', { class: 'nq-amt' + (t.type === 'income' ? ' pos' : ''),
@@ -102,47 +102,47 @@ function notifQuestionRows(body, redraw) {
     ]);
   };
   if (pairs.length) {
-    body.append(el('div', { class: 'sub-title', text: 'Same payment?' }),
-      el('p', { class: 'muted nq-help', text: 'Two notifications with the same amount. ' +
-        'If it was one payment, keep it on the account the money left.' }));
+    body.append(el('div', { class: 'sub-title', text: tr('Same payment?') }),
+      el('p', { class: 'muted nq-help', text: tr('Two notifications with the same amount. ' +
+        'If it was one payment, keep it on the account the money left.') }));
     pairs.forEach((p) => {
       const payer = notifPayer(p.a, p.b);
       const other = payer === p.a ? p.b : p.a;
       const keepBtn = (t, primary) => {
         const acct = DB.account(t.accountId);
         return el('button', { class: 'btn small' + (primary ? ' primary' : ''),
-          text: p.a.accountId === p.b.accountId ? 'One payment'
-            : 'One · keep on ' + (acct ? acct.name : 'this'),
-          onclick: async () => { await mergeNotifPair(p, t); toast('Merged into one'); redraw(); render(); } });
+          text: p.a.accountId === p.b.accountId ? tr('One payment')
+            : tr('One · keep on {account}', { account: acct ? acct.name : tr('this|account') }),
+          onclick: async () => { await mergeNotifPair(p, t); toast(tr('Merged into one')); redraw(); render(); } });
       };
       body.append(el('div', { class: 'nq-card' }, [
         txLine(p.a), txLine(p.b),
         el('div', { class: 'nq-actions' }, [
           keepBtn(payer, true), p.a.accountId === p.b.accountId ? null : keepBtn(other, false),
-          el('button', { class: 'btn small ghost', text: 'Two payments',
+          el('button', { class: 'btn small ghost', text: tr('Two payments'),
             onclick: async () => { await saveNotifPair(p.key, { same: false }); redraw(); render(); } })
         ].filter(Boolean))
       ]));
     });
   }
   if (refunds.length) {
-    body.append(el('div', { class: 'sub-title', text: 'Money back?' }),
-      el('p', { class: 'muted nq-help', text: 'Link it to the expense it pays back: that ' +
-        'expense then shows what it really cost you.' }));
+    body.append(el('div', { class: 'sub-title', text: tr('Money back?') }),
+      el('p', { class: 'muted nq-help', text: tr('Link it to the expense it pays back: that ' +
+        'expense then shows what it really cost you.') }));
     refunds.forEach((t) => {
       body.append(el('div', { class: 'nq-card' }, [
         txLine(t),
         el('div', { class: 'nq-actions' }, [
-          el('button', { class: 'btn small primary', text: 'Link to an expense',
+          el('button', { class: 'btn small primary', text: tr('Link to an expense'),
             onclick: () => openRefundPickSheet(t, t.amount, async (exp) => {
               const o = { ...t, refundOf: exp.id };
               if (exp.categoryId) o.categoryId = exp.categoryId;
               delete o.askRefund; delete o.needsReview;
               await DB.put('transactions', o);
               await bumpChanges(1);
-              toast('Linked'); redraw(); render();
+              toast(tr('Linked')); redraw(); render();
             }) }),
-          el('button', { class: 'btn small ghost', text: 'Not a refund',
+          el('button', { class: 'btn small ghost', text: tr('Not a refund'),
             onclick: async () => {
               const o = { ...t }; delete o.askRefund;
               await DB.put('transactions', o);
@@ -170,14 +170,16 @@ async function offerApplyRuleToPast(rule) {
   if (!matches.length) return;
   const cat = DB.category(rule.categoryId);
   const ok = await confirmSheet(
-    `Apply this rule to ${matches.length} past transaction${matches.length === 1 ? '' : 's'}? ` +
-    `They’ll be set to ${cat ? cat.icon + ' ' + cat.name : 'this category'}.`,
-    'Apply to past', false);
+    trn(matches.length,
+      'Apply this rule to {n} past transaction? They’ll be set to {category}.',
+      'Apply this rule to {n} past transactions? They’ll be set to {category}.',
+      { category: cat ? cat.icon + ' ' + cat.name : tr('this category') }),
+    tr('Apply to past'), false);
   if (!ok) return;
   const upd = matches.map((t) => { const o = { ...t, categoryId: rule.categoryId }; delete o.needsReview; return o; });
   await DB.bulkPut('transactions', upd);
   await bumpChanges(upd.length);
-  toast(upd.length + ' transaction' + (upd.length === 1 ? '' : 's') + ' updated');
+  toast(trn(upd.length, '{n} transaction updated', '{n} transactions updated'));
 }
 
 /** Re-run the rules over everything still in the review queue. Returns count matched. */
@@ -192,25 +194,27 @@ async function applyRulesToUncategorized() {
 }
 
 function openReviewSheet() {
-  openSheet('Review imported', (body, api) => {
+  openSheet(tr('Review imported'), (body, api) => {
     const draw = () => {
       body.innerHTML = '';
       const q = reviewQueue().sort((a, b) => b.date.localeCompare(a.date));
       if (!reviewCount()) {
-        body.append(el('div', { class: 'empty', html: '<span class="big">✅</span>All caught up' }));
+        body.append(el('div', { class: 'empty', html: '<span class="big">✅</span>' + tr('All caught up') }));
         return;
       }
       notifQuestionRows(body, draw);
       if (!q.length) return;
       body.append(el('p', { class: 'muted', style: 'margin-bottom:10px;line-height:1.5', text:
-        q.length + ' imported transaction' + (q.length === 1 ? '' : 's') +
-        ' didn’t match any rule. Tap one to give it a category — and optionally teach a rule for next time.' }));
+        trn(q.length, '{n} imported transaction didn’t match any rule. Tap one to give it a category — ' +
+          'and optionally teach a rule for next time.',
+        '{n} imported transactions didn’t match any rule. Tap one to give it a category — ' +
+          'and optionally teach a rule for next time.') }));
       body.append(el('button', {
         class: 'btn block small', style: 'margin-bottom:12px',
-        text: 'Apply existing rules to all',
+        text: tr('Apply existing rules to all'),
         onclick: async () => {
           const n = await applyRulesToUncategorized();
-          toast(n ? n + ' categorized by rules' : 'No rules matched these yet');
+          toast(n ? tr('{n} categorized by rules', { n }) : tr('No rules matched these yet'));
           draw(); render();
         }
       }));
@@ -219,13 +223,13 @@ function openReviewSheet() {
       const clusters = groupByMerchant(q).filter((g) => g.count >= 2);
       if (clusters.length) {
         body.append(el('div', { class: 'sub-title', text:
-          'Categorize a whole place at once' }));
+          tr('Categorize a whole place at once') }));
         clusters.slice(0, 6).forEach((g) => {
           body.append(el('button', { class: 'sub-suggest suggest-btn',
             onclick: () => openBulkAssignSheet(g, draw) }, [
             el('div', { class: 'sub-main' }, [
               el('div', { class: 'sub-name', text: g.label }),
-              el('div', { class: 'sub-sub', text: g.count + ' transactions · ' + fmtEUR(g.total) })
+              el('div', { class: 'sub-sub', text: trn(g.count, '{n} transaction', '{n} transactions') + ' · ' + fmtEUR(g.total) })
             ]),
             el('span', { class: 's-chev', text: '›' })
           ]));
@@ -236,7 +240,7 @@ function openReviewSheet() {
         body.append(el('button', { class: 'tx-row', onclick: () => openAssignSheet(t, draw) }, [
           el('span', { class: 'tx-icon', text: '❓', style: 'background:' + U.tintOf('blue') }),
           el('span', { class: 'tx-main' }, [
-            el('span', { class: 'tx-title', text: t.note || 'Transaction' }),
+            el('span', { class: 'tx-title', text: t.note || tr('Transaction') }),
             el('span', { class: 'tx-sub', text: U.fmtDate(t.date) })
           ]),
           el('span', { class: 'tx-amt' + (t.type === 'income' ? ' pos' : ''),
@@ -270,14 +274,15 @@ function openBulkAssignSheet(group, onDone) {
     ruleToggle.checked = true;
     body.append(
       el('p', { class: 'muted', style: 'margin-bottom:12px;line-height:1.5', text:
-        group.count + ' transactions from this place, ' + fmtEUR(group.total) + ' in total. ' +
-        'Pick one category for all of them.' }),
-      el('div', { class: 'field' }, [el('label', { text: 'Category' }), chips]),
+        trn(group.count, '{n} transaction from this place, {amount} in total. Pick one category for all of them.',
+          '{n} transactions from this place, {amount} in total. Pick one category for all of them.',
+          { amount: fmtEUR(group.total) }) }),
+      el('div', { class: 'field' }, [el('label', { text: tr('Category') }), chips]),
       el('label', { style: 'display:flex;gap:8px;align-items:center;font-size:0.85rem;margin-bottom:14px' },
-        [ruleToggle, el('span', { text: 'Also create a rule for “' + group.key + '”' })]),
-      el('button', { class: 'btn block primary', text: 'Assign all ' + group.count,
+        [ruleToggle, el('span', { text: tr('Also create a rule for “{text}”', { text: group.key }) })]),
+      el('button', { class: 'btn block primary', text: tr('Assign all {n}', { n: group.count }),
         onclick: async () => {
-          if (!chosen) return toast('Pick a category');
+          if (!chosen) return toast(tr('Pick a category'));
           const upd = group.txs.map((t) => {
             const o = { ...t, categoryId: chosen };
             delete o.needsReview;
@@ -289,7 +294,7 @@ function openBulkAssignSheet(group, onDone) {
           }
           await bumpChanges(upd.length);
           api.close();
-          toast(upd.length + ' categorized');
+          toast(tr('{n} categorized', { n: upd.length }));
           onDone(); render();
         } })
     );
@@ -297,7 +302,7 @@ function openBulkAssignSheet(group, onDone) {
 }
 
 function openAssignSheet(t, onDone) {
-  openSheet('Pick a category', (body, api) => {
+  openSheet(tr('Pick a category'), (body, api) => {
     let chosen = null;
     const chips = el('div', { class: 'chips' });
     const drawChips = () => {
@@ -323,20 +328,20 @@ function openAssignSheet(t, onDone) {
     const regexToggle = el('input', { type: 'checkbox' });
 
     body.append(
-      el('p', { style: 'font-weight:600;margin-bottom:2px', text: t.note || 'Transaction' }),
+      el('p', { style: 'font-weight:600;margin-bottom:2px', text: t.note || tr('Transaction') }),
       el('p', { class: 'muted', style: 'margin-bottom:12px', text:
         U.fmtDate(t.date) + ' · ' + (t.type === 'income' ? '+' : '−') + fmtEUR(t.amount) }),
-      el('div', { class: 'field' }, [el('label', { text: 'Category' }), chips]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Category') }), chips]),
       el('hr', { class: 'sep' }),
       el('label', { style: 'display:flex;gap:8px;align-items:center;font-size:0.85rem;margin-bottom:10px' },
-        [ruleToggle, el('span', { text: 'Also create a rule so this is automatic next time' })]),
-      el('div', { class: 'field' }, [el('label', { text: 'When the description contains…' }), pattern]),
+        [ruleToggle, el('span', { text: tr('Also create a rule so this is automatic next time') })]),
+      el('div', { class: 'field' }, [el('label', { text: tr('When the description contains…') }), pattern]),
       el('label', { style: 'display:flex;gap:8px;align-items:center;font-size:0.85rem;margin-bottom:14px' },
-        [regexToggle, el('span', { text: 'Treat as regular expression' })]),
+        [regexToggle, el('span', { text: tr('Treat as regular expression') })]),
       el('button', {
-        class: 'btn block primary', text: 'Assign',
+        class: 'btn block primary', text: tr('Assign'),
         onclick: async () => {
-          if (!chosen) return toast('Pick a category');
+          if (!chosen) return toast(tr('Pick a category'));
           const upd = { ...t, categoryId: chosen };
           delete upd.needsReview;
           await DB.put('transactions', upd);
@@ -356,7 +361,7 @@ function openAssignSheet(t, onDone) {
                 swept++;
               }
             }
-            if (swept) toast('Rule applied to ' + (swept + 1) + ' transactions');
+            if (swept) toast(tr('Rule applied to {n} transactions', { n: swept + 1 }));
           }
           await bumpChanges(1);
           api.close();

@@ -38,13 +38,13 @@ function renderTransactions() {
   const list = filteredTransactions();
 
   // Export lives in the Filter sheet, where it says how many rows it will write
-  root.append(el('div', { class: 'view-title' }, [el('h1', { text: 'Transactions' })]));
+  root.append(el('div', { class: 'view-title' }, [el('h1', { text: tr('Transactions') })]));
 
   /* One row — search plus a Filter button — instead of three rows of controls
      before the first transaction. What's filtered is never hidden though: every
      active filter shows as a pill with its own ×. */
   const search = el('input', {
-    class: 'searchbox', type: 'search', placeholder: 'Search note, category, account…',
+    class: 'searchbox', type: 'search', placeholder: tr('Search note, category, account…'),
     value: ui.tx.q, style: 'flex:1;margin-bottom:0'
   });
   let debounce;
@@ -57,11 +57,11 @@ function renderTransactions() {
     const out = [];
     if (ui.tx.accountId) {
       const a = DB.account(ui.tx.accountId);
-      out.push({ key: 'accountId', label: a ? a.name : 'Account' });
+      out.push({ key: 'accountId', label: a ? a.name : tr('Account') });
     }
     if (ui.tx.categoryId) {
       const c = DB.category(ui.tx.categoryId);
-      out.push({ key: 'categoryId', label: c ? c.icon + ' ' + c.name : 'Category' });
+      out.push({ key: 'categoryId', label: c ? c.icon + ' ' + c.name : tr('Category') });
     }
     if (ui.tx.from || ui.tx.to) {
       const f = ui.tx.from ? U.fmtDate(ui.tx.from, { day: 'numeric', month: 'short' }) : '…';
@@ -69,8 +69,8 @@ function renderTransactions() {
       out.push({ key: 'dates', label: f + ' – ' + t });
     }
     if (ui.tx.sort !== 'date-desc') {
-      out.push({ key: 'sort', label: { 'date-asc': 'Oldest first',
-        'amount-desc': 'Amount ↓', 'amount-asc': 'Amount ↑' }[ui.tx.sort] || ui.tx.sort });
+      out.push({ key: 'sort', label: { 'date-asc': tr('Oldest first'),
+        'amount-desc': tr('Amount ↓'), 'amount-asc': tr('Amount ↑') }[ui.tx.sort] || ui.tx.sort });
     }
     return out;
   };
@@ -79,7 +79,7 @@ function renderTransactions() {
   const pillRow = el('div', { class: 'chips wrap filter-pills' });
   const drawFilterState = () => {
     const act = activeFilters();
-    filterBtn.textContent = act.length ? 'Filter · ' + act.length : 'Filter';
+    filterBtn.textContent = act.length ? tr('Filter') + ' · ' + act.length : tr('Filter');
     filterBtn.classList.toggle('primary', act.length > 0);
     pillRow.innerHTML = '';
     pillRow.hidden = act.length === 0;
@@ -98,20 +98,20 @@ function renderTransactions() {
   drawFilterState();
 
   function openTxFilterSheet() {
-    openSheet('Filter', (body, api) => {
-      const selAcct = el('select', {}, [el('option', { value: '', text: 'All accounts' })]);
+    openSheet(tr('Filter'), (body, api) => {
+      const selAcct = el('select', {}, [el('option', { value: '', text: tr('All accounts') })]);
       DB.state.accounts.forEach((a) =>
         selAcct.append(el('option', { value: a.id, text: a.name })));
       selAcct.value = ui.tx.accountId;
-      const selCat = el('select', {}, [el('option', { value: '', text: 'All categories' })]);
+      const selCat = el('select', {}, [el('option', { value: '', text: tr('All categories') })]);
       DB.state.categories.forEach((c) =>
         selCat.append(el('option', { value: c.id, text: c.icon + ' ' + c.name })));
       selCat.value = ui.tx.categoryId;
       const selSort = el('select', {}, [
-        el('option', { value: 'date-desc', text: 'Newest first' }),
-        el('option', { value: 'date-asc', text: 'Oldest first' }),
-        el('option', { value: 'amount-desc', text: 'Amount ↓' }),
-        el('option', { value: 'amount-asc', text: 'Amount ↑' })
+        el('option', { value: 'date-desc', text: tr('Newest first') }),
+        el('option', { value: 'date-asc', text: tr('Oldest first') }),
+        el('option', { value: 'amount-desc', text: tr('Amount ↓') }),
+        el('option', { value: 'amount-asc', text: tr('Amount ↑') })
       ]);
       selSort.value = ui.tx.sort;
       const from = el('input', { type: 'date', value: ui.tx.from });
@@ -119,8 +119,8 @@ function renderTransactions() {
       const exportBtn = el('button', { class: 'btn block', onclick: () => exportCSV(filteredTransactions()) });
       const drawExport = () => {
         const n = filteredTransactions().length;
-        exportBtn.textContent = 'Export ' + (n === DB.state.transactions.length ? 'all ' : 'these ') +
-          n + ' as CSV';
+        exportBtn.textContent = n === DB.state.transactions.length
+          ? tr('Export all {n} as CSV', { n }) : tr('Export these {n} as CSV', { n });
         exportBtn.disabled = n === 0;
       };
       drawExport();
@@ -132,20 +132,20 @@ function renderTransactions() {
         });
       });
       body.append(
-        el('div', { class: 'field' }, [el('label', { text: 'Account' }), selAcct]),
-        el('div', { class: 'field' }, [el('label', { text: 'Category' }), selCat]),
-        el('div', { class: 'field' }, [el('label', { text: 'Order' }), selSort]),
+        el('div', { class: 'field' }, [el('label', { text: tr('Account') }), selAcct]),
+        el('div', { class: 'field' }, [el('label', { text: tr('Category') }), selCat]),
+        el('div', { class: 'field' }, [el('label', { text: tr('Order') }), selSort]),
         el('div', { class: 'field-row' }, [
-          el('div', { class: 'field' }, [el('label', { text: 'From' }), from]),
-          el('div', { class: 'field' }, [el('label', { text: 'To' }), to])
+          el('div', { class: 'field' }, [el('label', { text: tr('From') }), from]),
+          el('div', { class: 'field' }, [el('label', { text: tr('To') }), to])
         ]),
-        el('button', { class: 'btn block', text: 'Reset all', onclick: () => {
+        el('button', { class: 'btn block', text: tr('Reset all'), onclick: () => {
           Object.assign(ui.tx, { accountId: '', categoryId: '', from: '', to: '',
             sort: 'date-desc', limit: 100 });
           api.close(); drawFilterState(); refreshList();
         } }),
         el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block primary', text: 'Done', onclick: api.close }),
+        el('button', { class: 'btn block primary', text: tr('Done'), onclick: api.close }),
         el('hr', { class: 'sep' }),
         exportBtn
       );
@@ -187,7 +187,7 @@ function txSections(list, byDate) {
 function buildList(wrap, list) {
   wrap.innerHTML = '';
   if (list.length === 0) {
-    wrap.append(el('div', { class: 'empty', html: '<span class="big">🧾</span>No transactions match' }));
+    wrap.append(el('div', { class: 'empty', html: '<span class="big">🧾</span>' + tr('No transactions match') }));
     return;
   }
   if (!ui.tx.monthsOpen) ui.tx.monthsOpen = new Set();
@@ -203,7 +203,7 @@ function buildList(wrap, list) {
       } }, [
         el('span', { class: 'tx-month-main' }, [
           el('span', { class: 'tx-month-title', text: '📅 ' + monthOfTx(sec.items[0]) }),
-          el('span', { class: 'tx-month-sub', text: n + (n === 1 ? ' monthly total' : ' monthly totals') })
+          el('span', { class: 'tx-month-sub', text: trn(n, '{n} monthly total', '{n} monthly totals') })
         ]),
         el('span', { class: 'tx-month-amt', text: fmtEUR(sec.net) }),
         el('span', { class: 'tx-month-chev', text: open ? '⌄' : '›' })
@@ -225,7 +225,7 @@ function buildList(wrap, list) {
   maybeShowSwipeHint(wrap.querySelector('.swipe-wrap'));
   if (hidden > 0) {
     wrap.append(el('button', {
-      class: 'btn block', style: 'margin-top:12px', text: `Show more (${hidden} left)`,
+      class: 'btn block', style: 'margin-top:12px', text: tr('Show more ({n} left)', { n: hidden }),
       onclick: () => { ui.tx.limit += 100; buildList(wrap, list); }
     }));
   }
@@ -249,10 +249,10 @@ function txRow(t) {
     }),
     el('span', { class: 'tx-main' }, [
       el('span', { class: 'tx-title', text: t.note ||
-        (isTrf ? 'Transfer' : (cat ? cat.name : 'Transaction')) }),
+        (isTrf ? tr('Transfer') : (cat ? cat.name : tr('Transaction'))) }),
       el('span', { class: 'tx-sub', text: isTrf
         ? (acct ? acct.name : '—') + ' → ' + (toAcct ? toAcct.name : '—')
-        : [isMonthlyTotal(t) ? 'Monthly total' : null,
+        : [isMonthlyTotal(t) ? tr('Monthly total') : null,
           // The title already is the category when the note is its name (a yearly
           // sheet's line): "Affitto/mutuo · Affitto/mutuo" said it twice
           cat && t.note && t.note.trim().toLowerCase() === cat.name.toLowerCase() ? null
@@ -274,7 +274,7 @@ function txRow(t) {
       await deleteTransactions([t]);
       await bumpChanges(1);
       render();
-      toastUndo('Deleted', async () => {
+      toastUndo(tr('Deleted'), async () => {
         await restoreTransactions([snapshot]);
         await bumpChanges(1);
         render();
@@ -289,9 +289,9 @@ let closeOpenSwipe = null;
 function makeSwipeable(row, { onTap, onEdit, onDelete }) {
   const wrap = el('div', { class: 'swipe-wrap' });
   const edit = el('div', { class: 'swipe-action edit', onclick: () => { reset(); onEdit(); } },
-    [el('span', { text: '✏️ Edit' })]);
+    [el('span', { text: '✏️ ' + tr('Edit') })]);
   const del = el('div', { class: 'swipe-action delete', onclick: () => { reset(); onDelete(); } },
-    [el('span', { text: '🗑 Delete' })]);
+    [el('span', { text: '🗑 ' + tr('Delete') })]);
   wrap.append(edit, del, row);
 
   const SNAP = 90;

@@ -2,6 +2,7 @@
    arrange sheet's buttons, and the drag gesture — all running the real code. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const src = require('./app-source').src;
@@ -80,13 +81,13 @@ function world(meta) {
     setMeta: async (k, v) => { DB.state.meta[k] = v; saved.push(k); }
   };
   const sheets = [];
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ ...lang,
     console, Object, Array, Map, Set, Math, Number, String, JSON, DB, el,
     render: () => sheets.push('render'),
     openSheet: (title, build) => { const body = node('div'); sheets.push({ title, body }); build(body, { close() {} }); }
   });
   vm.runInContext([
-    cnst('BLOCKS'), arrow('blockPrefs'),
+    cnst('BLOCKS'), arrow('blockTitle').split('\n')[0], arrow('blockPrefs'),
     fn('setBlockPrefs'), fn('blockSequence'), fn('renderBlocks'),
     fn('openArrangeSheet'), fn('makeSortable'), fn('arrangeButton'),
     'globalThis.api = { blockSequence, renderBlocks, openArrangeSheet, makeSortable, BLOCKS };'

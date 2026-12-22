@@ -2,11 +2,12 @@
    behind "Why this amount"), so both are exercised, not just type-checked. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const src = require('./app-source').src;
 
-const baseCtx = vm.createContext({ console, Intl, Date, Math, Number, String, Array,
+const baseCtx = vm.createContext({ ...lang, console, Intl, Date, Math, Number, String, Array,
   Object, JSON, setTimeout, clearTimeout, isFinite, crypto: { randomUUID: () => 'x' },
   window: { matchMedia: () => ({ matches: false }) },
   document: { createElement: () => ({ style: {}, setAttribute() {}, appendChild() {},
@@ -47,7 +48,7 @@ const texts = (n, out = []) => {
   (n.children || []).forEach((c) => texts(c, out));
   return out;
 };
-const ctx = vm.createContext({ console, Math, Number, String, Object, el,
+const ctx = vm.createContext({ ...lang, console, Math, Number, String, Object, el,
   U: Object.assign({}, U, { todayISO: () => '2026-08-03' }),
   fmtEUR: U.fmtEUR, meter: () => el('div', { class: 'meter' }),
   openBudgetWhySheet: () => {},

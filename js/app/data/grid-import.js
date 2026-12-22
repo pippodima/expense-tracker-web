@@ -30,7 +30,7 @@ function monthOfTx(t) {
 
 /** When a transaction happened, as a row's subtitle reads it. */
 function txWhen(t) {
-  return isMonthlyTotal(t) ? 'Monthly total · ' + monthOfTx(t) : U.fmtDate(t.date);
+  return isMonthlyTotal(t) ? tr('Monthly total · {month}', { month: monthOfTx(t) }) : U.fmtDate(t.date);
 }
 
 /** Seeded English names and their usual Italian spreadsheet lines, both ways. */
@@ -58,6 +58,9 @@ function gridMatchCategory(name, cats) {
   const k = catKey(name);
   const exact = cats.find((c) => catKey(c.name) === k);
   if (exact) return exact;
+  const role = builtinRole(name);
+  const own = role && cats.find((c) => c.role === role);
+  if (own) return own;
   const syn = GRID_SYNONYMS.find((list) => list.includes(k));
   if (!syn) return null;
   return cats.find((c) => syn.includes(catKey(c.name))) || null;
@@ -298,10 +301,10 @@ async function readWorkbook(bytes, filename) {
     return (await XLSX.read(bytes)).sheets;
   } catch (e) {
     toast(e.code === 'no-inflate'
-      ? 'This iPhone can\'t open Excel files (it needs iOS 16.4). Save the sheets as CSV instead'
+      ? tr('This iPhone can\'t open Excel files (it needs iOS 16.4). Save the sheets as CSV instead')
       : /\.xlsx?m?$/i.test(filename || '') || e.code === 'not-xlsx'
-        ? 'That file can\'t be read. Save it as .xlsx (Excel 2007 or later) or as CSV'
-        : 'Only .xlsx and CSV can be read. Save it in one of those');
+        ? tr('That file can\'t be read. Save it as .xlsx (Excel 2007 or later) or as CSV')
+        : tr('Only .xlsx and CSV can be read. Save it in one of those'));
     return null;
   }
 }
@@ -311,10 +314,10 @@ async function readWorkbook(bytes, filename) {
 /** Import a file routes here when the file is a yearly sheet (see routeImportFile). */
 function openGridWizard(grid, filename) {
   if (grid.summary) {
-    return toast('That looks like a summary sheet. Import the expenses and income sheets instead');
+    return toast(tr('That looks like a summary sheet. Import the expenses and income sheets instead'));
   }
   const sections = grid.sections.filter((s) => s.lines.length);
-  if (!sections.length) return toast('The sheet has months but no amounts');
+  if (!sections.length) return toast(tr('The sheet has months but no amounts'));
   const accts = DB.state.accounts;
   const st = {
     year: grid.year || new Date().getFullYear() - 1,
@@ -335,7 +338,7 @@ function openGridWizard(grid, filename) {
     return skip;
   };
 
-  openSheet('Import a yearly sheet', (body, api) => {
+  openSheet(tr('Import a yearly sheet'), (body, api) => {
     const draw = () => {
       body.innerHTML = '';
       const nLines = st.sections.reduce((s, x) => s + (x.include ? x.src.lines.length : 0), 0);
@@ -343,13 +346,16 @@ function openGridWizard(grid, filename) {
       const [backs, minusOut] = gridMinusCells(st.sections.filter((x) => x.include)
         .flatMap((x) => x.src.lines.map((l) => ({ type: x.type, refunds: l.refunds }))));
       body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
-        filename + ' · ' + nLines + ' line' + (nLines === 1 ? '' : 's') + ' with amounts' +
-        (emptyLines ? ' · ' + emptyLines + ' empty line' + (emptyLines === 1 ? '' : 's') + ' left out' : '') +
-        (backs ? ' · ' + backs + ' minus cell' + (backs === 1 ? '' : 's') + ' imported as money back' : '') +
-        (minusOut ? ' · ' + minusOut + ' minus cell' + (minusOut === 1 ? '' : 's') + ' on income left out' : '') +
-        // A workbook's other sheets, and why they're not imported
-        (grid.skipped || []).map((s) => ' · ' + s.name + (s.why === 'summary'
-          ? ': a summary of the others, left out' : ': no months, left out')).join('') }));
+        [filename,
+          trn(nLines, '{n} line with amounts', '{n} lines with amounts'),
+          emptyLines ? trn(emptyLines, '{n} empty line left out', '{n} empty lines left out') : '',
+          backs ? trn(backs, '{n} minus cell imported as money back', '{n} minus cells imported as money back') : '',
+          minusOut ? trn(minusOut, '{n} minus cell on income left out', '{n} minus cells on income left out') : '',
+          // A workbook's other sheets, and why they're not imported
+          ...(grid.skipped || []).map((s) => (s.why === 'summary'
+            ? tr('{sheet}: a summary of the others, left out', { sheet: s.name })
+            : tr('{sheet}: no months, left out', { sheet: s.name })))
+        ].filter(Boolean).join(' · ') }));
 
       // Year: always confirmed, since templates often carry a placeholder year
       const yearIn = el('input', { type: 'number', inputmode: 'numeric', value: String(st.year),
@@ -360,22 +366,24 @@ function openGridWizard(grid, filename) {
       });
       const stepY = (d) => { st.year += d; st.force.clear(); draw(); };
       body.append(el('div', { class: 'field' }, [
-        el('label', { text: 'Year' }),
+        el('label', { text: tr('Year') }),
         el('div', { class: 'year-step' }, [
-          el('button', { class: 'btn small ghost', text: '‹', 'aria-label': 'Previous year', onclick: () => stepY(-1) }),
+          el('button', { class: 'btn small ghost', text: '‹', 'aria-label': tr('Previous year'), onclick: () => stepY(-1) }),
           yearIn,
-          el('button', { class: 'btn small ghost', text: '›', 'aria-label': 'Next year', onclick: () => stepY(1) })
+          el('button', { class: 'btn small ghost', text: '›', 'aria-label': tr('Next year'), onclick: () => stepY(1) })
         ]),
-        el('div', { class: 'muted', style: 'font-size:0.8rem;margin-top:4px', text: grid.yearFrom
-          ? 'From the ' + grid.yearFrom + '. Check it: the file only says which months.'
-          : 'The file doesn\'t say which year. Pick the one these amounts belong to.' })
+        el('div', { class: 'muted', style: 'font-size:0.8rem;margin-top:4px', text: !grid.yearFrom
+          ? tr('The file doesn\'t say which year. Pick the one these amounts belong to.')
+          : grid.yearFrom === 'file name'
+            ? tr('From the file name. Check it: the file only says which months.')
+            : tr('From the headers. Check it: the file only says which months.') })
       ]));
 
       // Sections: what each one holds
       st.sections.forEach((s) => {
         const total = s.src.lines.reduce((a, l) => a + gridLineTotal(l, s.type), 0);
         const seg = el('div', { class: 'seg', style: 'margin-top:8px' });
-        [['expense', 'Expenses'], ['income', 'Income']].forEach(([t, label]) => seg.append(el('button', {
+        [['expense', tr('Expenses')], ['income', tr('Income')]].forEach(([t, label]) => seg.append(el('button', {
           class: s.type === t ? 'active' : '', text: label,
           onclick: () => { s.type = t; st.force.clear(); draw(); }
         })));
@@ -385,9 +393,9 @@ function openGridWizard(grid, filename) {
         body.append(el('div', { class: 'card' }, [
           el('label', { class: 'switch-row' }, [
             el('div', { class: 's-main' }, [
-              el('div', { text: s.src.title || 'Sheet' }),
-              el('div', { class: 's-sub', text: s.src.lines.length + ' lines · ' + fmtEUR(total) +
-                (s.src.typeFrom ? '' : ' · type not stated in the file') })
+              el('div', { text: s.src.title || tr('Sheet') }),
+              el('div', { class: 's-sub', text: trn(s.src.lines.length, '{n} line', '{n} lines') + ' · ' + fmtEUR(total) +
+                (s.src.typeFrom ? '' : ' · ' + tr('type not stated in the file')) })
             ]),
             st.sections.length > 1 ? inc : null
           ]),
@@ -400,24 +408,24 @@ function openGridWizard(grid, filename) {
         el('option', { value: a.id, text: acctIcon(a.type) + ' ' + a.name })));
       acctSel.value = st.accountId;
       acctSel.addEventListener('change', () => { st.accountId = acctSel.value; draw(); });
-      body.append(el('div', { class: 'field' }, [el('label', { text: 'Account' }), acctSel]));
+      body.append(el('div', { class: 'field' }, [el('label', { text: tr('Account') }), acctSel]));
 
       // What one cell is
       const modeSeg = el('div', { class: 'seg' });
-      [['monthly', 'A month\'s total'], ['payment', 'One payment']].forEach(([m, label]) =>
+      [['monthly', tr('A month\'s total')], ['payment', tr('One payment|cell')]].forEach(([m, label]) =>
         modeSeg.append(el('button', { class: st.mode === m ? 'active' : '', text: label,
           onclick: () => { st.mode = m; draw(); } })));
       const dayIn = el('input', { type: 'number', inputmode: 'numeric', min: '1', max: '31',
         value: String(st.day), class: 'grid-day' });
       dayIn.addEventListener('change', () => { st.day = Math.min(31, Math.max(1, Number(dayIn.value) || 1)); });
       body.append(el('div', { class: 'field' }, [
-        el('label', { text: 'Each amount is' }), modeSeg,
+        el('label', { text: tr('Each amount is') }), modeSeg,
         el('div', { class: 'muted', style: 'font-size:0.8rem;margin-top:6px;line-height:1.45', text: st.mode === 'monthly'
-          ? 'The sum of many payments. It counts in every monthly total and is left out of ' +
-            'anything that works by day, like the calendar or the weekday rhythm.'
-          : 'A single payment, like rent. It appears on that day like any other transaction.' }),
+          ? tr('The sum of many payments. It counts in every monthly total and is left out of ' +
+            'anything that works by day, like the calendar or the weekday rhythm.')
+          : tr('A single payment, like rent. It appears on that day like any other transaction.') }),
         st.mode === 'payment' ? el('label', { class: 'switch-row', style: 'margin-top:6px' }, [
-          el('span', { class: 's-main', text: 'Day of the month' }), dayIn]) : null
+          el('span', { class: 's-main', text: tr('Day of the month') }), dayIn]) : null
       ]));
 
       // Months that already have detailed transactions
@@ -427,10 +435,10 @@ function openGridWizard(grid, filename) {
       }
       if (busy.length) {
         const card = el('div', { class: 'card' }, [
-          el('div', { class: 'card-head' }, [el('h2', { text: 'Months you already track' })]),
+          el('div', { class: 'card-head' }, [el('h2', { text: tr('Months you already track') })]),
           el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:8px', text:
-            'These months already hold transactions. Importing their totals too would count ' +
-            'the same money twice, so they\'re skipped. Tick one to import it anyway.' })
+            tr('These months already hold transactions. Importing their totals too would count ' +
+            'the same money twice, so they\'re skipped. Tick one to import it anyway.') })
         ]);
         busy.forEach((b) => {
           const cb = el('input', { type: 'checkbox' });
@@ -441,8 +449,8 @@ function openGridWizard(grid, filename) {
           card.append(el('label', { class: 'switch-row' }, [
             el('div', { class: 's-main' }, [
               el('div', { text: U.monthLabel(st.year, b.m) + (types().length > 1
-                ? ' · ' + (b.type === 'income' ? 'income' : 'expenses') : '') }),
-              el('div', { class: 's-sub', text: b.count + ' transaction' + (b.count === 1 ? '' : 's') +
+                ? ' · ' + (b.type === 'income' ? tr('income') : tr('expenses')) : '') }),
+              el('div', { class: 's-sub', text: trn(b.count, '{n} transaction', '{n} transactions') +
                 ' · ' + fmtEUR(b.total) })
             ]), cb
           ]));
@@ -460,14 +468,16 @@ function openGridWizard(grid, filename) {
         cb.addEventListener('change', () => { st.startBal = cb.checked; });
         body.append(el('label', { class: 'switch-row card' }, [
           el('div', { class: 's-main' }, [
-            el('div', { text: 'Set ' + acct.name + '\'s starting balance to ' + fmtEUR(grid.startingBalance) }),
-            el('div', { class: 's-sub', text: 'The file\'s starting balance. Now ' + fmtEUR(acct.startingBalance || 0) + '.' })
+            el('div', { text: tr('Set {account}\'s starting balance to {amount}',
+              { account: acct.name, amount: fmtEUR(grid.startingBalance) }) }),
+            el('div', { class: 's-sub', text: tr('The file\'s starting balance. Now {amount}.',
+              { amount: fmtEUR(acct.startingBalance || 0) }) })
           ]), cb
         ]));
       }
       st.canStartBal = grid.startingBalance != null && acct && !earlier;
 
-      api.setFooter(nLines ? el('button', { class: 'btn block primary', text: 'Next: categories',
+      api.setFooter(nLines ? el('button', { class: 'btn block primary', text: tr('Next: categories'),
         onclick: () => openGridMapping(st, grid, skipSet(), () => api.close()) }) : null);
     };
     draw();
@@ -480,12 +490,12 @@ function openGridMapping(st, grid, skip, closeWizard) {
   const lines = planGridLines(chosen.map((s) => ({ type: s.type, lines: s.src.lines })), DB.state.categories);
   const open = new Set();
 
-  openSheet('Categories', (body, api) => {
+  openSheet(tr('Categories'), (body, api) => {
     const head = el('div', { class: 'import-summary card' });
     const list = el('div');
     body.append(head, el('p', { class: 'muted', style: 'line-height:1.5;margin:4px 0 12px', text:
-      'Each line becomes a category in its group, so the year reads like your sheet. Tap a ' +
-      'line to send it to a category you already have instead; its name is kept as the note.' }), list);
+      tr('Each line becomes a category in its group, so the year reads like your sheet. Tap a ' +
+      'line to send it to a category you already have instead; its name is kept as the note.') }), list);
 
     const catLabel = (l) => {
       if (l.target) { const c = DB.category(l.target); return c ? c.icon + ' ' + c.name : '?'; }
@@ -509,26 +519,28 @@ function openGridMapping(st, grid, skip, closeWizard) {
     const drawHead = () => {
       const { made, diff } = result();
       const parts = [];
-      if (made.newGroups.length) parts.push(made.newGroups.length + ' group' + (made.newGroups.length === 1 ? '' : 's'));
-      if (made.newCats.length) parts.push(made.newCats.length + ' categor' + (made.newCats.length === 1 ? 'y' : 'ies'));
+      if (made.newGroups.length) parts.push(trn(made.newGroups.length, '{n} group', '{n} groups'));
+      if (made.newCats.length) parts.push(trn(made.newCats.length, '{n} category', '{n} categories'));
       const skipped = skip.size;
       head.innerHTML = '';
       // Through el(), which drops a null child: the DOM's own append() would print "null"
       head.append(el('div', {}, [
-        el('div', { html: '<span class="ok">' + diff.add.length + ' to add</span>' +
-          (diff.update.length ? ' · ' + diff.update.length + ' to update' : '') +
-          (diff.remove.length ? ' · ' + diff.remove.length + ' to remove (now empty)' : '') +
-          (diff.same ? ' · ' + diff.same + ' unchanged' : '') }),
-        el('div', { class: 'dup', text: parts.length ? 'Creates ' + parts.join(' and ') : 'Uses only categories you have' }),
-        skipped ? el('div', { class: 'dup', text: skipped + ' month' + (skipped === 1 ? '' : 's') + ' skipped: already tracked' }) : null,
+        el('div', { html: '<span class="ok">' + tr('{n} to add', { n: diff.add.length }) + '</span>' +
+          (diff.update.length ? ' · ' + tr('{n} to update', { n: diff.update.length }) : '') +
+          (diff.remove.length ? ' · ' + tr('{n} to remove (now empty)', { n: diff.remove.length }) : '') +
+          (diff.same ? ' · ' + tr('{n} unchanged', { n: diff.same }) : '') }),
+        el('div', { class: 'dup', text: parts.length ? tr('Creates {what}', { what: parts.join(tr(' and ')) })
+          : tr('Uses only categories you have') }),
+        skipped ? el('div', { class: 'dup', text: trn(skipped, '{n} month skipped: already tracked',
+          '{n} months skipped: already tracked') }) : null,
         diff.out.length ? el('div', { class: 'dup' }, [
-          el('span', { text: diff.out.length + ' you had deleted left out ' }),
-          el('button', { class: 'btn small ghost', text: 'Include',
+          el('span', { text: tr('{n} you had deleted left out', { n: diff.out.length }) + ' ' }),
+          el('button', { class: 'btn small ghost', text: tr('Include'),
             onclick: () => { withDeleted = true; drawHead(); } })
         ]) : null
       ]));
       api.setFooter(el('button', { class: 'btn block primary',
-        text: diff.add.length || diff.update.length || diff.remove.length ? 'Import' : 'Nothing to change',
+        text: diff.add.length || diff.update.length || diff.remove.length ? tr('Import') : tr('Nothing to change'),
         onclick: () => commit() }));
     };
 
@@ -543,13 +555,13 @@ function openGridMapping(st, grid, skip, closeWizard) {
           el('span', { class: 'grid-line-cat', text: '→ ' + catLabel(l) + ' · ' + fmtEUR(total) })
         ]),
         el('button', { class: 'chip small' + (l.mode ? ' active' : ''),
-          text: mode === 'payment' ? 'Payment' : 'Total',
-          'aria-label': 'Switch between a month\'s total and one payment',
+          text: mode === 'payment' ? tr('Payment') : tr('Total'),
+          'aria-label': tr('Switch between a month\'s total and one payment'),
           onclick: () => {
             const next = mode === 'payment' ? 'monthly' : 'payment';
             l.mode = next === st.mode ? null : next; drawList(); drawHead();
           } }),
-        l.target ? el('button', { class: 'btn small ghost', text: '↺', 'aria-label': 'Back to its own category',
+        l.target ? el('button', { class: 'btn small ghost', text: '↺', 'aria-label': tr('Back to its own category'),
           onclick: () => { l.target = null; drawList(); drawHead(); } }) : null
       ]);
       return row;
@@ -559,7 +571,7 @@ function openGridMapping(st, grid, skip, closeWizard) {
       list.innerHTML = '';
       chosen.forEach((s, sec) => {
         const ofType = lines.filter((l) => l.sec === sec);
-        if (chosen.length > 1) list.append(el('div', { class: 'year-label', text: (s.src.title || 'Sheet') }));
+        if (chosen.length > 1) list.append(el('div', { class: 'year-label', text: (s.src.title || tr('Sheet')) }));
         const byGroup = new Map();
         ofType.forEach((l) => {
           const g = l.group || '';
@@ -579,11 +591,11 @@ function openGridMapping(st, grid, skip, closeWizard) {
                 if (open.has(id)) open.delete(id); else open.add(id); drawList();
               } }, [
                 el('span', { class: 'grid-group-name', text: (isOpen ? '⌄ ' : '› ') + g }),
-                el('span', { class: 'grid-line-cat', text: (allTo ? 'all → ' + allTo.icon + ' ' + allTo.name
-                  : ls.length + ' line' + (ls.length === 1 ? '' : 's') + (known ? ' · your group' : ' · new group')) +
+                el('span', { class: 'grid-line-cat', text: (allTo ? tr('all → {category}', { category: allTo.icon + ' ' + allTo.name })
+                  : trn(ls.length, '{n} line', '{n} lines') + ' · ' + (known ? tr('your group') : tr('new group'))) +
                   ' · ' + fmtEUR(total) })
               ]),
-              el('button', { class: 'btn small ghost', text: allTo ? 'Split' : 'Combine',
+              el('button', { class: 'btn small ghost', text: allTo ? tr('Split') : tr('Combine'),
                 onclick: () => {
                   if (allTo) { ls.forEach((l) => { l.target = null; }); drawList(); drawHead(); return; }
                   openCategoryPickSheet(null, (c) => { ls.forEach((l) => { l.target = c.id; }); drawList(); drawHead(); });
@@ -636,9 +648,11 @@ function openGridMapping(st, grid, skip, closeWizard) {
         await bumpChanges(put.length + diff.remove.length || 1);
         await DB.setMeta('everImported', true);
         api.close(); closeWizard();
-        toast(st.year + ': ' + diff.add.length + ' added' +
-          (diff.update.length ? ', ' + diff.update.length + ' updated' : '') +
-          (diff.remove.length ? ', ' + diff.remove.length + ' removed' : ''));
+        toast(st.year + ': ' + [
+          tr('{n} added', { n: diff.add.length }),
+          diff.update.length ? tr('{n} updated', { n: diff.update.length }) : '',
+          diff.remove.length ? tr('{n} removed', { n: diff.remove.length }) : ''
+        ].filter(Boolean).join(', '));
         // Land on the year table, where the result can be checked against the sheet,
         // and point the period at that year's December so Overview and Calendar show
         // the imported months instead of an empty current month

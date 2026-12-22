@@ -3,6 +3,7 @@
    catKey / catEmojiFor / planImportCategories from js/app/. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const src = require('./app-source').src;
@@ -22,7 +23,7 @@ const fn = (name) => {
 };
 
 /* The real palette, so the colour rotation is tested against the real list. */
-const baseCtx = vm.createContext({ console, Intl, Date, Math, Number, String, Array, Object,
+const baseCtx = vm.createContext({ ...lang, console, Intl, Date, Math, Number, String, Array, Object,
   JSON, isFinite, crypto: { randomUUID: () => 'x' },
   window: { matchMedia: () => ({ matches: false }) },
   document: { createElement: () => ({ style: {}, setAttribute() {}, appendChild() {},
@@ -31,7 +32,7 @@ const baseCtx = vm.createContext({ console, Intl, Date, Math, Number, String, Ar
 vm.runInContext(fs.readFileSync(ROOT + '/js/util.js', 'utf8') + '\nglobalThis.U = U;', baseCtx);
 const U = baseCtx.U;
 
-const ctx = vm.createContext({ console, String, Array, Object, Map, Set, U });
+const ctx = vm.createContext({ ...lang, console, String, Array, Object, Map, Set, U });
 vm.runInContext([fn('catKey'), fn('catEmojiFor'), fn('planImportCategories'),
   'globalThis.api = { catKey, catEmojiFor, planImportCategories };'].join('\n'), ctx);
 const { catKey, catEmojiFor, planImportCategories } = ctx.api;

@@ -10,12 +10,12 @@ function statsMerchants(root, rg, txs) {
   const groups = groupByMerchant(expenses);
   const card = el('div', { class: 'card' }, [
     el('div', { class: 'card-head' }, [
-      el('h2', { text: 'Top places' }),
-      el('span', { class: 'muted', text: groups.length + ' total' })
+      el('h2', { text: tr('Top places') }),
+      el('span', { class: 'muted', text: tr('{n} total', { n: groups.length }) })
     ])
   ]);
   const search = el('input', { class: 'searchbox', type: 'search',
-    placeholder: 'Search a place…', value: ui.stats.merchantQuery });
+    placeholder: tr('Search a place…'), value: ui.stats.merchantQuery });
   const listWrap = el('div');
   const draw = () => {
     const q = ui.stats.merchantQuery.trim().toLowerCase();
@@ -23,7 +23,7 @@ function statsMerchants(root, rg, txs) {
       g.key.toLowerCase().includes(q));
     listWrap.innerHTML = '';
     if (!shown.length) {
-      listWrap.append(el('div', { class: 'empty', html: '<span class="big">🔍</span>No places match' }));
+      listWrap.append(el('div', { class: 'empty', html: '<span class="big">🔍</span>' + tr('No places match') }));
       return;
     }
     const maxV = shown[0].total;
@@ -64,22 +64,21 @@ function openMerchantDetail(g, rg) {
   openSheet(g.label, (body) => {
     body.append(el('div', { class: 'cat-detail-head' }, [
       el('div', { class: 'cat-detail-total', text: fmtEUR(g.total) }),
-      el('div', { class: 'muted', text: (rg.label || 'Period') + ' · ' + g.count +
-        (g.count === 1 ? ' visit' : ' visits') })
+      el('div', { class: 'muted', text: (rg.label || tr('Period')) + ' · ' + trn(g.count, '{n} visit', '{n} visits') })
     ]));
     body.append(el('div', { class: 'cat-detail-stats' }, [
       el('div', { class: 'tile' }, [
-        el('div', { class: 't-label', text: 'Average' }),
+        el('div', { class: 't-label', text: tr('Average') }),
         el('div', { class: 't-value', style: 'font-size:1.1rem', text: fmtEUR(avg) })
       ]),
       biggest ? el('button', { class: 'tile tile-btn', onclick: () => openTxSheet(biggest) }, [
-        el('div', { class: 't-label', text: 'Biggest ›' }),
+        el('div', { class: 't-label', text: tr('Biggest ›') }),
         el('div', { class: 't-value', style: 'font-size:1.1rem', text: fmtEUR(biggest.amount) })
       ]) : null
     ]));
     body.append(el('p', { class: 'muted', style: 'margin:10px 0', text:
-      'All time: ' + fmtEUR(life.total) + ' across ' + life.count +
-      (life.count === 1 ? ' visit' : ' visits') }));
+      trn(life.count, 'All time: {amount} across {n} visit', 'All time: {amount} across {n} visits',
+        { amount: fmtEUR(life.total) }) }));
     g.txs.forEach((t) => {
       body.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
         el('div', { class: 'cat-tx-main' }, [

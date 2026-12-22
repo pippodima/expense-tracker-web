@@ -7,7 +7,9 @@
    along inside backups. A block that doesn't apply right now (no trip, no
    budget) simply builds to null and is skipped without losing its place. */
 
-/* The catalogue lives here rather than inside each render function, so the
+/* Titles are in English here and translated by blockTitle() when drawn: this runs at
+   load time, before the language is known.
+   The catalogue lives here rather than inside each render function, so the
    arrange sheet can be opened from a header button before the blocks that it
    lists have been built. */
 const BLOCKS = {
@@ -33,6 +35,8 @@ const BLOCKS = {
     { key: 'year', title: 'The year' }
   ]
 };
+
+const blockTitle = (def) => tr(def.title);
 
 const blockPrefs = (viewKey) =>
   Object.assign({ order: [], hidden: {} }, (DB.state.meta.blocks || {})[viewKey] || {});
@@ -70,7 +74,7 @@ function renderBlocks(root, viewKey, builders) {
 
 function arrangeButton(viewKey) {
   return el('button', {
-    class: 'icon-btn', 'aria-label': 'Arrange blocks',
+    class: 'icon-btn', 'aria-label': tr('Arrange blocks'),
     onclick: () => openArrangeSheet(viewKey),
     html: '<svg viewBox="0 0 24 24"><path d="M10 7h10M10 12h10M10 17h10"/>' +
       '<path d="M4 9l2-2.5L8 9M4 15l2 2.5L8 15"/></svg>'
@@ -79,7 +83,7 @@ function arrangeButton(viewKey) {
 
 function openArrangeSheet(viewKey) {
   const defs = BLOCKS[viewKey] || [];
-  openSheet('Arrange', (body) => {
+  openSheet(tr('Arrange'), (body) => {
     const { seq, hidden } = blockSequence(viewKey);
     const order = seq.slice();
     const hid = Object.assign({}, hidden);
@@ -87,8 +91,8 @@ function openArrangeSheet(viewKey) {
     const list = el('div', { class: 'arrange-list' });
     body.append(
       el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text:
-        'Drag by the handle, or use the arrows. Hiding a block only removes it from ' +
-        'this screen — nothing is deleted, and you can bring it back here any time.' }),
+        tr('Drag by the handle, or use the arrows. Hiding a block only removes it from ' +
+        'this screen — nothing is deleted, and you can bring it back here any time.') }),
       list
     );
 
@@ -111,13 +115,13 @@ function openArrangeSheet(viewKey) {
         };
         list.append(el('div', { class: 'ar-row' + (off ? ' off' : ''), 'data-key': k }, [
           el('span', { class: 'ar-handle', 'aria-hidden': 'true', text: '⋮⋮' }),
-          el('span', { class: 'ar-name', text: def.title }),
-          el('button', { class: 'ar-btn', 'aria-label': 'Move up', text: '↑',
+          el('span', { class: 'ar-name', text: blockTitle(def) }),
+          el('button', { class: 'ar-btn', 'aria-label': tr('Move up'), text: '↑',
             onclick: () => move(-1) }),
-          el('button', { class: 'ar-btn', 'aria-label': 'Move down', text: '↓',
+          el('button', { class: 'ar-btn', 'aria-label': tr('Move down'), text: '↓',
             onclick: () => move(1) }),
           el('button', {
-            class: 'ar-eye' + (off ? '' : ' on'), 'aria-label': off ? 'Show' : 'Hide',
+            class: 'ar-eye' + (off ? '' : ' on'), 'aria-label': off ? tr('Show') : tr('Hide'),
             text: off ? '◌' : '◉',
             onclick: async () => { if (off) delete hid[k]; else hid[k] = true; draw(); await save(); }
           })
@@ -129,7 +133,7 @@ function openArrangeSheet(viewKey) {
 
     body.append(
       el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block ghost', text: 'Reset to default order',
+      el('button', { class: 'btn block ghost', text: tr('Reset to default order'),
         onclick: async () => {
           order.length = 0;
           defs.forEach((d) => order.push(d.key));

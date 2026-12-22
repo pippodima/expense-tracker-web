@@ -3,10 +3,11 @@
    and Detect.parseAmountSmart. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 
-const ctx = vm.createContext({ console, Intl, Date, Math, Number, String, Array, Object, JSON,
+const ctx = vm.createContext({ ...lang, console, Intl, Date, Math, Number, String, Array, Object, JSON,
   isFinite, RegExp, Map, Set, crypto: {}, window: { matchMedia: () => ({ matches: false }) },
   document: {}, navigator: {} });
 vm.runInContext(['js/util.js', 'js/csv.js', 'js/detect.js']

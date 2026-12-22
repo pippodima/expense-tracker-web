@@ -18,7 +18,7 @@ async function exportJSON() {
   await DB.setMeta('lastBackup', Date.now());
   await DB.setMeta('changesSinceBackup', 0);
   await DB.setMeta('backupSnoozeUntil', 0);
-  toast('Backup exported ✓');
+  toast(tr('Backup exported ✓'));
   render();
 }
 
@@ -30,73 +30,83 @@ function importJSON() {
     from Import a file, which recognises a backup by its contents. */
 async function handleBackupText(text) {
   let data;
-  try { data = JSON.parse(text); } catch { return toast('Not a valid JSON file'); }
+  try { data = JSON.parse(text); } catch { return toast(tr('Not a valid JSON file')); }
   // Encrypted backup: ask for the password, then continue as normal.
   if (data && data.app === ENC_MAGIC) {
-    const pw = await askPassword('Encrypted backup',
-      'This file is password-protected. Enter the password you used when exporting it.',
-      'Decrypt', false);
+    const pw = await askPassword(tr('Encrypted backup'),
+      tr('This file is password-protected. Enter the password you used when exporting it.'),
+      tr('Decrypt'), false);
     if (!pw) return;
     try {
       data = JSON.parse(await decryptPayload(data, pw));
     } catch {
-      return toast('Wrong password, or the file is damaged');
+      return toast(tr('Wrong password, or the file is damaged'));
     }
   }
   // A bank-sync file also has transactions[]+accounts[] but a different shape —
   // route it to the bank importer instead of storing its raw rows as a backup.
   if (data && data.kind === 'bank-sync') {
-    toast('That’s a bank sync file — importing it the right way');
+    toast(tr('That’s a bank sync file — importing it the right way'));
     return handleBankSyncData(data);
   }
   if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.accounts)) {
-    return toast('Not an Expense Tracker backup');
+    return toast(tr('Not an Expense Tracker backup'));
   }
-  openSheet('Import backup', (body, api) => {
+  openSheet(tr('Import backup'), (body, api) => {
     body.append(
       el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text:
-        `This file has ${data.transactions.length} transactions and ${data.accounts.length} accounts. ` +
-        'Combine it with what’s already on this device, or replace everything?' }),
+        tr('This file has {what}. Combine it with what’s already on this device, or replace everything?', {
+          what: trn(data.transactions.length, '{n} transaction', '{n} transactions') + tr(' and ') +
+            trn(data.accounts.length, '{n} account', '{n} accounts') }) }),
       el('button', {
-        class: 'btn block primary', text: 'Merge with current data',
+        class: 'btn block primary', text: tr('Merge with current data'),
         onclick: async () => {
           api.close();
           const res = await mergeBackup(data);
           await repairData();
           focusLatestData();
-          openSheet('Backup merged', (b2, a2) => {
+          openSheet(tr('Backup merged'), (b2, a2) => {
             b2.append(el('div', { class: 'import-summary card', html:
-              `<span class="ok">${res.added} new transactions added</span><br>` +
-              `<span class="dup">${res.skipped} already present (skipped)</span><br>` +
-              (res.newCats ? `${res.newCats} new categories<br>` : '') +
-              (res.newAccts ? `${res.newAccts} new accounts<br>` : '') +
-              (res.newRules ? `${res.newRules} new rules` : 'No new rules')
+              '<span class="ok">' + trn(res.added, '{n} new transaction added', '{n} new transactions added') + '</span><br>' +
+              '<span class="dup">' + tr('{n} already present (skipped)', { n: res.skipped }) + '</span><br>' +
+              (res.newCats ? trn(res.newCats, '{n} new category', '{n} new categories') + '<br>' : '') +
+              (res.newAccts ? trn(res.newAccts, '{n} new account', '{n} new accounts') + '<br>' : '') +
+              (res.newRules ? trn(res.newRules, '{n} new rule', '{n} new rules') : tr('No new rules'))
             }),
-            el('button', { class: 'btn block', text: 'Done', onclick: () => { a2.close(); render(); } }));
+            el('button', { class: 'btn block', text: tr('Done'), onclick: () => { a2.close(); render(); } }));
           });
           render();
         }
       }),
       el('p', { class: 'muted', style: 'text-align:center;margin:10px 0;font-size:0.8rem', text:
-        'Merge keeps both sets, matches categories & accounts by name, and skips duplicate transactions.' }),
+        tr('Merge keeps both sets, matches categories & accounts by name, and skips duplicate transactions.') }),
       el('hr', { class: 'sep' }),
       el('button', {
-        class: 'btn block danger', text: 'Replace everything',
+        class: 'btn block danger', text: tr('Replace everything'),
         onclick: async () => {
           api.close();
           if (!(await confirmSheet(
-            'Replace ALL data on this device with the backup? Your current data here is lost.',
-            'Replace all data', true))) return;
-          await DB.replaceAll(data);
+            tr('Replace ALL data on this device with the backup? Your current data here is lost.'),
+            tr('Replace all data'), true))) return;
+          await restoreAll(data);
           await DB.setMeta('changesSinceBackup', 0);
           await DB.setMeta('installedAt', Date.now());
-          await repairData();
           focusLatestData();
-          toast('Backup restored'); render();
+          toast(tr('Backup restored')); render();
         }
       })
     );
   });
+}
+
+/** Replace everything with a backup or a snapshot. One from before the app had a
+    language, or with none chosen, leaves this device's choice alone. */
+async function restoreAll(data) {
+  const language = DB.state.meta.language;
+  await DB.replaceAll(data);
+  if (!DB.state.meta.language && language) await DB.setMeta('language', language);
+  await repairData();
+  applyLanguage(DB.state.meta.language);
 }
 
 /** Combine a backup into the current data: categories/accounts matched by name,
@@ -120,7 +130,10 @@ async function mergeBackup(data) {
   if (groupRemap.size) await DB.setMeta('categoryGroups', groupsHere);
 
   for (const c of (data.categories || [])) {
-    const hit = DB.state.categories.find((x) => x.name.toLowerCase() === (c.name || '').toLowerCase());
+    // The two the app itself uses match across languages: "Other" there, "Altro" here
+    const role = c.role || builtinRole(c.name);
+    const hit = DB.state.categories.find((x) => x.name.toLowerCase() === (c.name || '').toLowerCase()) ||
+      (role && roleCat(role));
     if (hit) {
       catRemap.set(c.id, hit.id);
       const gid = c.groupId && groupRemap.get(c.groupId);
@@ -130,6 +143,7 @@ async function mergeBackup(data) {
       continue;
     }
     const cat = { name: c.name, icon: c.icon, color: c.color };
+    if (role) cat.role = role;
     if (c.groupId && groupRemap.has(c.groupId)) cat.groupId = groupRemap.get(c.groupId);
     const added = await DB.put('categories', cat);
     catRemap.set(c.id, added.id); newCats++;
@@ -221,9 +235,10 @@ async function mergeBackup(data) {
     });
   }
   for (const k of ['trips', 'tripSettings', 'subscriptions', 'blocks', 'withdrawalSettings',
-    'exportNaming']) {
+    'exportNaming', 'language']) {
     if (m[k] && !DB.state.meta[k]) await DB.setMeta(k, m[k]);
   }
+  applyLanguage(DB.state.meta.language);
   if (m.bankAccountMap) {
     const map = Object.assign({}, DB.state.meta.bankAccountMap || {});
     for (const [uuid, acctId] of Object.entries(m.bankAccountMap)) {
@@ -240,7 +255,8 @@ async function mergeBackup(data) {
 }
 
 function exportCSV(list) {
-  if (!list.length) return toast('Nothing to export');
+  if (!list.length) return toast(tr('Nothing to export'));
+  // The header stays in English in both languages: it's what the importer knows
   const rows = [['Date', 'Type', 'Amount', 'Category', 'Account', 'Note']];
   for (const t of list) {
     const [y, m, d] = t.date.split('-');
@@ -253,16 +269,16 @@ function exportCSV(list) {
     ]);
   }
   U.saveFile(exportName('transactions', 'csv'), CSV.serialize(rows, ';'), 'text/csv');
-  toast(list.length + ' transactions exported');
+  toast(trn(list.length, '{n} transaction exported', '{n} transactions exported'));
 }
 
 function copyAddLink() {
   const link = location.origin + location.pathname + '?action=add';
-  const done = () => toast('Quick-add link copied');
+  const done = () => toast(tr('Quick-add link copied'));
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(link).then(done, () => prompt('Copy this link:', link));
+    navigator.clipboard.writeText(link).then(done, () => prompt(tr('Copy this link:'), link));
   } else {
-    prompt('Copy this link:', link);
+    prompt(tr('Copy this link:'), link);
   }
 }
 
@@ -308,6 +324,7 @@ function pickFile(accept, onText) {
     `amount`, no `type`, and `accountUuid` instead of a real `accountId`. Idempotent:
     once fixed, nothing matches the broken conditions on later loads. */
 async function repairData() {
+  await tagBuiltinCategories();
   if (!DB.state.accounts.length || !DB.state.transactions.length) return 0;
 
   // Normalize accounts first (bank-sync accounts arrive without type/startingBalance).
@@ -331,7 +348,7 @@ async function repairData() {
   let uncat = null;
   const needUncat = DB.state.transactions.some(
     (t) => !t.categoryId || !DB.category(t.categoryId));
-  if (needUncat) uncat = await ensureCategory('Uncategorized', '❓');
+  if (needUncat) uncat = await ensureUncategorized();
 
   const fixes = [];
   for (const t of DB.state.transactions) {

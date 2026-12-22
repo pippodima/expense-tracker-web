@@ -34,17 +34,21 @@ function yearCompleteMonths(y, todayISO) {
 function planHeadline(y, saving, net, done) {
   if (!saving.some((v) => v != null)) return null;
   const sum = (arr, n) => Math.round(arr.slice(0, n).reduce((s, v) => s + (v || 0), 0) * 100) / 100;
-  const parts = ['Planned to save ' + fmtEUR(sum(saving, 12)) + ' in ' + y + '.'];
+  const parts = [tr('Planned to save {amount} in {year}.', { amount: fmtEUR(sum(saving, 12)), year: y })];
   // Spending more than came in is said as that, not as "saved −300 €"
-  const saved = (v) => (v >= 0 ? fmtEUR(v) + ' saved' : fmtEUR(-v) + ' more spent than came in');
   if (done >= 12) {
     const v = sum(net, 12);
-    parts.push(v >= 0 ? 'Saved ' + fmtEUR(v) + '.' : 'Spent ' + fmtEUR(-v) + ' more than came in.');
+    parts.push(v >= 0 ? tr('Saved {amount}.', { amount: fmtEUR(v) })
+      : tr('Spent {amount} more than came in.', { amount: fmtEUR(-v) }));
   } else if (done > 0) {
     const m = new Date(y, done - 1, 1).toLocaleDateString('it-IT', { month: 'long' });
     const month = m.charAt(0).toUpperCase() + m.slice(1);      // as the app writes months elsewhere
-    parts.push('By the end of ' + month + ': ' + saved(sum(net, done)) + ', against ' +
-      fmtEUR(sum(saving, done)) + ' planned.');
+    const v = sum(net, done), planned = fmtEUR(sum(saving, done));
+    parts.push(v >= 0
+      ? tr('By the end of {month}: {amount} saved, against {planned} planned.',
+        { month, amount: fmtEUR(v), planned })
+      : tr('By the end of {month}: {amount} more spent than came in, against {planned} planned.',
+        { month, amount: fmtEUR(-v), planned }));
   }
   return parts.join(' ');
 }
@@ -141,18 +145,18 @@ function yearCard() {
 
   const card = el('div', { class: 'card year-card' }, [
     el('div', { class: 'card-head' }, [
-      el('h2', { text: 'The year' }),
+      el('h2', { text: tr('The year') }),
       el('div', { class: 'year-step' }, [
-        el('button', { class: 'btn small ghost', text: '‹', 'aria-label': 'Previous year', onclick: () => step(-1) }),
+        el('button', { class: 'btn small ghost', text: '‹', 'aria-label': tr('Previous year'), onclick: () => step(-1) }),
         el('span', { class: 'year-step-y', text: String(y) }),
-        el('button', { class: 'btn small ghost', text: '›', 'aria-label': 'Next year', onclick: () => step(1) })
+        el('button', { class: 'btn small ghost', text: '›', 'aria-label': tr('Next year'), onclick: () => step(1) })
       ])
     ])
   ]);
   const anything = d.expRows.length || d.incRows.length;
   // A year planned ahead has nothing recorded yet, but its plan is worth seeing
   if (!anything && !hasPlanFor(y)) {
-    card.append(el('div', { class: 'empty', html: '<span class="big">🗓</span>Nothing recorded in ' + y }));
+    card.append(el('div', { class: 'empty', html: '<span class="big">🗓</span>' + tr('Nothing recorded in {year}', { year: y }) }));
     return card;
   }
 
@@ -163,7 +167,7 @@ function yearCard() {
   if (pts.length >= 2) {
     const wrap = el('div', { class: 'chart-wrap' });
     card.append(el('div', { class: 'year-sub' }, [
-      el('span', { text: 'End-of-month balance' }),
+      el('span', { text: tr('End-of-month balance') }),
       el('span', { class: 'year-sub-val', text: fmtEUR(pts[pts.length - 1].value) })
     ]), wrap);
     requestAnimationFrame(() => Charts.line(wrap, pts,
@@ -177,7 +181,7 @@ function yearCard() {
   const monthRange = (m) => { const r = U.monthRange(y, m); return { from: r.from, to: r.to }; };
 
   const head = () => el('tr', {}, [
-    el('th', { class: 'yt-name' }), el('th', { text: 'Total' }), el('th', { text: 'Ø/mo' }),
+    el('th', { class: 'yt-name' }), el('th', { text: tr('Total') }), el('th', { text: tr('Ø/mo') }),
     ...months.map((mn) => el('th', { text: mn }))
   ]);
   const numCell = (v, opts = {}) => {
@@ -206,11 +210,11 @@ function yearCard() {
     ]);
   };
   const lastBal = [...d.balance].reverse().find((v) => v != null);
-  if (anything) card.append(el('div', { class: 'year-label', text: 'Summary' }), table('yt-summary', [
-    sumRow('Income', d.income),
-    sumRow('Expenses', d.expense),
-    sumRow('Net', d.net, { cls: 'yt-strong' }),
-    sumRow('Balance', d.balance, { totalText: lastBal != null ? whole(lastBal) : '–', noAvg: true })
+  if (anything) card.append(el('div', { class: 'year-label', text: tr('Summary') }), table('yt-summary', [
+    sumRow(tr('Income'), d.income),
+    sumRow(tr('Expenses'), d.expense),
+    sumRow(tr('Net'), d.net, { cls: 'yt-strong' }),
+    sumRow(tr('Balance'), d.balance, { totalText: lastBal != null ? whole(lastBal) : '–', noAvg: true })
   ]));
 
   /* Plan vs actual: once this year has a plan (planned income or a month of its own).
@@ -235,39 +239,39 @@ function yearCard() {
     };
     const headline = planHeadline(y, p.saving, d.net, done);
     // Budget = the month's budget plus trip budgets; To save = income − that. Tap a planned cell to change it
-    card.append(el('div', { class: 'year-label', text: 'Plan' }));
+    card.append(el('div', { class: 'year-label', text: tr('Plan') }));
     if (headline) card.append(el('p', { class: 'plan-head', text: headline }));
 
     // Planned spending against what was spent: the spreadsheet's summary chart
     const wrap = el('div', { class: 'chart-wrap' });
     card.append(el('div', { class: 'legend-inline' }, [
-      legendKey(U.colorOf('blue'), 'Planned'), legendKey(U.colorOf('red'), 'Spent')]), wrap);
+      legendKey(U.colorOf('blue'), tr('Planned')), legendKey(U.colorOf('red'), tr('Spent|expenses'))]), wrap);
     const buckets = months.map((mn, m) => ({ key: String(m), label: U.monthLabel(y, m),
       tick: new Date(y, m, 1).toLocaleDateString('it-IT', { month: 'narrow' }),
       planned: p.spend[m], spent: started(m) ? d.expense[m] : 0 }));
     requestAnimationFrame(() => Charts.groupedBars(wrap, buckets, [
-      { key: 'planned', color: U.colorOf('blue'), label: 'Planned' },
-      { key: 'spent', color: U.colorOf('red'), label: 'Spent' }
+      { key: 'planned', color: U.colorOf('blue'), label: tr('Planned') },
+      { key: 'spent', color: U.colorOf('red'), label: tr('Spent|expenses') }
     ], { formatValue: fmtEUR }));
 
     const spent = d.expense.map((v, m) => (started(m) ? v : null));
     const rowsP = [];
-    if (p.hasIncome) rowsP.push(planRow('Income', p.income, { editable: true }));
-    rowsP.push(planRow('Budget', p.spend, { editable: true }));
-    if (p.trips.some((v) => v)) rowsP.push(planRow('trips', p.trips, { cls: 'yt-child' }));
-    rowsP.push(planRow('Spent', spent, { actual: true }));
+    if (p.hasIncome) rowsP.push(planRow(tr('Income'), p.income, { editable: true }));
+    rowsP.push(planRow(tr('Budget'), p.spend, { editable: true }));
+    if (p.trips.some((v) => v)) rowsP.push(planRow(tr('trips'), p.trips, { cls: 'yt-child' }));
+    rowsP.push(planRow(tr('Spent|expenses'), spent, { actual: true }));
     if (p.outside.some((v) => v)) {
-      rowsP.push(planRow('kept out', p.outside.map((v, m) => (started(m) ? v : null)),
+      rowsP.push(planRow(tr('kept out'), p.outside.map((v, m) => (started(m) ? v : null)),
         { cls: 'yt-child', actual: true }));
     }
     if (p.hasIncome) {
-      rowsP.push(planRow('To save', p.saving, { cls: 'yt-strong', editable: true }));
-      rowsP.push(planRow('Saved', d.net.map((v, m) => (started(m) ? v : null)), { cls: 'yt-strong', actual: true }));
+      rowsP.push(planRow(tr('To save'), p.saving, { cls: 'yt-strong', editable: true }));
+      rowsP.push(planRow(tr('Saved|money'), d.net.map((v, m) => (started(m) ? v : null)), { cls: 'yt-strong', actual: true }));
     }
     card.append(table('yt-plan', rowsP));
     if (p.outside.some((v) => v)) {
-      card.append(el('p', { class: 'muted plan-note', text: '“Kept out”: spending left out of the ' +
-        'budget. It isn’t in the plan, but it still comes out of what you save.' }));
+      card.append(el('p', { class: 'muted plan-note', text: tr('“Kept out”: spending left out of the ' +
+        'budget. It isn’t in the plan, but it still comes out of what you save.') }));
     }
   }
 
@@ -275,8 +279,8 @@ function yearCard() {
   const catRow = (r, sub) => {
     const isTrips = r.id === YEAR_TRIPS;
     const c = !isTrips && r.id ? DB.category(r.id) : null;
-    const label = isTrips ? '✈︎ Trips' : r.group ? r.group.icon + ' ' + r.group.name
-      : c ? c.icon + ' ' + c.name : 'Uncategorized';
+    const label = isTrips ? '✈︎ ' + tr('Trips') : r.group ? r.group.icon + ' ' + r.group.name
+      : c ? c.icon + ' ' + c.name : tr('Uncategorized');
     const open = r.group && ui.stats.yearOpen.has(r.id);
     const max = Math.max(...r.values);
     const toggle = () => {
@@ -292,35 +296,36 @@ function yearCard() {
     }
     const nameEl = el('th', nameAttrs,
       [el('span', { text: (r.group ? (open ? '⌄ ' : '› ') : '') + label })]);
-    const tr = el('tr', { class: (sub ? 'yt-child' : '') + (r.group ? ' yt-group' : '') }, [
+    const rowEl = el('tr', { class: (sub ? 'yt-child' : '') + (r.group ? ' yt-group' : '') }, [
       nameEl, numCell(r.total), numCell(0, { text: avg(r.total) }),
       ...r.values.map((v, m) => numCell(v, { tint: tintFor(v, max),
         click: openCell && v ? () => openCell(m) : null }))
     ]);
-    return open ? [tr, ...r.children.flatMap((ch) => catRow(ch, true))] : [tr];
+    return open ? [rowEl, ...r.children.flatMap((ch) => catRow(ch, true))] : [rowEl];
   };
   const section = (title, rows, totals) => {
     if (!rows.length) return;
     const body = yearRollup(rows).flatMap((r) => catRow(r));
     body.push(el('tr', { class: 'yt-total' }, [
-      el('th', { class: 'yt-name', text: 'Total' }),
+      el('th', { class: 'yt-name', text: tr('Total') }),
       numCell(totals.reduce((s, v) => s + v, 0)), numCell(0, { text: avg(totals.reduce((s, v) => s + v, 0)) }),
       ...totals.map((v) => numCell(v))
     ]));
     card.append(el('div', { class: 'year-label', text: title }), table('yt-cats', body));
   };
-  section('Expenses', d.expRows, d.expense);
-  section('Income', d.incRows, d.income);
+  section(tr('Expenses'), d.expRows, d.expense);
+  section(tr('Income'), d.incRows, d.income);
 
   card.append(el('div', { class: 'year-foot' }, [
     el('span', { class: 'muted', text: (d.elapsed && d.elapsed < 12
-      ? 'Ø/mo over the ' + d.elapsed + ' months so far.' : 'Ø/mo is the total ÷ 12.') +
+      ? trn(d.elapsed, 'Ø/mo over the {n} month so far.', 'Ø/mo over the {n} months so far.')
+      : tr('Ø/mo is the total ÷ 12.')) +
       (d.expRows.some((r) => r.id === YEAR_TRIPS)
-        ? ' Trips: spending kept out of Stats, counted here so the balance adds up.' : '') }),
+        ? ' ' + tr('Trips: spending kept out of Stats, counted here so the balance adds up.') : '') }),
     el('div', { class: 'year-foot-actions' }, [
-      el('button', { class: 'btn small ghost', text: hasPlanFor(y) ? 'Edit plan' : 'Plan ' + y,
+      el('button', { class: 'btn small ghost', text: hasPlanFor(y) ? tr('Edit plan') : tr('Plan {year}', { year: y }),
         onclick: () => openPlanSheet(y) }),
-      el('button', { class: 'btn small', text: 'Export CSV', onclick: () => exportYearCSV(y) })
+      el('button', { class: 'btn small', text: tr('Export CSV'), onclick: () => exportYearCSV(y) })
     ])
   ]));
   return card;
@@ -381,7 +386,7 @@ function yearCSVRows(y) {
 
 function exportYearCSV(y) {
   const rows = yearCSVRows(y);
-  if (!rows.length) return toast('Nothing to export');
+  if (!rows.length) return toast(tr('Nothing to export'));
   U.saveFile(exportName('year-' + y, 'csv'), CSV.serialize(rows, ';'), 'text/csv');
-  toast(y + ' exported');
+  toast(tr('{year} exported', { year: y }));
 }

@@ -60,6 +60,10 @@ function planImportCategories(rawNames, cats) {
     const k = catKey(c.name);
     if (k && !existing.has(k)) existing.set(k, c.id);
   }
+  // The app's own two match in either language: "Other" in the file is your "Altro"
+  for (const c of cats) {
+    for (const k of BUILTIN_NAMES[c.role] || []) if (!existing.has(k)) existing.set(k, c.id);
+  }
   const fresh = new Map();
   for (const raw of rawNames) {
     const k = catKey(raw);
@@ -113,32 +117,32 @@ function importKind(text, filename, bytes) {
 
 /** The paragraphs each import button used to carry, kept for whoever wants them. */
 function openImportHelp() {
-  openSheet('What can I import?', (body) => {
+  openSheet(tr('What can I import?'), (body) => {
     const item = (title, text) => [el('div', { class: 'help-h', text: title }),
       el('p', { class: 'help-p muted', text })];
     body.append(
-      ...item('Any bank or app export', 'A CSV, Excel or JSON file from almost any bank or ' +
+      ...item(tr('Any bank or app export'), tr('A CSV, Excel or JSON file from almost any bank or ' +
         'money app. The columns are recognised for you; check them once and save the ' +
-        'mapping for next time. Rows you already have are skipped.'),
-      ...item('Wallet notifications', 'The text file your Wallet notifications are saved to. ' +
+        'mapping for next time. Rows you already have are skipped.')),
+      ...item(tr('Wallet notifications'), tr('The text file your Wallet notifications are saved to. ' +
         'Only new payments are added, so import the same file as often as you like. Each card ' +
-        'goes to the account with its name, created the first time a card shows up.'),
-      ...item('Phone notifications (MacroDroid)', 'The text file MacroDroid writes your ' +
+        'goes to the account with its name, created the first time a card shows up.')),
+      ...item(tr('Phone notifications (MacroDroid)'), tr('The text file MacroDroid writes your ' +
         'payment notifications to, one line each: App ~ ticker ~ text ~ sub text ~ title ~ ' +
         'text lines ~ date. Each app goes to an account; Google Wallet isn\u2019t one, so its ' +
         'payments go to the card that paid. A payment announced twice (Wallet and the bank, ' +
-        'PayPal and the card) is added once; if that isn\u2019t certain, Review asks you.'),
-      ...item('A yearly budget sheet', 'A spreadsheet with your categories down the side and ' +
+        'PayPal and the card) is added once; if that isn\u2019t certain, Review asks you.')),
+      ...item(tr('A yearly budget sheet'), tr('A spreadsheet with your categories down the side and ' +
         'the months across: an Excel workbook, a sheet saved as CSV, or a year exported from ' +
-        'Stats. Each amount becomes a month\u2019s total.'),
-      ...item('A year\u2019s plan', 'A spreadsheet with a row per month (a Mese or Month ' +
+        'Stats. Each amount becomes a month\u2019s total.')),
+      ...item(tr('A year\u2019s plan'), tr('A spreadsheet with a row per month (a Mese or Month ' +
         'column) and your planned income and spending across, as a budget planner makes ' +
-        'it. It becomes your plan by month; nothing is added to your transactions.'),
-      ...item('A statement file', 'Your bank statement pasted into a text file and converted ' +
+        'it. It becomes your plan by month; nothing is added to your transactions.')),
+      ...item(tr('A statement file'), tr('Your bank statement pasted into a text file and converted ' +
         'with sync/paste_to_sync.py (it runs on this phone in a-Shell; see sync/README.md). ' +
-        'Re-imports merge, never duplicate.'),
-      ...item('A backup', 'A backup exported from this app, plain or encrypted. You choose ' +
-        'whether to merge it with what\u2019s here or replace everything.')
+        'Re-imports merge, never duplicate.')),
+      ...item(tr('A backup'), tr('A backup exported from this app, plain or encrypted. You choose ' +
+        'whether to merge it with what\u2019s here or replace everything.'))
     );
   });
 }
@@ -148,7 +152,7 @@ async function routeImportFile(text, filename, bytes) {
   if (kind === 'backup') return handleBackupText(text);
   if (kind === 'wallet') return handleWalletText(text);
   if (kind === 'notify') return handleNotifyText(text);
-  if (kind === 'bad-json') return toast('That JSON could not be read');
+  if (kind === 'bad-json') return toast(tr('That JSON could not be read'));
 
   // A year's plan (a row per month) adds no transactions, so it needs no account:
   // it's looked for before anything that does
@@ -167,7 +171,7 @@ async function routeImportFile(text, filename, bytes) {
     if (plan) return openPlanImportSheet(plan, filename);
   }
 
-  if (DB.state.accounts.length === 0) return toast('Create an account first');
+  if (DB.state.accounts.length === 0) return toast(tr('Create an account first'));
   if (kind === 'bank-sync') return handleBankSyncData(JSON.parse(text.trim()));
 
   let rows = null;
@@ -177,16 +181,16 @@ async function routeImportFile(text, filename, bytes) {
     const grid = Detect.detectWorkbookGrid(sheets, filename);
     if (grid) return openGridWizard(grid, filename);
     const sheet = sheets.find((s) => s.rows.some((r) => r.filter((c) => c !== '').length >= 2));
-    if (!sheet) return toast('That workbook has no rows to import');
+    if (!sheet) return toast(tr('That workbook has no rows to import'));
     rows = sheet.rows.map((r) => r.map((c) => String(c)))
       .filter((r) => r.some((c) => c.trim() !== ''));
     const hdr = Detect.findHeaderRow(rows);
     if (hdr.headerIndex > 0) rows = rows.slice(hdr.headerIndex);
-    else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => 'Column ' + (i + 1)), ...rows];
+    else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => tr('Column {n}', { n: i + 1 })), ...rows];
   } else if (kind === 'json') {
     const json = JSON.parse(text.trim());
     const records = Detect.findRecordArray(json);
-    if (!records || !records.length) return toast('No transactions found in that JSON');
+    if (!records || !records.length) return toast(tr('No transactions found in that JSON'));
     // Flatten objects to rows so the same mapping UI works for JSON and CSV
     const keys = [...records.reduce((set, r) => {
       Object.keys(r || {}).forEach((k) => {
@@ -196,7 +200,7 @@ async function routeImportFile(text, filename, bytes) {
     }, new Set())];
     rows = [keys, ...records.map((r) => keys.map((k) => (r && r[k] != null ? String(r[k]) : '')))];
   } else {
-    if (!parsed.rows.length) return toast('Could not read that file');
+    if (!parsed.rows.length) return toast(tr('Could not read that file'));
     // A yearly sheet (categories × months) has its own wizard
     const grid = Detect.detectGrid(parsed.rows, filename);
     if (grid) return openGridWizard(grid, filename);
@@ -204,11 +208,11 @@ async function routeImportFile(text, filename, bytes) {
     // Drop preamble junk above the real header (many banks add account info)
     const hdr = Detect.findHeaderRow(rows);
     if (hdr.headerIndex > 0) rows = rows.slice(hdr.headerIndex);
-    else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => 'Column ' + (i + 1)), ...rows];
+    else if (!hdr.hasHeader) rows = [rows[0].map((_, i) => tr('Column {n}', { n: i + 1 })), ...rows];
   }
 
   if (!rows || rows.length < 2 || rows[0].length < 2) {
-    return toast('Could not find columns in that file');
+    return toast(tr('Could not find columns in that file'));
   }
   openMappingSheet(rows, filename);
 }
@@ -252,12 +256,12 @@ function openMappingSheet(rows, filename) {
   st.amtFmt = Detect.detectAmountFormat(amtVals);
   st.detected = guess;
 
-  openSheet('Check the columns', (body, api) => {
+  openSheet(tr('Check the columns'), (body, api) => {
     const colOptions = (selected) => {
       const sel = el('select');
       rows[0].forEach((h, i) => sel.append(el('option', {
         value: String(i),
-        text: (st.hasHeader ? h || '(column ' + (i + 1) + ')' : 'Column ' + (i + 1))
+        text: (st.hasHeader ? h || tr('(column {n})', { n: i + 1 }) : tr('Column {n}', { n: i + 1 }))
       })));
       sel.value = String(selected);
       return sel;
@@ -268,7 +272,7 @@ function openMappingSheet(rows, filename) {
 
       // Preset picker
       if (DB.state.presets.length) {
-        const pre = el('select', {}, [el('option', { value: '', text: 'Bank preset…' })]);
+        const pre = el('select', {}, [el('option', { value: '', text: tr('Bank preset…') })]);
         DB.state.presets.forEach((p) => pre.append(el('option', { value: p.id, text: p.name })));
         pre.addEventListener('change', () => {
           const p = DB.state.presets.find((x) => x.id === pre.value);
@@ -310,16 +314,16 @@ function openMappingSheet(rows, filename) {
 
       // Optional: a column already holding the category, as other money apps export
       const catSel = colOptions(st.catCol == null ? 0 : st.catCol);
-      catSel.prepend(el('option', { value: '', text: 'None — use my keyword rules' }));
+      catSel.prepend(el('option', { value: '', text: tr('None — use my keyword rules') }));
       catSel.value = st.catCol == null ? '' : String(st.catCol);
       catSel.addEventListener('change', () => {
         st.catCol = catSel.value === '' ? null : +catSel.value;
       });
 
       const modeSeg = el('div', { class: 'seg seg-4' });
-      const bSingle = el('button', { text: 'Signed amount', class: st.mode === 'single' ? 'active' : '' });
-      const bDouble = el('button', { text: 'Debit + credit', class: st.mode === 'double' ? 'active' : '' });
-      const bTyped = el('button', { text: 'Amount + type', class: st.mode === 'typed' ? 'active' : '' });
+      const bSingle = el('button', { text: tr('Signed amount'), class: st.mode === 'single' ? 'active' : '' });
+      const bDouble = el('button', { text: tr('Debit + credit'), class: st.mode === 'double' ? 'active' : '' });
+      const bTyped = el('button', { text: tr('Amount + type'), class: st.mode === 'typed' ? 'active' : '' });
       bSingle.addEventListener('click', () => { st.mode = 'single'; draw(); });
       bDouble.addEventListener('click', () => { st.mode = 'double'; draw(); });
       bTyped.addEventListener('click', () => {
@@ -347,9 +351,9 @@ function openMappingSheet(rows, filename) {
         inv.checked = st.invert;
         inv.addEventListener('change', () => { st.invert = inv.checked; });
         amountFields.append(
-          el('div', { class: 'field' }, [el('label', { text: 'Amount column (negative = expense)' }), amtSel]),
+          el('div', { class: 'field' }, [el('label', { text: tr('Amount column (negative = expense)') }), amtSel]),
           el('label', { style: 'display:flex;gap:8px;align-items:center;font-size:0.85rem;margin-bottom:14px' },
-            [inv, el('span', { text: 'Invert sign (positive numbers are expenses)' })])
+            [inv, el('span', { text: tr('Invert sign (positive numbers are expenses)') })])
         );
       } else if (st.mode === 'typed') {
         const amtSel = colOptions(st.amountCol);
@@ -360,9 +364,9 @@ function openMappingSheet(rows, filename) {
         });
         amountFields.append(
           el('div', { class: 'field' }, [
-            el('label', { text: 'Amount column (always positive)' }), amtSel]),
+            el('label', { text: tr('Amount column (always positive)') }), amtSel]),
           el('div', { class: 'field' }, [
-            el('label', { text: 'Expense / income column' }), typeSel])
+            el('label', { text: tr('Expense / income column') }), typeSel])
         );
         // Map each distinct label to a direction — works for any wording
         const labels = [...new Set(rows.slice(1)
@@ -373,11 +377,11 @@ function openMappingSheet(rows, filename) {
           if (!st.typeMap[v]) st.typeMap[v] = Detect.classifyDirection(v) || 'expense';
         });
         const mapWrap = el('div', { class: 'field' }, [
-          el('label', { text: 'What each label means' })]);
+          el('label', { text: tr('What each label means') })]);
         labels.forEach((v) => {
           const seg2 = el('div', { class: 'seg', style: 'flex:0 0 auto' });
-          const be = el('button', { text: 'Expense' });
-          const bi = el('button', { text: 'Income' });
+          const be = el('button', { text: tr('Expense') });
+          const bi = el('button', { text: tr('Income|one') });
           const sync = () => {
             be.className = st.typeMap[v] === 'expense' ? 'active exp' : '';
             bi.className = st.typeMap[v] === 'income' ? 'active inc' : '';
@@ -386,7 +390,7 @@ function openMappingSheet(rows, filename) {
           bi.addEventListener('click', () => { st.typeMap[v] = 'income'; sync(); });
           sync(); seg2.append(be, bi);
           mapWrap.append(el('div', { class: 'typemap-row' }, [
-            el('span', { class: 'typemap-label', text: v || '(empty)' }), seg2
+            el('span', { class: 'typemap-label', text: v || tr('(empty)') }), seg2
           ]));
         });
         amountFields.append(mapWrap);
@@ -397,8 +401,8 @@ function openMappingSheet(rows, filename) {
         creSel.addEventListener('change', () => { st.creditCol = +creSel.value; });
         amountFields.append(
           el('div', { class: 'field-row' }, [
-            el('div', { class: 'field' }, [el('label', { text: 'Debit (expenses)' }), debSel]),
-            el('div', { class: 'field' }, [el('label', { text: 'Credit (income)' }), creSel])
+            el('div', { class: 'field' }, [el('label', { text: tr('Debit (expenses)') }), debSel]),
+            el('div', { class: 'field' }, [el('label', { text: tr('Credit (income)') }), creSel])
           ])
         );
       }
@@ -408,21 +412,21 @@ function openMappingSheet(rows, filename) {
       const table = el('table');
       const preview = rows.slice(0, 4);
       preview.forEach((r0, ri) => {
-        const tr = el('tr');
-        r0.forEach((cell) => tr.append(el(ri === 0 && st.hasHeader ? 'th' : 'td',
+        const row = el('tr');
+        r0.forEach((cell) => row.append(el(ri === 0 && st.hasHeader ? 'th' : 'td',
           { text: String(cell).slice(0, 26) })));
-        table.append(tr);
+        table.append(row);
       });
       prev.append(table);
 
-      const presetName = el('input', { type: 'text', placeholder: 'e.g. Intesa, Fineco (optional)' });
+      const presetName = el('input', { type: 'text', placeholder: tr('e.g. Intesa, Fineco (optional)') });
 
-      const fmtRow = el('div', { class: 'field' }, [el('label', { text: 'Date format' })]);
+      const fmtRow = el('div', { class: 'field' }, [el('label', { text: tr('Date format') })]);
       const dfSel = el('select', {}, [
-        el('option', { value: 'dmy', text: 'Day/Month/Year (31/12/2026)' }),
-        el('option', { value: 'mdy', text: 'Month/Day/Year (12/31/2026)' }),
-        el('option', { value: 'iso', text: 'Year-Month-Day (2026-12-31)' }),
-        el('option', { value: 'text', text: 'With month name (3 luglio 2026)' })
+        el('option', { value: 'dmy', text: tr('Day/Month/Year (31/12/2026)') }),
+        el('option', { value: 'mdy', text: tr('Month/Day/Year (12/31/2026)') }),
+        el('option', { value: 'iso', text: tr('Year-Month-Day (2026-12-31)') }),
+        el('option', { value: 'text', text: tr('With month name (3 luglio 2026)') })
       ]);
       dfSel.value = (st.dateFmt && st.dateFmt.format) || 'dmy';
       dfSel.addEventListener('change', () => {
@@ -432,36 +436,37 @@ function openMappingSheet(rows, filename) {
       fmtRow.append(dfSel);
       if (st.dateFmt && st.dateFmt.ambiguous) {
         fmtRow.append(el('div', { class: 'note-suggest', text:
-          'Every date fits both readings (no day above 12), so check this is right.' }));
+          tr('Every date fits both readings (no day above 12), so check this is right.') }));
       }
 
       const detectedNote = el('p', { class: 'muted', style: 'margin-bottom:10px', text:
-        filename + ' · ' + (rows.length - 1) + ' rows · detected ' +
-        (st.mode === 'double' ? 'debit/credit columns'
-          : st.mode === 'typed' ? 'an amount column plus an expense/income column'
-          : 'a single signed amount column') +
-        (st.amtFmt ? ', ' + (st.amtFmt.format === 'eu' ? '1.234,56' : '1,234.56') + ' numbers' : '') });
+        filename + ' · ' + trn(rows.length - 1, '{n} row', '{n} rows') + ' · ' +
+        (st.mode === 'double' ? tr('detected debit/credit columns')
+          : st.mode === 'typed' ? tr('detected an amount column plus an expense/income column')
+          : tr('detected a single signed amount column')) +
+        (st.amtFmt ? tr(', {example} numbers',
+          { example: st.amtFmt.format === 'eu' ? '1.234,56' : '1,234.56' }) : '') });
 
       body.append(
         detectedNote,
         prev,
         el('label', { style: 'display:flex;gap:8px;align-items:center;font-size:0.85rem;margin-bottom:14px' },
-          [headerToggle, el('span', { text: 'First row is a header' })]),
-        el('div', { class: 'field' }, [el('label', { text: 'Date column' }), dateSel]),
+          [headerToggle, el('span', { text: tr('First row is a header') })]),
+        el('div', { class: 'field' }, [el('label', { text: tr('Date column') }), dateSel]),
         fmtRow,
-        el('div', { class: 'field' }, [el('label', { text: 'Description column' }), descSel]),
+        el('div', { class: 'field' }, [el('label', { text: tr('Description column') }), descSel]),
         el('div', { class: 'field' }, [
-          el('label', { text: 'Category column (optional)' }), catSel,
+          el('label', { text: tr('Category column (optional)') }), catSel,
           el('div', { class: 'note-suggest', text:
-            'Names matching your categories are reused; the rest can be created in the ' +
-            'next step. Leave as None to categorize from your keyword rules instead.' })
+            tr('Names matching your categories are reused; the rest can be created in the ' +
+            'next step. Leave as None to categorize from your keyword rules instead.') })
         ]),
-        el('div', { class: 'field' }, [el('label', { text: 'Amount layout' }), modeSeg]),
+        el('div', { class: 'field' }, [el('label', { text: tr('Amount layout') }), modeSeg]),
         amountFields,
-        el('div', { class: 'field' }, [el('label', { text: 'Import into account' }), acctSel]),
-        el('div', { class: 'field' }, [el('label', { text: 'Save mapping as preset' }), presetName]),
+        el('div', { class: 'field' }, [el('label', { text: tr('Import into account') }), acctSel]),
+        el('div', { class: 'field' }, [el('label', { text: tr('Save mapping as preset') }), presetName]),
         el('button', {
-          class: 'btn block primary', text: 'Preview import',
+          class: 'btn block primary', text: tr('Preview import'),
           onclick: async () => {
             if (presetName.value.trim()) {
               await DB.put('presets', {
@@ -556,8 +561,7 @@ function openImportPreview(rows, st, withDeleted) {
   /* Precedence: the file's own category beats a keyword rule, because it's what the
      user actually filed the transaction under rather than something we inferred. */
   function assignCategories() {
-    const fallback = DB.state.categories.find((c) => c.name === 'Other') ||
-      DB.state.categories[0];
+    const fallback = roleCat('other') || DB.state.categories[0];
     for (const g of good) {
       const k = catKey(g._rawCat);
       if (k && plan.existing.has(k)) { g.categoryId = plan.existing.get(k); g._catSource = 'file'; }
@@ -575,31 +579,35 @@ function openImportPreview(rows, st, withDeleted) {
   const catLabel = (g) => {
     if (g._catSource === 'new') {
       const f = freshByKey.get(catKey(g._rawCat));
-      return f ? f.icon + ' ' + f.name + ' · new' : '';
+      return f ? tr('{category} · new', { category: f.icon + ' ' + f.name }) : '';
     }
     const c = DB.category(g.categoryId);
     return c ? c.icon + ' ' + c.name : '';
   };
 
-  openSheet('Confirm import', (body, api) => {
+  openSheet(tr('Confirm import'), (body, api) => {
     const summary = el('div', { class: 'import-summary card' });
     const drawSummary = () => {
       const fromFile = good.filter((g) => g._catSource === 'file' || g._catSource === 'new').length;
       summary.innerHTML =
-        `<span class="ok">${good.length} new transactions</span> ready to import<br>` +
-        `<span class="dup">${dups.length} duplicates skipped (same date + amount + description)</span><br>` +
-        (invalid ? `<span class="dup">${invalid} rows skipped (no valid date/amount)</span><br>` : '') +
+        trn(good.length, '<span class="ok">{n} new transaction</span> ready to import',
+          '<span class="ok">{n} new transactions</span> ready to import') + '<br>' +
+        '<span class="dup">' + trn(dups.length, '{n} duplicate skipped (same date + amount + description)',
+          '{n} duplicates skipped (same date + amount + description)') + '</span><br>' +
+        (invalid ? '<span class="dup">' + trn(invalid, '{n} row skipped (no valid date/amount)',
+          '{n} rows skipped (no valid date/amount)') + '</span><br>' : '') +
         (st.catCol == null ? ''
-          : `<span class="dup">${fromFile} categorized from the file</span><br>`) +
-        `<span class="dup">${good.filter((g) => g._catSource === 'rule').length} auto-categorized by your rules</span>`;
+          : '<span class="dup">' + tr('{n} categorized from the file', { n: fromFile }) + '</span><br>') +
+        '<span class="dup">' + tr('{n} auto-categorized by your rules',
+          { n: good.filter((g) => g._catSource === 'rule').length }) + '</span>';
     };
     drawSummary();
     body.append(summary);
     if (stayedOut) {
       body.append(el('p', { class: 'muted', style: 'margin:0 0 8px;line-height:1.5', text:
-        stayedOut + ' you had deleted ' + (stayedOut === 1 ? 'is' : 'are') + ' left out.' }),
+        trn(stayedOut, '{n} you had deleted is left out.', '{n} you had deleted are left out.') }),
       el('button', { class: 'btn small', style: 'margin-bottom:14px',
-        text: stayedOut === 1 ? 'Include it' : 'Include them',
+        text: stayedOut === 1 ? tr('Include it') : tr('Include them'),
         onclick: () => { api.close(); openImportPreview(rows, st, true); } }));
     }
 
@@ -611,23 +619,23 @@ function openImportPreview(rows, st, withDeleted) {
     if (withdrawals.length) {
       const card = el('div', { class: 'card' }, [
         el('div', { class: 'card-head' }, [
-          el('h2', { text: 'Cash withdrawals' }),
-          el('span', { class: 'muted', text: withdrawals.length + ' found' })
+          el('h2', { text: tr('Cash withdrawals') }),
+          el('span', { class: 'muted', text: tr('{n} found', { n: withdrawals.length }) })
         ]),
         el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-          'These look like cash coming out of the bank rather than money spent. Booking ' +
+          tr('These look like cash coming out of the bank rather than money spent. Booking ' +
           'them as transfers keeps your balances right and avoids counting the same money ' +
-          'twice when you log what the cash was spent on.' })
+          'twice when you log what the cash was spent on.') })
       ]);
       const seg = el('div', { class: 'seg', style: 'margin-bottom:10px' });
-      const bT = el('button', { text: 'Transfer to cash' });
-      const bE = el('button', { text: 'Treat as expense' });
+      const bT = el('button', { text: tr('Transfer to cash') });
+      const bE = el('button', { text: tr('Treat as expense') });
       const acctSel = el('select', {}, DB.state.accounts.map((a) =>
         el('option', { value: a.id, text: acctIcon(a.type) + ' ' + a.name })));
       if (wset.toAccountId) acctSel.value = wset.toAccountId;
       acctSel.addEventListener('change', () => { wset.toAccountId = acctSel.value; });
       const acctField = el('div', { class: 'field' },
-        [el('label', { text: 'Cash goes to' }), acctSel]);
+        [el('label', { text: tr('Cash goes to') }), acctSel]);
       const syncW = () => {
         bT.className = wset.mode === 'transfer' ? 'active' : '';
         bE.className = wset.mode === 'expense' ? 'active' : '';
@@ -644,7 +652,7 @@ function openImportPreview(rows, st, withDeleted) {
         cb.addEventListener('change', () => { g._withdrawal = cb.checked; });
         card.append(el('label', { class: 'switch-row' }, [
           el('div', { class: 's-main' }, [
-            el('div', { text: g.note.slice(0, 34) || 'Withdrawal' }),
+            el('div', { text: g.note.slice(0, 34) || tr('Withdrawal') }),
             el('div', { class: 's-sub', text: U.fmtDate(g.date) + ' · ' + fmtEUR(g.amount) })
           ]),
           cb
@@ -661,9 +669,8 @@ function openImportPreview(rows, st, withDeleted) {
       if (!good.length) return;
       const prev = el('div', { class: 'csv-preview' });
       const table = el('table');
-      const tr = el('tr');
-      ['Date', 'Description', 'Amount', 'Category'].forEach((h) => tr.append(el('th', { text: h })));
-      table.append(tr);
+      table.append(el('tr', {}, [tr('Date'), tr('Description'), tr('Amount'), tr('Category')]
+        .map((h) => el('th', { text: h }))));
       good.slice(0, 8).forEach((g) => {
         const row = el('tr');
         row.append(
@@ -677,7 +684,7 @@ function openImportPreview(rows, st, withDeleted) {
       prev.append(table);
       previewWrap.append(prev);
       if (good.length > 8) {
-        previewWrap.append(el('p', { class: 'muted', text: '…and ' + (good.length - 8) + ' more' }));
+        previewWrap.append(el('p', { class: 'muted', text: tr('…and {n} more', { n: good.length - 8 }) }));
       }
     };
 
@@ -686,16 +693,16 @@ function openImportPreview(rows, st, withDeleted) {
         .map((g) => catKey(g._rawCat))).size;
       const card = el('div', { class: 'card' }, [
         el('div', { class: 'card-head' }, [
-          el('h2', { text: 'New categories' }),
-          el('span', { class: 'muted', text: plan.fresh.length + ' found' })
+          el('h2', { text: tr('New categories') }),
+          el('span', { class: 'muted', text: tr('{n} found|categories', { n: plan.fresh.length }) })
         ]),
         el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-          'The file files these transactions under names you don\'t have yet' +
-          (matched ? ' (' + matched + ' other name' + (matched === 1 ? '' : 's') +
-            ' already matched your categories)' : '') +
-          '. Create them and the history keeps its own categories; leave one off and ' +
-          'those rows fall back to your keyword rules. You can rename or re-icon any of ' +
-          'them later in Settings.' })
+          tr('The file files these transactions under names you don\'t have yet{matched}. ' +
+            'Create them and the history keeps its own categories; leave one off and ' +
+            'those rows fall back to your keyword rules. You can rename or re-icon any of ' +
+            'them later in Settings.', { matched: !matched ? '' : ' (' + trn(matched,
+            '{n} other name already matched your categories',
+            '{n} other names already matched your categories') + ')' }) })
       ]);
       plan.fresh.forEach((f) => {
         const cb = el('input', { type: 'checkbox' });
@@ -708,7 +715,7 @@ function openImportPreview(rows, st, withDeleted) {
           el('span', { class: 'tx-icon', text: f.icon, style: 'background:' + U.tintOf(f.color) }),
           el('div', { class: 's-main' }, [
             el('div', { text: f.name }),
-            el('div', { class: 's-sub', text: f.count + ' transaction' + (f.count === 1 ? '' : 's') })
+            el('div', { class: 's-sub', text: trn(f.count, '{n} transaction', '{n} transactions') })
           ]),
           cb
         ]));
@@ -723,7 +730,7 @@ function openImportPreview(rows, st, withDeleted) {
       el('div', { class: 'spacer' }),
       el('button', {
         class: 'btn block primary',
-        text: good.length ? 'Import ' + good.length + ' transactions' : 'Nothing to import',
+        text: good.length ? trn(good.length, 'Import {n} transaction', 'Import {n} transactions') : tr('Nothing to import'),
         onclick: async () => {
           if (!good.length) return;
           /* Create first, then re-resolve: the withdrawal pass below clears the
@@ -758,7 +765,7 @@ function openImportPreview(rows, st, withDeleted) {
           await bumpChanges(good.length);
           await DB.setMeta('everImported', true);   // ticks the setup checklist
           api.close();
-          toast(good.length + ' transactions imported');
+          toast(trn(good.length, '{n} transaction imported', '{n} transactions imported'));
           show('transactions');
         }
       })

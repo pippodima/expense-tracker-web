@@ -54,6 +54,7 @@ Static files, loaded in order by `index.html`:
 |------|----------------|
 | `index.html` | App shell, 5-tab nav + floating add button, iOS install meta tags |
 | `css/style.css` | All styling: design tokens, light/dark, components, gestures, safe areas |
+| `js/i18n.js`, `js/i18n-it.js` | Interface language: `tr()` / `trn()` look the English text up in the Italian list; `applyLanguage()` sets the page, title and manifest |
 | `js/util.js` | Formatting (EUR it-IT, dates), ids, the validated color palette, DOM helpers, toast, file download |
 | `js/db.js` | Storage layer — IndexedDB with transparent in-memory fallback; domain helpers (balances, category suggestion, duplicate keys) |
 | `js/csv.js` | CSV parsing (quotes, auto delimiter), bank date/amount parsing, CSV serialization |
@@ -80,11 +81,12 @@ installed copies pick up changes.
 - **Transaction** — `id, date, amount, type (income|expense), categoryId, accountId, note`
 - **Account** — `id, name, type (checking|savings|cash|credit), startingBalance`; current
   balance is *computed* from its transactions.
-- **Category** — `id, name, icon (emoji), color (palette key)`
+- **Category** — `id, name, icon (emoji), color (palette key)`, and `role` (`other` |
+  `uncategorized`) on the two the app itself uses: they're found by role, never by name
 - **Rule** — `id, keyword, categoryId` (keyword → auto-suggested category)
 - **Preset** — `id, name, mapping` (reusable bank CSV column mapping)
 - **Meta** — key/value store: `lastBackup`, `changesSinceBackup`, `installedAt`,
-  `budget`, `backupReminder`, `backupSnoozeUntil`, …
+  `budget`, `backupReminder`, `backupSnoozeUntil`, `language` (`auto` | `en` | `it`), …
 
 ---
 
@@ -214,6 +216,10 @@ re-reads the whole file. Only payments are imported: Wallet amounts and the bank
 confirmations; stamps, card messages and 3-D Secure approval requests are skipped and counted.
 A payment seen by both Wallet and the bank app becomes one transaction. If you change an
 imported transaction's date, amount or type, later imports keep your values.
+
+**English and Italian:** the whole interface, chosen in Settings → Language (Automatic follows
+the phone). The choice travels in backups. Categories, accounts and notes keep the names they
+have; only a new install is seeded in the chosen language.
 
 ---
 
@@ -2474,3 +2480,42 @@ buttons: first-time question, late Wallet, folding, edits, deletions, CSV, yearl
 merge and undo. In the app at 375 px, the log gave the right accounts and amounts. An edit and a
 deletion made in the transaction sheet survived a re-import, and so did an account merge. Cache
 `v76`.
+
+### Chapter 73 — The app in Italian (2026-12-22)
+Dates and amounts were always Italian, but every word was English. The whole interface now
+speaks both. **Settings → Language** is Automatic (the phone's language), English or Italiano,
+changes at once and travels in backups. A merge keeps this phone's choice.
+
+**How it works.** The English text stays in the code and is the key: `tr('Added {amount}', …)`
+looks it up in `js/i18n-it.js` (about 1,100 entries) and falls back to English. `trn()` picks
+singular or plural. It's `tr` and not `t` because `t` is a transaction almost everywhere. Some 230
+sentences were glued from pieces ("3" + " days" + " left"); each is now one text with named
+params, since Italian puts them in another order. Where one English word needs two Italian ones,
+the key has a context English never shows: `Income|one` is *Entrata*, `Income` is *Entrate*.
+A few English counts got their singular on the way ("1 transactions").
+
+**Your names are yours.** Categories, accounts and notes are never translated. A new install is
+seeded in the chosen language (*Supermercato*, *Conto corrente*). The app used to find "Other" and
+"Uncategorized" by their English names; they now carry a `role`. Data from before is marked once,
+at launch or after a restore, and keeps its names.
+
+**Files stay compatible.** CSV and year exports keep English headers in both languages, and
+"Other" in a file finds your "Altro", or the other way round.
+
+**Found on the way.**
+- The tool that wrapped the strings also wrapped some stored values: `type: tr('expense')` would
+  have saved "spesa" as the type. English never shows it. A test now looks for exactly that.
+- Toasts never wrapped, so a long one ran off both sides of a phone. They wrap now.
+- A stray "null" under the main button when adding a transaction, and in the password prompt of an
+  encrypted backup: the DOM's `append()` prints a null as text. Both are fixed, and
+  `append-null.test.js` fails if any `append()` in `js/app/` can do it again.
+
+`i18n.test.js` reads every string in the code with a small tokenizer (`tests/js-strings.js`). It
+fails on a text with no Italian, an entry nothing uses, a `{param}` or tag that doesn't match,
+and a label that skips `tr()`. It also covers the roles, both-language files and the language in
+backups. `seed.test.js` has an Italian first launch. The other tests still run in English.
+
+In the app at 375 px, every tab and some forty sheets were opened with each Italian text wrapped
+in ⟦ ⟧, so anything outside the brackets was a miss, then measured for cut-off labels. An
+English CSV with "Other" and "Uncategorized" went into an Italian install without making a second
+one of either. Cache `v77`.

@@ -16,17 +16,17 @@ function renderDashboard() {
   const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
 
   root.append(el('div', { class: 'view-title' }, [
-    el('h1', { text: 'Home' }),
+    el('h1', { text: tr('Home') }),
     el('div', { class: 'title-right' }, [
-      el('button', { class: 'total-chip', 'aria-label': 'Balance across accounts',
+      el('button', { class: 'total-chip', 'aria-label': tr('Balance across accounts'),
         text: fmtEUR(DB.totalBalance()), onclick: () => show('accounts') }),
       // Notification sync (Wallet or MacroDroid) is used daily, so it keeps its own button
-      el('button', { class: 'icon-btn', 'aria-label': 'Import notifications',
+      el('button', { class: 'icon-btn', 'aria-label': tr('Import notifications'),
         onclick: importWalletNotifications,
         html: '<svg viewBox="0 0 24 24"><path d="M19.5 9.5A8 8 0 0 0 5.2 7.4"/>' +
           '<path d="M5 3.5v4h4"/><path d="M4.5 14.5a8 8 0 0 0 14.3 2.1"/>' +
           '<path d="M19 20.5v-4h-4"/></svg>' }),
-      el('button', { class: 'icon-btn', 'aria-label': 'More', onclick: openHomeMenu,
+      el('button', { class: 'icon-btn', 'aria-label': tr('More'), onclick: openHomeMenu,
         html: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/>' +
           '<circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>' })
     ])
@@ -36,8 +36,8 @@ function renderDashboard() {
   if (DB.usingFallback) {
     root.append(el('div', { class: 'banner' }, [
       el('span', { text: '⚠️', style: 'font-size:1.3rem' }),
-      el('div', { class: 'b-main', html: '<strong>Temporary storage</strong>' +
-        'IndexedDB is unavailable — data lives in memory and is lost when the app closes. Export a backup before leaving.' })
+      el('div', { class: 'b-main', html: '<strong>' + tr('Temporary storage') + '</strong>' +
+        tr('IndexedDB is unavailable — data lives in memory and is lost when the app closes. Export a backup before leaving.') })
     ]));
   }
 
@@ -54,19 +54,20 @@ function renderDashboard() {
     const rem = tbs.todayRemaining;
     root.append(el('div', { class: 'hero' }, [
       el('div', { class: 'hero-label', text: (trip.emoji || '✈️') + ' ' +
-        (rem >= 0 ? 'Left for today on ' + trip.name : 'Over ' + trip.name + '’s daily pace') }),
+        (rem >= 0 ? tr('Left for today on {trip}', { trip: trip.name })
+          : tr('Over {trip}’s daily pace', { trip: trip.name })) }),
       el('div', { class: 'hero-value ' + (rem > 0 ? 'pos' : rem < 0 ? 'neg' : ''),
         text: fmtTripMoney(trip, rem) }),
       el('div', { class: 'hero-sub muted' }, [
         tripHasFx(trip) ? el('span', { text: '≈ ' + fmtEUR(rem) }) : null,
-        el('span', { text: tbs.daysLeft + (tbs.daysLeft === 1 ? ' day left' : ' days left') })
+        el('span', { text: trn(tbs.daysLeft, '{n} day left', '{n} days left') })
       ])
     ]));
   }
 
   /* No budget, and not set up: the month's net, as before budgets existed */
   const netHero = () => el('div', { class: 'hero' }, [
-    el('div', { class: 'hero-label', text: 'Net this month' }),
+    el('div', { class: 'hero-label', text: tr('Net this month') }),
     el('div', { class: 'hero-value sens ' + (net > 0 ? 'pos' : net < 0 ? 'neg' : ''),
       text: fmtEUR(net) }),
     el('div', { class: 'hero-sub muted' }, [
@@ -82,35 +83,36 @@ function renderDashboard() {
     const card = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
         el('h2', { text: (trip.emoji || '✈️') + ' ' + trip.name }),
-        el('button', { class: 'btn small ghost', text: 'Details',
+        el('button', { class: 'btn small ghost', text: tr('Details'),
           onclick: () => openTripDetail(trip) })
       ])
     ]);
     if (!heroTrip) {
       card.append(el('div', { class: 'budget-today' }, [
-        el('div', { class: 'bt-label', text: rem >= 0 ? 'Left for today on this trip'
-          : 'Over the trip’s daily pace' }),
+        el('div', { class: 'bt-label', text: rem >= 0 ? tr('Left for today on this trip')
+          : tr('Over the trip’s daily pace') }),
         el('div', { class: 'bt-value ' + (rem >= 0 ? 'pos' : 'neg'),
           text: fmtTripMoney(trip, rem) }),
         el('div', { class: 'muted', text:
-          (tripHasFx(trip) ? '≈ ' + fmtEUR(rem) + ' · ' : '') + tbs.daysLeft +
-          (tbs.daysLeft === 1 ? ' day left' : ' days left') })
+          (tripHasFx(trip) ? '≈ ' + fmtEUR(rem) + ' · ' : '') +
+          trn(tbs.daysLeft, '{n} day left', '{n} days left') })
       ]));
     } else {
       card.append(el('div', { class: 'budget-line' }, [
-        el('span', { text: 'Today' }),
+        el('span', { text: tr('Today') }),
         el('span', { text: fmtTripMoney(trip, tbs.spentToday) + ' / ' +
           fmtTripMoney(trip, tbs.todayAllowance) })
       ]));
     }
     card.append(meter(tbs.spent, tbs.budget),
       el('div', { class: 'muted', style: 'margin-top:6px', text:
-        fmtTripMoney(trip, tbs.spent) + ' of ' + fmtTripMoney(trip, tbs.budget) +
-        (tripHasFx(trip) ? ' (≈ ' + fmtEUR(tbs.spent) + ' of ' + fmtEUR(tbs.budget) + ')' : '') +
-        ' · not counted in your monthly budget' }));
+        tr('{spent} of {total}', { spent: fmtTripMoney(trip, tbs.spent), total: fmtTripMoney(trip, tbs.budget) }) +
+        (tripHasFx(trip) ? ' (≈ ' + tr('{spent} of {total}',
+          { spent: fmtEUR(tbs.spent), total: fmtEUR(tbs.budget) }) + ')' : '') +
+        ' · ' + tr('not counted in your monthly budget') }));
     if (tbs.committedAhead > 0) {
       card.append(el('div', { class: 'muted', style: 'margin-top:4px', text:
-        fmtTripMoney(trip, tbs.committedAhead) + ' already booked on later days' }));
+        tr('{amount} already booked on later days', { amount: fmtTripMoney(trip, tbs.committedAhead) }) }));
     }
     return card;
   };
@@ -132,12 +134,12 @@ function renderDashboard() {
 
     const catCard = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: 'Top spending' }),
-        el('button', { class: 'btn small ghost', text: 'All stats ›', onclick: () => show('stats') })
+        el('h2', { text: tr('Top spending') }),
+        el('button', { class: 'btn small ghost', text: tr('All stats ›'), onclick: () => show('stats') })
       ])
     ]);
     if (items.length === 0) {
-      catCard.append(el('div', { class: 'empty', html: '<span class="big">🍩</span>Nothing spent yet this month' }));
+      catCard.append(el('div', { class: 'empty', html: '<span class="big">🍩</span>' + tr('Nothing spent yet this month') }));
     } else {
       const maxV = items[0].value;
       items.forEach(({ cat, value }) => {
@@ -147,7 +149,7 @@ function renderDashboard() {
             style: 'background:' + U.tintOf(cat ? cat.color : 'blue') }),
           el('div', { class: 'catbar-main' }, [
             el('div', { class: 'catbar-top' }, [
-              el('span', { class: 'catbar-name', text: cat ? cat.name : 'Uncategorized' }),
+              el('span', { class: 'catbar-name', text: cat ? cat.name : tr('Uncategorized') }),
               el('span', { class: 'catbar-val', text: fmtEUR(value) })
             ]),
             el('div', { class: 'catbar-track' }, [
@@ -179,17 +181,17 @@ function renderDashboard() {
   if (pending > 0) {
     root.append(el('div', { class: 'notice-row' }, [
       el('span', { class: 'n-main', text: pending === uncategorized
-        ? pending + ' imported ' + (pending === 1 ? 'transaction needs' : 'transactions need') + ' a category'
-        : pending + (pending === 1 ? ' import question' : ' import questions') + ' waiting for you' }),
-      el('button', { class: 'btn small ghost', text: 'Review', onclick: openReviewSheet })
+        ? trn(pending, '{n} imported transaction needs a category', '{n} imported transactions need a category')
+        : trn(pending, '{n} import question waiting for you', '{n} import questions waiting for you') }),
+      el('button', { class: 'btn small ghost', text: tr('Review'), onclick: openReviewSheet })
     ]));
   } else if (hasUnsaved()) {
     const last = DB.state.meta.lastBackup;
     const changes = DB.state.meta.changesSinceBackup || 0;
     root.append(el('div', { class: 'notice-row' }, [
-      el('span', { class: 'n-main', text: !last ? 'Not backed up yet'
-        : changes + (changes === 1 ? ' change' : ' changes') + ' since your last backup' }),
-      el('button', { class: 'btn small ghost', text: 'Back up', onclick: exportJSON })
+      el('span', { class: 'n-main', text: !last ? tr('Not backed up yet')
+        : trn(changes, '{n} change since your last backup', '{n} changes since your last backup') }),
+      el('button', { class: 'btn small ghost', text: tr('Back up'), onclick: exportJSON })
     ]));
   }
 }
@@ -216,13 +218,13 @@ function openCategoryDetail(cat, range, rangeLabel) {
   const biggest = expenses.reduce((mx, t) => (!mx || t.amount > mx.amount ? t : mx), null);
   let sort = 'date';
 
-  openSheet((cat ? cat.icon + ' ' + cat.name : 'Uncategorized'), (body, api) => {
+  openSheet((cat ? cat.icon + ' ' + cat.name : tr('Uncategorized')), (body, api) => {
     body.append(el('div', { class: 'cat-detail-head' }, [
       el('div', { class: 'cat-detail-total' + (spent === 0 && income > 0 ? ' pos' : ''),
         text: fmtEUR(spent > 0 || income === 0 ? spent : income) }),
       el('div', { class: 'muted', text:
-        label + ' · ' + all.length + ' transaction' + (all.length === 1 ? '' : 's') +
-        (pct ? ' · ' + pct + '% of spending' : '') })
+        label + ' · ' + trn(all.length, '{n} transaction', '{n} transactions') +
+        (pct ? ' · ' + tr('{pct}% of spending', { pct }) : '') })
     ]));
 
     // Per-category limit, if one is set for this category
@@ -230,35 +232,35 @@ function openCategoryDetail(cat, range, rangeLabel) {
     if (cb) {
       body.append(el('div', { class: 'catbudget' }, [
         el('div', { class: 'budget-line' }, [
-          el('span', { text: 'Monthly limit' }),
+          el('span', { text: tr('Monthly limit') }),
           el('span', { class: cb.over ? 'neg' : 'pos',
             text: fmtEUR(cb.spent) + ' / ' + fmtEUR(cb.limit) })
         ]),
         meter(cb.spent, cb.limit),
         el('div', { class: 'muted', style: 'margin-top:6px', text: cb.over
-          ? fmtEUR(-cb.remaining) + ' over the limit'
-          : fmtEUR(cb.remaining) + ' left this month' })
+          ? tr('{amount} over the limit', { amount: fmtEUR(-cb.remaining) })
+          : tr('{amount} left this month', { amount: fmtEUR(cb.remaining) }) })
       ]));
     }
 
     if (all.length > 1 && biggest) {
       body.append(el('div', { class: 'cat-detail-stats' }, [
         el('div', { class: 'tile' }, [
-          el('div', { class: 't-label', text: 'Average' }),
+          el('div', { class: 't-label', text: tr('Average') }),
           el('div', { class: 't-value', style: 'font-size:1.1rem', text: fmtEUR(avg) })
         ]),
         // Biggest is tappable — jumps to that specific transaction.
         el('button', { class: 'tile tile-btn', onclick: () => openTxSheet(biggest) }, [
-          el('div', { class: 't-label', text: 'Biggest ›' }),
+          el('div', { class: 't-label', text: tr('Biggest ›') }),
           el('div', { class: 't-value', style: 'font-size:1.1rem', text: fmtEUR(biggest.amount) })
         ])
       ]));
     }
 
     const seg = el('div', { class: 'seg seg-4', style: 'margin:14px 0 10px' });
-    const bDate = el('button', { text: 'Date' });
-    const bAmt = el('button', { text: 'Amount' });
-    const bPlace = el('button', { text: 'By place' });
+    const bDate = el('button', { text: tr('Date') });
+    const bAmt = el('button', { text: tr('Amount') });
+    const bPlace = el('button', { text: tr('By place') });
     const listWrap = el('div');
     const syncSeg = () => {
       bDate.className = sort === 'date' ? 'active' : '';
@@ -270,7 +272,7 @@ function openCategoryDetail(cat, range, rangeLabel) {
       const acct = DB.account(t.accountId);
       return el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
         el('div', { class: 'cat-tx-main' }, [
-          el('div', { class: 'cat-tx-note', text: t.note || (cat ? cat.name : 'Transaction') }),
+          el('div', { class: 'cat-tx-note', text: t.note || (cat ? cat.name : tr('Transaction')) }),
           el('div', { class: 'cat-tx-sub', text: txWhen(t) + (acct ? ' · ' + acct.name : '') }),
           refundTag(t)
         ]),
@@ -295,7 +297,7 @@ function openCategoryDetail(cat, range, rangeLabel) {
             el('div', { class: 'place-main' }, [
               el('div', { class: 'place-name', text: g.label }),
               el('div', { class: 'place-count', text:
-                g.count + (g.count === 1 ? ' transaction' : ' transactions') })
+                trn(g.count, '{n} transaction', '{n} transactions') })
             ]),
             el('div', { class: 'place-total', text: fmtEUR(Math.abs(g.total)) }),
             el('span', { class: 'place-chev', text: '›' })
@@ -319,7 +321,7 @@ function openCategoryDetail(cat, range, rangeLabel) {
     drawList();
 
     body.append(el('button', {
-      class: 'btn block ghost', style: 'margin-top:14px', text: 'Open in Activity ›',
+      class: 'btn block ghost', style: 'margin-top:14px', text: tr('Open in Activity ›'),
       onclick: () => {
         api.close();
         ui.tx.q = ''; ui.tx.accountId = ''; ui.tx.categoryId = catId || '';
@@ -333,13 +335,13 @@ function openCategoryDetail(cat, range, rangeLabel) {
 /** Home's ⋯: Search, Hide amounts and Arrange, which used to be icons in the title
     row. Wallet sync keeps its own button there. */
 function openHomeMenu() {
-  openSheet('Home', (body, api) => {
+  openSheet(tr('Home'), (body, api) => {
     const item = (icon, label, fn) => el('button', { class: 'pick-row', onclick: () => { api.close(); fn(); } }, [
       el('span', { class: 'menu-icon', text: icon }), el('span', { text: label })]);
     body.append(
-      item('🔍', 'Search', openGlobalSearch),
-      item(privacyCfg().on ? '👁' : '🙈', privacyCfg().on ? 'Show amounts' : 'Hide amounts', togglePrivacy),
-      item('↕️', 'Arrange Home', () => openArrangeSheet('dashboard'))
+      item('🔍', tr('Search'), openGlobalSearch),
+      item(privacyCfg().on ? '👁' : '🙈', privacyCfg().on ? tr('Show amounts') : tr('Hide amounts'), togglePrivacy),
+      item('↕️', tr('Arrange Home'), () => openArrangeSheet('dashboard'))
     );
   });
 }

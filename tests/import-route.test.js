@@ -1,6 +1,7 @@
 /* One "Import a file" button: what each kind of file is recognised as, from its
    contents alone. Runs the real importKind / looksLikeWalletLog / isExcelFile. */
 const vm = require('vm');
+const { lang } = require('./app-source');
 const src = require('./app-source').src;
 
 function extract(name) {
@@ -22,7 +23,7 @@ function extractConst(name) {
 
 const fs = require('fs');
 const path = require('path');
-const ctx = vm.createContext({ JSON, String, Uint8Array, ArrayBuffer });
+const ctx = vm.createContext({ ...lang, JSON, String, Uint8Array, ArrayBuffer });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'notify.js'), 'utf8') +
   '\nglobalThis.Notify = Notify;', ctx);
 vm.runInContext([

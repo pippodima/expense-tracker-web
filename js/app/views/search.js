@@ -3,9 +3,9 @@
 
 /* ---- Global search: everything, from anywhere ---- */
 function openGlobalSearch() {
-  openSheet('Search', (body) => {
+  openSheet(tr('Search'), (body) => {
     const input = el('input', { class: 'searchbox', type: 'search', autocomplete: 'off',
-      placeholder: 'Note, place, category, account or amount…' });
+      placeholder: tr('Note, place, category, account or amount…') });
     const results = el('div');
     body.append(input, results);
 
@@ -14,7 +14,7 @@ function openGlobalSearch() {
       results.innerHTML = '';
       if (q.length < 2) {
         results.append(el('div', { class: 'empty', muted: '', html:
-          '<span class="big">⌕</span>Type at least two characters' }));
+          '<span class="big">⌕</span>' + tr('Type at least two characters') }));
         return;
       }
       // An amount query like "2,80" or "45" matches the value too
@@ -36,12 +36,12 @@ function openGlobalSearch() {
 
       if (!matches.length && !cats.length) {
         results.append(el('div', { class: 'empty', html:
-          '<span class="big">⌕</span>Nothing found for “' + esc(q) + '”' }));
+          '<span class="big">⌕</span>' + tr('Nothing found for “{query}”', { query: esc(q) }) }));
         return;
       }
 
       if (cats.length) {
-        results.append(el('div', { class: 'sub-title', text: 'Categories' }));
+        results.append(el('div', { class: 'sub-title', text: tr('Categories') }));
         cats.forEach((c) => results.append(el('button', { class: 'pick-row',
           onclick: () => openCategoryDetail(c) }, [
           el('span', { class: 'cat-cell-icon', text: c.icon,
@@ -51,9 +51,9 @@ function openGlobalSearch() {
         ])));
       }
       if (places.length) {
-        results.append(el('div', { class: 'sub-title', style: 'margin-top:12px', text: 'Places' }));
+        results.append(el('div', { class: 'sub-title', style: 'margin-top:12px', text: tr('Places') }));
         places.forEach((g) => results.append(el('button', { class: 'pick-row',
-          onclick: () => openMerchantDetail(g, { label: 'Matches' }) }, [
+          onclick: () => openMerchantDetail(g, { label: tr('Matches') }) }, [
           el('span', { class: 's-main' }, [
             el('div', { text: g.label }),
             el('div', { class: 's-sub', text: g.count + '× · ' + fmtEUR(g.total) })
@@ -63,17 +63,17 @@ function openGlobalSearch() {
       }
 
       results.append(el('div', { class: 'sub-title', style: 'margin-top:12px',
-        text: matches.length + ' transaction' + (matches.length === 1 ? '' : 's') }));
+        text: trn(matches.length, '{n} transaction', '{n} transactions') }));
       const total = matches.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
       if (total > 0) {
         results.append(el('p', { class: 'muted', style: 'margin-bottom:8px',
-          text: fmtEUR(total) + ' spent in total' }));
+          text: tr('{amount} spent in total', { amount: fmtEUR(total) }) }));
       }
       matches.slice(0, 60).forEach((t) => {
         const c = DB.category(t.categoryId);
         results.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
           el('div', { class: 'cat-tx-main' }, [
-            el('div', { class: 'cat-tx-note', text: t.note || 'Transaction' }),
+            el('div', { class: 'cat-tx-note', text: t.note || tr('Transaction') }),
             el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) +
               (c ? ' · ' + c.name : '') })
           ]),
@@ -84,7 +84,7 @@ function openGlobalSearch() {
       });
       if (matches.length > 60) {
         results.append(el('p', { class: 'muted', style: 'padding:10px 0',
-          text: 'and ' + (matches.length - 60) + ' more…' }));
+          text: tr('and {n} more…', { n: matches.length - 60 }) }));
       }
     };
 

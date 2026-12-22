@@ -4,6 +4,7 @@
    months, and a restore followed by a relaunch. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const { webcrypto } = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
@@ -70,8 +71,8 @@ function fakeIDB() {
 }
 
 /** One app launch: fresh JS realm, same disk. Resolves to the DB module after init(). */
-async function launch(idb) {
-  const ctx = vm.createContext({ console, setTimeout, crypto: webcrypto, navigator: {},
+async function launch(idb, words = lang) {
+  const ctx = vm.createContext({ ...words, console, setTimeout, crypto: webcrypto, navigator: {},
     indexedDB: idb });
   ctx.window = ctx;
   vm.runInContext(fs.readFileSync(ROOT + '/js/util.js', 'utf8') + '\nglobalThis.U = U;', ctx);
@@ -147,6 +148,23 @@ const PERSONAL = ['MENSA', 'CIR UNIV', 'ITACA', 'FACOLTA', 'CAPONNETTO', 'CALAMA
   ok('lookalikes match no rule (ATM withdrawal, BARCLAYS, SHERATON…)', !caught.length,
     caught.map((t) => t + ' → ' + matches(t).join('+')));
 
+  /* ---- The same on an Italian phone ---- */
+  console.log('fresh install in Italian');
+  const itCtx = vm.createContext({ navigator: { language: 'it-IT' } });
+  vm.runInContext(['js/i18n.js', 'js/i18n-it.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n') +
+    "\nI18N.use('auto'); globalThis.words = { tr, trn };", itCtx);
+  const IT = await launch(fakeIDB(), itCtx.words);
+  const itCats = IT.state.categories.map((c) => c.name);
+  ok('the nine categories, in Italian', JSON.stringify([...itCats].sort()) === JSON.stringify(['Altro', 'Bollette',
+    'Ristoranti', 'Salute', 'Shopping', 'Stipendio', 'Supermercato', 'Svago', 'Trasporti']), itCats);
+  ok('the accounts too', IT.state.accounts.map((a) => a.name).sort().join() === 'Contanti,Conto corrente');
+  ok('types and colors stay as they are stored', IT.state.accounts.map((a) => a.type).sort().join() === 'cash,checking' &&
+    IT.state.categories.every((c) => /^[a-z]+$/.test(c.color)));
+  ok('the same rules, on the matching categories', IT.state.rules.length === DB.state.rules.length &&
+    IT.category(IT.state.rules.find((r) => r.keyword === 'NETFLIX').categoryId).name === 'Svago');
+  ok('"Other" is known by its role in both', IT.state.categories.find((c) => c.role === 'other').name === 'Altro' &&
+    DB.state.categories.find((c) => c.role === 'other').name === 'Other');
+
   /* ---- An install in use: the old seeds already ran, the user changed things ---- */
   console.log('existing install');
   const mine = fakeIDB();
@@ -199,7 +217,7 @@ const PERSONAL = ['MENSA', 'CIR UNIV', 'ITACA', 'FACOLTA', 'CAPONNETTO', 'CALAMA
     if (src[j] === '{') depth++;
     else if (src[j] === '}') { depth--; if (depth === 0) { end = j + 1; break; } }
   }
-  const pctx = vm.createContext({ Date, DB: { state: { accounts: [], categories: [],
+  const pctx = vm.createContext({ ...lang, Date, DB: { state: { accounts: [], categories: [],
     transactions: [], rules: [], presets: [], meta: { exportNaming: 'dated', lastBackup: 1,
       installedAt: 1, changesSinceBackup: 3, starterRulesSeeded: 1 } } } });
   vm.runInContext(src.slice(start, end) + '\nglobalThis.p = buildBackupPayload();', pctx);

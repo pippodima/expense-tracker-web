@@ -155,7 +155,7 @@ const shortMonth = (y, m0) => {
 /* ---------- The year: twelve rows, the exceptions marked ---------- */
 function openPlanSheet(year) {
   let y = year || Number(U.todayISO().slice(0, 4));
-  openSheet('Plan by month', (body) => {
+  openSheet(tr('Plan by month'), (body) => {
     const draw = () => {
       body.innerHTML = '';
       const prev = el('button', { class: 'mn-btn', text: '‹', onclick: () => { y--; draw(); } });
@@ -164,26 +164,26 @@ function openPlanSheet(year) {
 
       const nLimits = Object.keys(catBudgets()).length;
       const b = DB.state.meta.budget;
-      const def = b && b.perDay > 0 ? fmtEUR(b.perDay) + ' a day'
-        : b && b.amount > 0 ? fmtEUR(b.amount) + ' a month' : 'no budget';
+      const def = b && b.perDay > 0 ? tr('{amount} a day', { amount: fmtEUR(b.perDay) })
+        : b && b.amount > 0 ? tr('{amount} a month', { amount: fmtEUR(b.amount) }) : tr('no budget');
       body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-        'Months you don’t change use the default: ' + def +
-        (nLimits ? ', ' + nLimits + (nLimits === 1 ? ' category limit' : ' category limits') : '') +
-        '. Tap a month to give it its own budget, like a holiday month or one with a big bill.' }));
+        tr('Months you don’t change use the default: {budget}. Tap a month to give it its own ' +
+          'budget, like a holiday month or one with a big bill.', { budget: def +
+          (nLimits ? ', ' + trn(nLimits, '{n} category limit', '{n} category limits') : '') }) }));
 
       // The usual income makes "how much will I save" answerable; bonus months override it
       const plan = DB.state.meta.plan || {};
-      const incIn = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'e.g. 2.000',
-        value: plan.income ? planPlain(plan.income) : '', 'aria-label': 'Usual monthly income' });
+      const incIn = el('input', { type: 'text', inputmode: 'decimal', placeholder: tr('e.g. 2.000'),
+        value: plan.income ? planPlain(plan.income) : '', 'aria-label': tr('Usual monthly income') });
       incIn.addEventListener('change', async () => {
         const v = CSV.parseAmount(incIn.value);
         await savePlanIncome(v);
         await bumpChanges(1);
-        toast(v > 0 ? 'Income planned' : 'Planned income removed');
+        toast(v > 0 ? tr('Income planned') : tr('Planned income removed'));
         render(); draw();
       });
       body.append(el('div', { class: 'field plan-income' }, [
-        el('label', { text: 'Usual monthly income' }),
+        el('label', { text: tr('Usual monthly income') }),
         el('div', { class: 'catlimit-input' }, [incIn, el('span', { class: 'muted', text: '€' })])
       ]));
 
@@ -196,11 +196,11 @@ function openPlanSheet(year) {
         if (pm && pm.cats) {
           const names = Object.entries(pm.cats).map(([id, v]) => {
             const c = DB.category(id);
-            return (c ? c.name : 'A category') + ' ' + fmtEUR(v);
+            return (c ? c.name : tr('A category')) + ' ' + fmtEUR(v);
           });
           bits.push(names.slice(0, 2).join(', ') + (names.length > 2 ? ' +' + (names.length - 2) : ''));
         }
-        if (pm && pm.income) bits.push('Income ' + fmtEUR(pm.income));
+        if (pm && pm.income) bits.push(tr('Income {amount}', { amount: fmtEUR(pm.income) }));
         if (pm && pm.note) bits.push(pm.note);
         const trips = budgetedTripsIn(y, m0);
         if (trips.length) bits.push('✈️ ' + trips.map((t) => t.name).join(', '));
@@ -210,7 +210,7 @@ function openPlanSheet(year) {
           // Only a month that differs says anything under its amount
           el('span', { class: 'plan-main' + (pm ? '' : ' plain') }, [
             el('span', { class: 'plan-amt', text: amount ? fmtEUR(amount) : '—' }),
-            bits.length || pm ? el('span', { class: 'plan-sub', text: bits.join(' · ') || 'Own budget' }) : null
+            bits.length || pm ? el('span', { class: 'plan-sub', text: bits.join(' · ') || tr('Own budget') }) : null
           ]),
           el('span', { class: 'plan-dot', text: pm ? '●' : '' }),
           el('span', { class: 's-chev', text: '›' })
@@ -220,10 +220,13 @@ function openPlanSheet(year) {
       const yp = yearPlan(y);
       const total = yp.spend.reduce((s, v) => s + v, 0);
       const parts = [];
-      if (total) parts.push('Planned spending in ' + y + ': ' + fmtEUR(total));
-      if (yp.hasIncome) parts.push('planned saving: ' + fmtEUR(yp.saving.reduce((s, v) => s + (v || 0), 0)));
+      if (total) parts.push(tr('Planned spending in {year}: {amount}', { year: y, amount: fmtEUR(total) }));
+      if (yp.hasIncome) {
+        parts.push(tr('planned saving: {amount}',
+          { amount: fmtEUR(yp.saving.reduce((s, v) => s + (v || 0), 0)) }));
+      }
       if (parts.length) body.append(el('p', { class: 'muted plan-total', text: parts.join(' · ') }));
-      body.append(el('button', { class: 'btn block ghost', text: 'Import a plan from a file',
+      body.append(el('button', { class: 'btn block ghost', text: tr('Import a plan from a file'),
         onclick: importPlanFile }));
     };
     draw();
@@ -238,23 +241,24 @@ function openPlanMonthSheet(y, m0, onDone) {
 
   openSheet(U.monthLabel(y, m0), (body, api) => {
     /* --- the month's budget --- */
-    const bIn = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': 'Budget for the month',
+    const bIn = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': tr('Budget for the month'),
       placeholder: defBudget ? planPlain(defBudget) : '—', value: cur.budget ? planPlain(cur.budget) : '' });
     let budgetTouched = false;
     body.append(
-      el('div', { class: 'field' }, [el('label', { text: 'Budget for the month' }),
+      el('div', { class: 'field' }, [el('label', { text: tr('Budget for the month') }),
         el('div', { class: 'amount-wrap' }, [el('span', { class: 'cur', text: '€' }), bIn])]),
       el('p', { class: 'muted', style: 'margin:-4px 0 12px;line-height:1.5', text: defBudget
-        ? 'Leave it empty for the default, ' + fmtEUR(defBudget) + '. Whatever you set is still ' +
-          'spread over the days, as usual.'
-        : 'There’s no default budget, so leave it empty for no budget this month.' }));
+        ? tr('Leave it empty for the default, {amount}. Whatever you set is still ' +
+          'spread over the days, as usual.', { amount: fmtEUR(defBudget) })
+        : tr('There’s no default budget, so leave it empty for no budget this month.') }));
 
     /* --- last year's same month, as a starting point --- */
     const last = spentInBudget(y - 1, m0);
     if (last > 0) {
       body.append(el('div', { class: 'plan-hint' }, [
-        el('span', { class: 'muted', text: U.monthLabel(y - 1, m0) + ' cost ' + fmtEUR(last) + ' in the budget' }),
-        el('button', { class: 'btn small', text: 'Use it', onclick: () => {
+        el('span', { class: 'muted', text: tr('{month} cost {amount} in the budget',
+          { month: U.monthLabel(y - 1, m0), amount: fmtEUR(last) }) }),
+        el('button', { class: 'btn small', text: tr('Use it'), onclick: () => {
           bIn.value = planPlain(last);
           budgetTouched = true;
           drawRaise();
@@ -264,19 +268,19 @@ function openPlanMonthSheet(y, m0, onDone) {
 
     /* --- the month's income: a bonus, or a month without pay --- */
     const usualInc = (DB.state.meta.plan || {}).income || 0;
-    const incIn = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': 'Income this month',
+    const incIn = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': tr('Income this month'),
       placeholder: usualInc ? planPlain(usualInc) : '—', value: cur.income ? planPlain(cur.income) : '' });
     body.append(
-      el('div', { class: 'field' }, [el('label', { text: 'Income this month' }),
+      el('div', { class: 'field' }, [el('label', { text: tr('Income this month') }),
         el('div', { class: 'catlimit-input plan-month-inc' }, [incIn, el('span', { class: 'muted', text: '€' })])]),
       el('p', { class: 'muted', style: 'margin:-4px 0 12px;line-height:1.5', text: usualInc
-        ? 'Empty uses your usual ' + fmtEUR(usualInc) + '. Put the whole amount in a bonus month.'
-        : 'What you expect to earn this month, to see what it leaves to save. Optional.' }));
+        ? tr('Empty uses your usual {amount}. Put the whole amount in a bonus month.', { amount: fmtEUR(usualInc) })
+        : tr('What you expect to earn this month, to see what it leaves to save. Optional.') }));
 
     /* --- note --- */
-    const noteIn = el('input', { type: 'text', placeholder: 'e.g. Holidays, car insurance',
+    const noteIn = el('input', { type: 'text', placeholder: tr('e.g. Holidays, car insurance'),
       value: cur.note || '', maxlength: 40 });
-    body.append(el('div', { class: 'field' }, [el('label', { text: 'Note' }), noteIn]));
+    body.append(el('div', { class: 'field' }, [el('label', { text: tr('Note') }), noteIn]));
 
     /* --- category limits: the ones with a default or a plan, plus any you add --- */
     const defaults = catBudgets();
@@ -300,7 +304,7 @@ function openPlanMonthSheet(y, m0, onDone) {
     const picker = el('select', {});
     const drawPicker = () => {
       picker.innerHTML = '';
-      picker.append(el('option', { value: '', text: 'Add a limit for…' }));
+      picker.append(el('option', { value: '', text: tr('Add a limit for…') }));
       DB.state.categories.filter((c) => !rows.has(c.id))
         .forEach((c) => picker.append(el('option', { value: c.id, text: c.icon + ' ' + c.name })));
     };
@@ -315,7 +319,7 @@ function openPlanMonthSheet(y, m0, onDone) {
     raiseCb.checked = true;
     const raiseText = el('div');
     const raiseRow = el('label', { class: 'switch-row' }, [el('div', { class: 's-main' }, [raiseText,
-      el('div', { class: 's-sub', text: 'So the daily allowance has room for it too.' })]), raiseCb]);
+      el('div', { class: 's-sub', text: tr('So the daily allowance has room for it too.') })]), raiseCb]);
     let raiseBy = 0, raiseShown = false;
     function drawRaise() {
       raiseBy = 0;
@@ -327,25 +331,26 @@ function openPlanMonthSheet(y, m0, onDone) {
       raiseShown = raiseBy > 0 && startBudget > 0 && !budgetTouched;
       // .switch-row is display:flex, which would win over the hidden attribute
       raiseRow.style.display = raiseShown ? '' : 'none';
-      raiseText.textContent = 'Also raise the month’s budget by ' + fmtEUR(raiseBy) +
-        ' (to ' + fmtEUR(startBudget + raiseBy) + ')';
+      raiseText.textContent = tr('Also raise the month’s budget by {amount} (to {total})',
+        { amount: fmtEUR(raiseBy), total: fmtEUR(startBudget + raiseBy) });
     }
     bIn.addEventListener('input', () => { budgetTouched = true; drawRaise(); });
 
     DB.state.categories.filter((c) => defaults[c.id] || (cur.cats && cur.cats[c.id])).forEach(addRow);
     drawPicker();
     body.append(
-      el('div', { class: 'sub-title', style: 'margin-top:8px', text: 'Category limits' }),
+      el('div', { class: 'sub-title', style: 'margin-top:8px', text: tr('Category limits') }),
       el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:8px', text: rows.size
-        ? 'Empty uses the usual limit. Only the ones you change are kept for this month.'
-        : 'No category has a limit yet. Add one just for this month if it needs it.' }),
+        ? tr('Empty uses the usual limit. Only the ones you change are kept for this month.')
+        : tr('No category has a limit yet. Add one just for this month if it needs it.') }),
       catWrap, el('div', { class: 'field', style: 'margin-top:8px' }, [picker]), raiseRow);
     drawRaise();
 
     /* --- a trip with its own budget is money planned already --- */
     budgetedTripsIn(y, m0).forEach((t) => body.append(el('p', { class: 'plan-warn', text:
-      '✈️ ' + t.name + ' has its own ' + fmtEUR(t.budget) + ' budget, and spending on it comes ' +
-      'out of that, not this month. Raising this month for the same trip would plan the money twice.' })));
+      tr('✈️ {trip} has its own {amount} budget, and spending on it comes ' +
+      'out of that, not this month. Raising this month for the same trip would plan the money twice.',
+      { trip: t.name, amount: fmtEUR(t.budget) }) })));
 
     /* --- save / back to default --- */
     const save = async () => {
@@ -364,18 +369,19 @@ function openPlanMonthSheet(y, m0, onDone) {
       await savePlanMonth(y, m0, month);
       await bumpChanges(1);
       api.close();
-      toast(month ? U.monthLabel(y, m0) + ' planned' : U.monthLabel(y, m0) + ' uses the default');
+      toast(month ? tr('{month} planned', { month: U.monthLabel(y, m0) })
+        : tr('{month} uses the default', { month: U.monthLabel(y, m0) }));
       render();
       if (onDone) onDone();
     };
     body.append(el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block primary', text: 'Save', onclick: save }));
+      el('button', { class: 'btn block primary', text: tr('Save'), onclick: save }));
     if (planMonthOf(y, m0)) {
-      body.append(el('div', { class: 'spacer' }), el('button', { class: 'btn block', text: 'Same as default',
+      body.append(el('div', { class: 'spacer' }), el('button', { class: 'btn block', text: tr('Same as default'),
         onclick: async () => {
           await savePlanMonth(y, m0, null);
           await bumpChanges(1);
-          api.close(); toast(U.monthLabel(y, m0) + ' uses the default'); render();
+          api.close(); toast(tr('{month} uses the default', { month: U.monthLabel(y, m0) })); render();
           if (onDone) onDone();
         } }));
     }
@@ -498,7 +504,7 @@ function importPlanFile() {
     } else {
       table = Detect.detectPlanTable(CSV.parse(text).rows, filename);
     }
-    if (!table) return toast('No plan in that file: it needs a Mese or Month column with a row per month');
+    if (!table) return toast(tr('No plan in that file: it needs a Mese or Month column with a row per month'));
     openPlanImportSheet(table, filename);
   });
 }
@@ -514,10 +520,12 @@ function openPlanImportSheet(table, filename, other) {
   let y = table.year || Number(today.slice(0, 4)) + (Number(today.slice(5, 7)) >= 10 ? 1 : 0);
   const total = (col) => cents(col.values.reduce((s, v) => s + (v || 0), 0));
 
-  openSheet('Import a plan', (body, api) => {
+  openSheet(tr('Import a plan'), (body, api) => {
     body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
-      table.months.length + ' months from ' + (table.sheet ? '“' + table.sheet + '” in ' : '') + filename +
-      '. Check what each column becomes. Nothing is added to your transactions.' }));
+      trn(table.months.length,
+        '{n} month from {file}. Check what each column becomes. Nothing is added to your transactions.',
+        '{n} months from {file}. Check what each column becomes. Nothing is added to your transactions.',
+        { file: table.sheet ? tr('“{sheet}” in {file}', { sheet: table.sheet, file: filename }) : filename }) }));
 
     const yearSel = el('select', {}, [-1, 0, 1, 2].map((d) => {
       const v = Number(today.slice(0, 4)) + d;
@@ -526,7 +534,7 @@ function openPlanImportSheet(table, filename, other) {
     if (![...yearSel.options].some((o) => Number(o.value) === y)) yearSel.append(el('option', { value: String(y), text: String(y) }));
     yearSel.value = String(y);
     yearSel.addEventListener('change', () => { y = Number(yearSel.value); drawPreview(); });
-    body.append(el('div', { class: 'field' }, [el('label', { text: table.year ? 'Year (from the file)' : 'Year' }), yearSel]));
+    body.append(el('div', { class: 'field' }, [el('label', { text: table.year ? tr('Year (from the file)') : tr('Year') }), yearSel]));
 
     const colRow = (col, j, options) => {
       const sel = el('select', {}, options.map(([v, t]) => el('option', { value: v, text: t })));
@@ -535,8 +543,8 @@ function openPlanImportSheet(table, filename, other) {
       const sub = el('div', { class: 'plan-imp-sub muted' });
       const drawSub = () => {
         const id = use[j].as === 'cat' ? use[j].catId : null;
-        sub.textContent = fmtEUR(total(col)) + ' in the year' +
-          (id && skipCats.includes(id) ? ' · a limit only: the budget keeps this category out' : '');
+        sub.textContent = tr('{amount} in the year', { amount: fmtEUR(total(col)) }) +
+          (id && skipCats.includes(id) ? ' · ' + tr('a limit only: the budget keeps this category out') : '');
       };
       sel.addEventListener('change', () => {
         use[j] = sel.value.startsWith('cat:') ? { as: 'cat', catId: sel.value.slice(4) } : { as: sel.value };
@@ -550,23 +558,23 @@ function openPlanImportSheet(table, filename, other) {
     const incCols = table.columns.map((c, j) => [c, j]).filter(([c]) => c.kind === 'income' || c.kind === 'incomeTotal');
     const spendCols = table.columns.map((c, j) => [c, j]).filter(([c]) => c.kind === 'expense' || c.kind === 'spendTotal');
     if (incCols.length) {
-      body.append(el('div', { class: 'sub-title', text: 'Income' }));
+      body.append(el('div', { class: 'sub-title', text: tr('Income') }));
       const box = el('div', { class: 'group-list plan-imp' });
-      incCols.forEach(([c, j]) => box.append(colRow(c, j, [['income', 'Income'], ['skip', 'Leave out']])));
+      incCols.forEach(([c, j]) => box.append(colRow(c, j, [['income', tr('Income')], ['skip', tr('Leave out')]])));
       body.append(box);
     }
     if (spendCols.length) {
-      body.append(el('div', { class: 'sub-title', text: 'Spending' }));
+      body.append(el('div', { class: 'sub-title', text: tr('Spending') }));
       const box = el('div', { class: 'group-list plan-imp' });
-      const opts = [['budget', 'In the budget'],
+      const opts = [['budget', tr('In the budget')],
         ...[...cats].sort((a, b) => a.name.localeCompare(b.name, 'it'))
-          .map((c) => ['cat:' + c.id, c.icon + ' ' + c.name]), ['skip', 'Leave out']];
+          .map((c) => ['cat:' + c.id, c.icon + ' ' + c.name]), ['skip', tr('Leave out')]];
       spendCols.forEach(([c, j]) => box.append(colRow(c, j, opts)));
-      body.append(box, el('p', { class: 'muted plan-note', text: 'A category’s column becomes its ' +
-        'limit for the month and counts in the budget. “In the budget” adds to the budget alone.' }));
+      body.append(box, el('p', { class: 'muted plan-note', text: tr('A category’s column becomes its ' +
+        'limit for the month and counts in the budget. “In the budget” adds to the budget alone.') }));
     }
 
-    body.append(el('div', { class: 'sub-title', style: 'margin-top:12px', text: 'What it plans' }));
+    body.append(el('div', { class: 'sub-title', style: 'margin-top:12px', text: tr('What it plans') }));
     const preview = el('div', { class: 'group-list plan-imp-prev' });
     const warn = el('p', { class: 'plan-warn' });
     body.append(preview, warn);
@@ -582,31 +590,37 @@ function openPlanImportSheet(table, filename, other) {
       result.rows.forEach((x) => preview.append(el('div', { class: 'plan-imp-line' }, [
         el('span', { class: 'plan-month', text: shortMonth(y, x.m0) }),
         el('span', { class: 'plan-imp-fig', text: x.budget ? fmtEUR(x.budget) : '—' }),
-        el('span', { class: 'plan-imp-fig muted', text: x.income ? 'income ' + fmtEUR(x.income) : '' })
+        el('span', { class: 'plan-imp-fig muted', text: x.income ? tr('income {amount}', { amount: fmtEUR(x.income) }) : '' })
       ])));
       const already = Object.keys(plan.months || {}).filter((k) => k.startsWith(y + '-') &&
         table.months.includes(Number(k.slice(5, 7)) - 1)).length;
       const bits = [];
-      if (already) bits.push(y + ' already has ' + already + (already === 1 ? ' planned month' : ' planned months') +
-        ': their budget, income and limits are replaced, notes stay.');
-      if (result.income && result.income !== plan.income) bits.push('Your usual monthly income becomes ' + fmtEUR(result.income) + '.');
-      bits.push('Months that match your default budget stay plain.');
+      if (already) {
+        bits.push(trn(already,
+          '{year} already has {n} planned month: their budget, income and limits are replaced, notes stay.',
+          '{year} already has {n} planned months: their budget, income and limits are replaced, notes stay.',
+          { year: y }));
+      }
+      if (result.income && result.income !== plan.income) {
+        bits.push(tr('Your usual monthly income becomes {amount}.', { amount: fmtEUR(result.income) }));
+      }
+      bits.push(tr('Months that match your default budget stay plain.'));
       warn.textContent = bits.join(' ');
-      save.textContent = 'Import the plan for ' + y;
+      save.textContent = tr('Import the plan for {year}', { year: y });
     }
 
     const save = el('button', { class: 'btn block primary', onclick: async () => {
       await DB.setMeta('plan', withImportedPlan(DB.state.meta.plan, y, result));
       await bumpChanges(1);
       api.close();
-      toast('Plan for ' + y + ' imported');
+      toast(tr('Plan for {year} imported', { year: y }));
       render();
       openPlanSheet(y);
     } });
     body.append(el('div', { class: 'spacer' }), save);
     if (other) {
       body.append(el('div', { class: 'spacer' }), el('button', { class: 'btn block ghost',
-        text: 'Import it as spending instead', onclick: () => { api.close(); other(); } }));
+        text: tr('Import it as spending instead'), onclick: () => { api.close(); other(); } }));
     }
     drawPreview();
   }, { tall: true });

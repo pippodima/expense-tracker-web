@@ -21,12 +21,12 @@ function setupSteps() {
   const step = (o) => Object.assign({ skipped: skipped.includes(o.key) }, o);
   return [
     step({ key: 'tx', essential: true, done: DB.state.transactions.length > 0,
-      title: 'Add your first expense',
-      hint: 'Tap + anywhere. The note field suggests a category as you type.',
+      title: tr('Add your first expense'),
+      hint: tr('Tap + anywhere. The note field suggests a category as you type.'),
       go: () => openTxSheet(null) }),
     step({ key: 'import', essential: false, done: !!m.everImported,
-      title: 'Import your bank history',
-      hint: 'A bank export, Excel or CSV \u2014 the app works out what it is. Optional.',
+      title: tr('Import your bank history'),
+      hint: tr('A bank export, Excel or CSV \u2014 the app works out what it is. Optional.'),
       go: importAnyFile })
   ];
 }
@@ -50,8 +50,8 @@ function setupCard() {
 
   const card = el('div', { class: 'card setup-card' }, [
     el('div', { class: 'card-head' }, [
-      el('h2', { text: 'Getting started' }),
-      el('button', { class: 'btn small ghost', text: '\u2715', 'aria-label': 'Dismiss',
+      el('h2', { text: tr('Getting started') }),
+      el('button', { class: 'btn small ghost', text: '\u2715', 'aria-label': tr('Dismiss'),
         onclick: async () => {
           await DB.setMeta('tutorial', Object.assign(tutorialCfg(), { hidden: true }));
           render();
@@ -72,12 +72,12 @@ function setupCard() {
     ]);
     // "Not for me" is a real answer, and only optional things can be answered that way
     if (!s.done && !s.essential) {
-      row.append(el('button', { class: 'btn small ghost setup-skip', text: 'Skip',
+      row.append(el('button', { class: 'btn small ghost setup-skip', text: tr('Skip'),
         onclick: () => skipStep(s.key) }));
     }
     card.append(row);
   });
-  card.append(el('div', { class: 'setup-foot muted', text: 'Everything here stays on your phone.' }));
+  card.append(el('div', { class: 'setup-foot muted', text: tr('Everything here stays on your phone.') }));
   return card;
 }
 
@@ -90,7 +90,7 @@ function maybeShowSwipeHint(wrap) {
   const row = wrap.querySelector('.tx-row');
   if (!row) return;
   // A toast rather than a caption wedged between the first two rows
-  toast('Tip: swipe a row right to edit, left to delete.', 6000);
+  toast(tr('Tip: swipe a row right to edit, left to delete.'), 6000);
   setTimeout(() => {
     wrap.classList.add('dir-right', 'swiping');
     row.style.transition = 'transform .45s ease';

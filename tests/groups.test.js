@@ -2,6 +2,7 @@
    different. Runs the real hasGroups / groupOf / groupSections, the backup payload,
    and mergeBackup's group handling. */
 const vm = require('vm');
+const { lang } = require('./app-source');
 const { src } = require('./app-source');
 
 function extract(name) {
@@ -42,7 +43,7 @@ function world(cats, groups, txs) {
     async bulkPut(store, l) { for (const o of l) await this.put(store, o); },
     async setMeta(k, v) { this.state.meta[k] = v; }
   };
-  const ctx = vm.createContext({ console, Map, Set, Array, Object, String, Date, DB,
+  const ctx = vm.createContext({ ...lang, console, Map, Set, Array, Object, String, Date, DB,
     U: { uid: () => 'g' + (++seq) }, bumpChanges: async () => {} });
   vm.runInContext([
     line('const categoryGroups ='), extract('groupById'), line('const groupOf ='),

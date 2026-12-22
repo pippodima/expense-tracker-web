@@ -132,6 +132,12 @@ afterthought — the app actively nudges you to export.
   script that turns a copy-pasted bank statement into an importable file. It runs *on the
   iPhone* in a-Shell, so nothing about the workflow needs a computer.
 
+**English and Italian**
+- The whole interface speaks both. *Settings → Language* is Automatic (your phone's language),
+  English or Italiano, and it changes at once. A new install starts with categories and accounts
+  named in that language; names you already have are never touched. CSV files import back
+  whichever language they were exported in.
+
 **Privacy & durability**
 - **Private mode**: blur balances (level 1) or every amount (level 2), with tap-to-peek and an
   optional re-hide when you close the app. The "left to spend today" figure is never masked —
@@ -177,6 +183,7 @@ It now launches full-screen and works offline. There is nothing to build or conf
 |------|--------------|
 | [`index.html`](index.html) | App shell: five tab views, floating add button, iOS install meta |
 | [`css/style.css`](css/style.css) | All styling — design tokens, light/dark, components, gestures, safe areas |
+| [`js/i18n.js`](js/i18n.js) · [`js/i18n-it.js`](js/i18n-it.js) | The interface language: `tr()` and `trn()`, and the Italian texts |
 | [`js/util.js`](js/util.js) | Formatting (EUR it-IT, dates, rates), ids, the chart palette, DOM helpers, toasts, downloads |
 | [`js/db.js`](js/db.js) | Storage — IndexedDB with a transparent in-memory fallback, plus domain helpers (balances, category suggestion, duplicate keys) |
 | [`js/csv.js`](js/csv.js) | CSV parsing and serialization, bank date/amount parsing |
@@ -187,7 +194,7 @@ It now launches full-screen and works offline. There is nothing to build or conf
 | [`js/notify.js`](js/notify.js) | Parser for the MacroDroid notification log (any app, `~`-separated) → the account that paid, one payment announced twice merged |
 | [`js/app/`](js/app/) | The app itself, one feature per file — see below |
 | [`sw.js`](sw.js) | Service worker — network-first for our own files, cache fallback for offline |
-| [`manifest.webmanifest`](manifest.webmanifest) | PWA manifest (standalone, icons, `?action=add` shortcut) |
+| [`manifest.webmanifest`](manifest.webmanifest) | PWA manifest (standalone, icons, `?action=add` shortcut); [`manifest.it.webmanifest`](manifest.it.webmanifest) is the Italian one |
 | [`sync/`](sync/) | Optional statement converter that runs on the phone — not part of the app runtime |
 | [`tests/`](tests/) | Zero-dependency Node test suite |
 | [`tools/`](tools/) | Demo-data generator and the screenshot capture script — dev only |
@@ -215,6 +222,11 @@ share one global scope, so any file can call any other. The rules that keep that
 the top of [`core/state.js`](js/app/core/state.js). In short, nothing runs at load time (work
 starts in `boot()`), and a new file goes in both `index.html` and `sw.js`. The tests check both.
 
+**Every text on screen goes through `tr()`**, with the English as the key:
+`tr('Added {amount}', { amount })`, or `trn(n, '{n} day', '{n} days')` for a count. Add the
+Italian to `js/i18n-it.js`. Call them while drawing, never in a top-level constant, and never
+for a stored value.
+
 ---
 
 ## Tests
@@ -233,6 +245,7 @@ because each catches what the previous one can't:
 3. **`*.test.js`** — the real functions, extracted from `js/app/` and run against a fake DOM
    with pinned dates, covering budget maths, trip charts and the block layout engine.
    `load-order.test.js` loads every script together, in page order, as the browser does.
+   `i18n.test.js` fails on a text with no Italian, or one that skips `tr()`.
 
 CI runs the same command on every push.
 
@@ -277,7 +290,7 @@ It's a personal project, but issues and pull requests are welcome. Two things to
 1. **The constraints are the product.** No network calls from the app, no dependencies, no
    build step, no backend. If a change needs any of those, it belongs somewhere else.
 2. Run `node tests/run.js` before opening a PR, bump the cache version in `sw.js` if you touch
-   a cached file (and list any new script there and in `index.html`), and add a chapter to [`PROJECT_DIARY.md`](PROJECT_DIARY.md) — the diary is
+   a cached file (and list any new script there and in `index.html`), give new texts their Italian, and add a chapter to [`PROJECT_DIARY.md`](PROJECT_DIARY.md) — the diary is
    how this project remembers *why*.
 
 ---

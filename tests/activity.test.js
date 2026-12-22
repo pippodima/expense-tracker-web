@@ -2,6 +2,7 @@
    Stats' "top 7 + Other" split. Runs the real txSections, isMonthlyTotal and
    splitOther. */
 const vm = require('vm');
+const { lang } = require('./app-source');
 const src = require('./app-source').src;
 
 function extract(name) {
@@ -15,7 +16,7 @@ function extract(name) {
   throw new Error('unbalanced: ' + name);
 }
 
-const ctx = vm.createContext({ Math });
+const ctx = vm.createContext({ ...lang, Math });
 vm.runInContext([extract('isMonthlyTotal'), extract('txSections'), extract('splitOther'),
   'globalThis.f = { txSections, splitOther };'].join('\n'), ctx);
 const { txSections, splitOther } = ctx.f;

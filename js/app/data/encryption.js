@@ -40,19 +40,19 @@ async function decryptPayload(obj, password) {
 function askPassword(title, message, confirmLabel, needsTwice) {
   return new Promise((resolve) => {
     openSheet(title, (body, api) => {
-      const p1 = el('input', { type: 'password', placeholder: 'Password',
+      const p1 = el('input', { type: 'password', placeholder: tr('Password'),
         autocomplete: 'new-password' });
-      const p2 = el('input', { type: 'password', placeholder: 'Repeat password',
+      const p2 = el('input', { type: 'password', placeholder: tr('Repeat password'),
         autocomplete: 'new-password' });
       let done = false;
       body.append(
         el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text: message }),
-        el('div', { class: 'field' }, [el('label', { text: 'Password' }), p1]),
-        needsTwice ? el('div', { class: 'field' }, [el('label', { text: 'Repeat' }), p2]) : null,
+        el('div', { class: 'field' }, [el('label', { text: tr('Password') }), p1]),
+        needsTwice ? el('div', { class: 'field' }, [el('label', { text: tr('Repeat') }), p2]) : '',
         el('button', { class: 'btn block primary', text: confirmLabel, onclick: () => {
-          if (!p1.value) return toast('Enter a password');
-          if (needsTwice && p1.value !== p2.value) return toast('Passwords don’t match');
-          if (needsTwice && p1.value.length < 6) return toast('Use at least 6 characters');
+          if (!p1.value) return toast(tr('Enter a password'));
+          if (needsTwice && p1.value !== p2.value) return toast(tr('Passwords don’t match'));
+          if (needsTwice && p1.value.length < 6) return toast(tr('Use at least 6 characters'));
           done = true; const v = p1.value; api.close(); resolve(v);
         } })
       );
@@ -64,9 +64,9 @@ function askPassword(title, message, confirmLabel, needsTwice) {
 }
 
 async function exportEncrypted() {
-  const pw = await askPassword('Encrypted backup',
-    'The file is scrambled with this password. It is never stored anywhere — if you forget ' +
-    'it, the backup cannot be opened by anyone, including you.', 'Encrypt & export', true);
+  const pw = await askPassword(tr('Encrypted backup'),
+    tr('The file is scrambled with this password. It is never stored anywhere — if you forget ' +
+    'it, the backup cannot be opened by anyone, including you.'), tr('Encrypt & export'), true);
   if (!pw) return;
   try {
     const enc = await encryptPayload(JSON.stringify(buildBackupPayload()), pw);
@@ -76,9 +76,9 @@ async function exportEncrypted() {
     await DB.setMeta('lastBackup', Date.now());
     await DB.setMeta('changesSinceBackup', 0);
     await DB.setMeta('backupSnoozeUntil', 0);
-    toast('Encrypted backup exported ✓');
+    toast(tr('Encrypted backup exported ✓'));
     render();
   } catch (e) {
-    console.warn(e); toast('Encryption failed');
+    console.warn(e); toast(tr('Encryption failed'));
   }
 }

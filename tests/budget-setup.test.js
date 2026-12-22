@@ -3,11 +3,12 @@
    recentSpendMonths / fixedCategoryCandidates / suggestDailyBudget / budgetSummary. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const src = require('./app-source').src;
 
-const baseCtx = vm.createContext({ console, Intl, Date, Math, Number, String, Array, Object,
+const baseCtx = vm.createContext({ ...lang, console, Intl, Date, Math, Number, String, Array, Object,
   JSON, isFinite, crypto: { randomUUID: () => 'x' },
   window: { matchMedia: () => ({ matches: false }) },
   document: { createElement: () => ({ style: {}, setAttribute() {}, appendChild() {},
@@ -34,7 +35,7 @@ function world({ today = '2026-12-07', txs = [], meta = {} } = {}) {
       meta: Object.assign({ trips: [], subscriptions: { confirmed: {} } }, meta) },
     category: (id) => ({ id, name: id })
   };
-  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, Set,
+  const ctx = vm.createContext({ ...lang, console, Date, Math, Number, String, Array, Object, Map, Set,
     U, DB, ui: { period: { type: 'month', y: 2026, m0: 11 } }, fmtEUR: U.fmtEUR,
     merchantKey: (s) => String(s || '').toUpperCase().split(/\s+/)[0] });
   vm.runInContext([

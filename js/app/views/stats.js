@@ -22,10 +22,10 @@ function statsRange() {
     const dates = DB.state.transactions.map((t) => t.date).sort();
     const from = dates[0] || U.todayISO();
     const to = dates[dates.length - 1] || U.todayISO();
-    return { from, to, gran: pickGranularity(from, to), label: 'All time', nav: false };
+    return { from, to, gran: pickGranularity(from, to), label: tr('All time'), nav: false };
   }
   if (s.range === 'custom' && s.from && s.to) {
-    return { from: s.from, to: s.to, gran: pickGranularity(s.from, s.to), label: 'Custom', nav: false };
+    return { from: s.from, to: s.to, gran: pickGranularity(s.from, s.to), label: tr('Custom'), nav: false };
   }
   const r = U.monthRange(s.y, s.m0);
   return { from: r.from, to: r.to, gran: 'day', label: U.monthLabel(s.y, s.m0), nav: true };
@@ -82,14 +82,14 @@ function renderStats() {
   const arrangeable = ui.stats.view === 'overview' ? 'stats-overview'
     : ui.stats.view === 'trends' ? 'stats-trends' : null;
   root.append(el('div', { class: 'view-title' }, [
-    el('h1', { text: 'Stats' }),
+    el('h1', { text: tr('Stats') }),
     arrangeable ? el('div', { class: 'title-right' }, [arrangeButton(arrangeable)]) : null
   ]));
 
   // Sub-tabs first, so they stay put while the control under them changes
   const vseg = el('div', { class: 'seg seg-4 seg-scroll', style: 'margin-bottom:12px' });
-  [['overview', 'Overview'], ['trends', 'Trends'], ['calendar', 'Calendar'],
-   ['merchants', 'Places'], ['trips', 'Trips']].forEach(([val, lbl]) => {
+  [['overview', tr('Overview')], ['trends', tr('Trends')], ['calendar', tr('Calendar')],
+   ['merchants', tr('Places')], ['trips', tr('Trips')]].forEach(([val, lbl]) => {
     vseg.append(el('button', {
       class: ui.stats.view === val ? 'active' : '', text: lbl,
       onclick: () => { ui.stats.view = val; renderStats(); }
@@ -151,20 +151,20 @@ function statsOverview(root, rg, txs, income, expense, days) {
   const net = income - expense;
   const tilesBlock = () => el('div', { class: 'tiles' }, [
     el('div', { class: 'tile' }, [
-      el('div', { class: 't-label', text: 'Income' }),
+      el('div', { class: 't-label', text: tr('Income') }),
       el('div', { class: 't-value pos', text: fmtEUR(income) })
     ]),
     el('div', { class: 'tile' }, [
-      el('div', { class: 't-label', text: 'Expenses' }),
+      el('div', { class: 't-label', text: tr('Expenses') }),
       // Spending is normal, not an error: red is kept for warnings (a negative net)
       el('div', { class: 't-value', text: fmtEUR(expense) })
     ]),
     el('div', { class: 'tile' }, [
-      el('div', { class: 't-label', text: 'Net' }),
+      el('div', { class: 't-label', text: tr('Net') }),
       el('div', { class: 't-value ' + (net > 0 ? 'pos' : net < 0 ? 'neg' : ''), text: fmtEUR(net) })
     ]),
     el('div', { class: 'tile' }, [
-      el('div', { class: 't-label', text: 'Avg spend / day' }),
+      el('div', { class: 't-label', text: tr('Avg spend / day') }),
       el('div', { class: 't-value', text: fmtEUR(days > 0 ? expense / days : 0) })
     ])
   ]);
@@ -185,14 +185,15 @@ function statsOverview(root, rg, txs, income, expense, days) {
   // Income vs Expenses (grouped bars)
   const inoutBlock = () => {
     if (noDays) {
-      return el('div', { class: 'muted chart-note solo', text: '📅 Only monthly totals in ' +
-        rg.label + ', so there are no day-by-day charts. The figures above include them.' });
+      return el('div', { class: 'muted chart-note solo', text:
+        tr('📅 Only monthly totals in {period}, so there are no day-by-day charts. The figures above include them.',
+          { period: rg.label }) });
     }
     const gbCard = el('div', { class: 'card' }, [
-      el('h2', { text: 'Income vs expenses' }),
+      el('h2', { text: tr('Income vs expenses') }),
       el('div', { class: 'legend-inline' }, [
-        legendKey(U.colorOf('aqua'), 'Income'),
-        legendKey(U.colorOf('red'), 'Expenses')
+        legendKey(U.colorOf('aqua'), tr('Income')),
+        legendKey(U.colorOf('red'), tr('Expenses'))
       ])
     ]);
     const gbWrap = el('div', { class: 'chart-wrap' });
@@ -202,12 +203,14 @@ function statsOverview(root, rg, txs, income, expense, days) {
       .reduce((s, t) => s + t.amount, 0) : 0);
     const mOut = monthlyIn('expense'), mIn = monthlyIn('income');
     if (mOut || mIn) {
-      gbCard.append(el('div', { class: 'muted chart-note', text: '📅 Not in the bars: monthly totals of ' +
-        [mOut ? fmtEUR(mOut) + ' spent' : '', mIn ? fmtEUR(mIn) + ' earned' : ''].filter(Boolean).join(' and ') }));
+      gbCard.append(el('div', { class: 'muted chart-note', text:
+        tr('📅 Not in the bars: monthly totals of {what}', { what:
+          [mOut ? tr('{amount} spent', { amount: fmtEUR(mOut) }) : '',
+           mIn ? tr('{amount} earned', { amount: fmtEUR(mIn) }) : ''].filter(Boolean).join(tr(' and ')) }) }));
     }
     requestAnimationFrame(() => Charts.groupedBars(gbWrap, buckets, [
-      { key: 'income', color: U.colorOf('aqua'), label: 'In' },
-      { key: 'expense', color: U.colorOf('red'), label: 'Out' }
+      { key: 'income', color: U.colorOf('aqua'), label: tr('In') },
+      { key: 'expense', color: U.colorOf('red'), label: tr('Out') }
     ], { formatValue: fmtEUR }));
     return gbCard;
   };
@@ -215,7 +218,7 @@ function statsOverview(root, rg, txs, income, expense, days) {
   // Net over time (line)
   const netBlock = () => {
     if (noDays) return null;
-    const netCard = el('div', { class: 'card' }, [el('h2', { text: 'Net over time' })]);
+    const netCard = el('div', { class: 'card' }, [el('h2', { text: tr('Net over time') })]);
     const netWrap = el('div', { class: 'chart-wrap' });
     netCard.append(netWrap);
     requestAnimationFrame(() => Charts.line(netWrap,
@@ -235,7 +238,7 @@ function statsOverview(root, rg, txs, income, expense, days) {
     const grouped = hasGroups() && ui.stats.catMode === 'groups';
     const catEntry = ([id, value]) => {
       const c = DB.category(id);
-      return { id, value, cat: c, label: c ? c.name : 'Uncategorized', icon: c ? c.icon : '❓',
+      return { id, value, cat: c, label: c ? c.name : tr('Uncategorized'), icon: c ? c.icon : '❓',
                colorKey: c ? c.color : 'blue' };
     };
     let entries = [...byCat.entries()].map(catEntry);
@@ -261,25 +264,26 @@ function statsOverview(root, rg, txs, income, expense, days) {
     const { top, rest } = splitOther(entries);
     const OTHER_FILL = '#898781';
     const other = rest.length ? { id: '__other', value: rest.reduce((s, d) => s + d.value, 0),
-      label: 'Other (' + rest.length + ')', icon: '•', tint: 'var(--surface-2)', fill: OTHER_FILL } : null;
+      label: tr('Other ({n})', { n: rest.length }), icon: '•', tint: 'var(--surface-2)', fill: OTHER_FILL } : null;
     const items = [...top, ...(other ? [other] : [])].map((e) => ({ id: e.id, value: e.value,
-      label: e.id === '__other' ? 'Other' : e.label, icon: e.icon,
+      label: e.id === '__other' ? tr('Other|categories') : e.label, icon: e.icon,
       color: e.fill || U.colorOf(e.colorKey) }));
 
     // One card: donut + the full category list, which doubles as the legend
     // (the old separate legend + "All categories" card said the same thing twice)
     const donutCard = el('div', { class: 'card' }, [
       el('div', { class: 'card-head' }, [
-        el('h2', { text: grouped ? 'Spending by group' : 'Spending by category' }),
+        el('h2', { text: grouped ? tr('Spending by group') : tr('Spending by category') }),
         el('span', { class: 'muted', text: grouped ? (() => {
           const nG = entries.filter((e) => e.group).length, nL = entries.length - nG;
-          return nG + (nG === 1 ? ' group' : ' groups') + (nL ? ' · ' + nL + ' ungrouped' : '');
-        })() : byCat.size + ' categories' })
+          return trn(nG, '{n} group', '{n} groups') +
+            (nL ? ' · ' + tr('{n} ungrouped', { n: nL }) : '');
+        })() : trn(byCat.size, '{n} category', '{n} categories') })
       ])
     ]);
     if (hasGroups()) {
       const mode = el('div', { class: 'seg', style: 'margin:0 0 12px' });
-      [['cats', 'Categories'], ['groups', 'Groups']].forEach(([key, label]) => {
+      [['cats', tr('Categories')], ['groups', tr('Groups')]].forEach(([key, label]) => {
         mode.append(el('button', {
           class: (grouped ? 'groups' : 'cats') === key ? 'active' : '', text: label,
           onclick: () => { ui.stats.catMode = key; ui.stats.donutSel = null; renderStats(); }
@@ -289,7 +293,7 @@ function statsOverview(root, rg, txs, income, expense, days) {
     }
     if (!items.length) {
       donutCard.append(el('div', { class: 'empty', html:
-        '<span class="big">○</span>No expenses in this period' }));
+        '<span class="big">○</span>' + tr('No expenses in this period') }));
       return donutCard;
     }
     if (ui.stats.donutSel && !items.some((d) => d.id === ui.stats.donutSel)) ui.stats.donutSel = null;
@@ -323,7 +327,7 @@ function statsOverview(root, rg, txs, income, expense, days) {
       Charts.donut(wrap, items, {
         selectedId: ui.stats.donutSel,
         onSelect: (id) => { ui.stats.donutSel = id; draw(); },
-        centerLabel: sel ? sel.label : 'Expenses',
+        centerLabel: sel ? sel.label : tr('Expenses'),
         centerValue: fmtEUR(sel ? sel.value : expense)
       });
       list.innerHTML = '';
@@ -388,16 +392,18 @@ function statsEmptyNote(rg) {
   if (hidden.length) {
     const names = [...new Set(hidden.map((t) => (tripForDate(t.date) || {}).name).filter(Boolean))];
     const spent = hidden.reduce((s, t) => s + t.amount, 0);
-    head('✈️', 'It’s all trip spending',
-      fmtEUR(spent) + ' across ' + hidden.length + ' transaction' +
-      (hidden.length === 1 ? '' : 's') + ' here belong to ' +
-      (names.length ? names.join(', ') : 'a trip') + '. Trips are kept out of monthly ' +
-      'stats on purpose, so a holiday doesn’t skew your normal baseline.');
+    head('✈️', tr('It’s all trip spending'),
+      trn(hidden.length,
+        '{amount} across {n} transaction here belong to {trip}. Trips are kept out of monthly ' +
+        'stats on purpose, so a holiday doesn’t skew your normal baseline.',
+        '{amount} across {n} transactions here belong to {trip}. Trips are kept out of monthly ' +
+        'stats on purpose, so a holiday doesn’t skew your normal baseline.',
+        { amount: fmtEUR(spent), trip: names.length ? names.join(', ') : tr('a trip') }));
     box.append(
-      el('button', { class: 'btn block primary', text: 'See the trip',
+      el('button', { class: 'btn block primary', text: tr('See the trip'),
         onclick: () => { ui.stats.view = 'trips'; renderStats(); } }),
       el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block', text: 'Count trips in stats instead',
+      el('button', { class: 'btn block', text: tr('Count trips in stats instead'),
         onclick: async () => {
           await DB.setMeta('tripSettings',
             Object.assign({}, tripSettings(), { excludeFromStats: false }));
@@ -408,11 +414,13 @@ function statsEmptyNote(rg) {
   }
 
   if (inRange.length) {
-    head('⇄', 'Only transfers here',
-      inRange.length + ' movement' + (inRange.length === 1 ? '' : 's') + ' in this period, ' +
-      'all between your own accounts. Transfers never count as income or expense — the ' +
-      'money didn’t leave your pocket.');
-    box.append(el('button', { class: 'btn block', text: 'See them in Activity',
+    head('⇄', tr('Only transfers here'),
+      trn(inRange.length,
+        '{n} movement in this period, all between your own accounts. Transfers never count as ' +
+        'income or expense — the money didn’t leave your pocket.',
+        '{n} movements in this period, all between your own accounts. Transfers never count as ' +
+        'income or expense — the money didn’t leave your pocket.'));
+    box.append(el('button', { class: 'btn block', text: tr('See them in Activity'),
       onclick: () => {
         ui.tx = Object.assign({}, ui.tx, { from: rg.from, to: rg.to, q: '', limit: 100 });
         show('transactions');
@@ -425,10 +433,10 @@ function statsEmptyNote(rg) {
   const latest = counted.reduce((mx, t) => (t.date > mx ? t.date : mx), '');
   if (latest && latest < rg.from) {
     const ly = Number(latest.slice(0, 4)), lm = Number(latest.slice(5, 7)) - 1;
-    head('🗓', 'Nothing in ' + rg.label + ' yet',
-      'A new period starts empty. Add something, or look back at the last month that ' +
-      'has data.');
-    box.append(el('button', { class: 'btn block primary', text: 'Go to ' + U.monthLabel(ly, lm),
+    head('🗓', tr('Nothing in {period} yet', { period: rg.label }),
+      tr('A new period starts empty. Add something, or look back at the last month that ' +
+      'has data.'));
+    box.append(el('button', { class: 'btn block primary', text: tr('Go to {month}', { month: U.monthLabel(ly, lm) }),
       onclick: () => {
         ui.stats.range = 'month'; ui.stats.y = ly; ui.stats.m0 = lm;
         ui.stats.donutSel = null; renderStats();
@@ -436,9 +444,9 @@ function statsEmptyNote(rg) {
     return box;
   }
 
-  head('📊', 'No transactions in this period',
-    counted.length ? 'Try a different period from the pill above.'
-      : 'Add your first transaction with the + button and this fills in.');
+  head('📊', tr('No transactions in this period'),
+    counted.length ? tr('Try a different period from the pill above.')
+      : tr('Add your first transaction with the + button and this fills in.'));
   return box;
 }
 
@@ -458,7 +466,7 @@ function previousRange(rg) {
   const span = (new Date(rg.to) - new Date(rg.from)) / 86400000 + 1;
   const to = new Date(new Date(rg.from).getTime() - 86400000);
   const from = new Date(to.getTime() - (span - 1) * 86400000);
-  return { from: isoOf(from), to: isoOf(to), label: 'previous ' + Math.round(span) + ' days' };
+  return { from: isoOf(from), to: isoOf(to), label: tr('previous {n} days', { n: Math.round(span) }) };
 }
 
 function comparisonCard(rg) {
@@ -488,26 +496,26 @@ function comparisonCard(rg) {
 
   const card = el('div', { class: 'card' }, [
     el('div', { class: 'card-head' }, [
-      el('h2', { text: 'vs ' + prev.label }),
+      el('h2', { text: tr('vs {period}', { period: prev.label }) }),
       el('span', { class: 'muted', text: fmtEUR(old) + ' → ' + fmtEUR(cur) })
     ]),
     el('div', { class: 'cmp-head' }, [
       // Spending more than last time is plain text, not a warning; less is money kept
       el('span', { class: 'cmp-delta ' + (diff < 0 ? 'pos' : ''), text:
         (diff > 0 ? '+' : diff < 0 ? '−' : '') + fmtEUR(Math.abs(diff)) }),
-      el('span', { class: 'muted', text: pct === null ? 'no comparison data'
-        : (diff > 0 ? '+' : '') + pct + '% ' + (diff > 0 ? 'more spent' : 'less spent') })
+      el('span', { class: 'muted', text: pct === null ? tr('no comparison data')
+        : diff > 0 ? tr('+{pct}% more spent', { pct }) : tr('{pct}% less spent', { pct }) })
     ])
   ]);
   if (movers.length) {
-    card.append(el('div', { class: 'sub-title', style: 'margin-top:12px', text: 'Biggest changes' }));
+    card.append(el('div', { class: 'sub-title', style: 'margin-top:12px', text: tr('Biggest changes') }));
     movers.forEach((m) => {
       card.append(el('div', { class: 'cmp-row' }, [
         el('span', { class: 'cmp-icon', text: m.cat ? m.cat.icon : '❓',
           style: 'background:' + U.tintOf(m.cat ? m.cat.color : 'blue') }),
         // Name over the before → after line, so the name gets the full width
         el('span', { class: 'cmp-main' }, [
-          el('span', { class: 'cmp-name', text: m.cat ? m.cat.name : 'Uncategorized' }),
+          el('span', { class: 'cmp-name', text: m.cat ? m.cat.name : tr('Uncategorized') }),
           el('span', { class: 'cmp-vals muted', text: fmtEUR(m.before) + ' → ' + fmtEUR(m.now) })
         ]),
         el('span', { class: 'cmp-diff ' + (m.diff < 0 ? 'pos' : ''), text:
@@ -526,7 +534,7 @@ function legendKey(color, label) {
 }
 
 function openStatsRangeSheet() {
-  openSheet('Period', (body, api) => {
+  openSheet(tr('Period'), (body, api) => {
     const pick = (val) => async () => {
       ui.stats.range = val;
       if (val === 'custom' && !ui.stats.from) {
@@ -536,10 +544,10 @@ function openStatsRangeSheet() {
       ui.stats.donutSel = null;
       api.close(); renderStats();
     };
-    [['month', 'This month', 'One month at a time'],
-     ['year', 'Year', 'A whole year, month by month'],
-     ['all', 'All time', 'Everything you have recorded'],
-     ['custom', 'Custom range', 'Pick your own dates']].forEach(([val, title, sub]) => {
+    [['month', tr('This month'), tr('One month at a time')],
+     ['year', tr('Year'), tr('A whole year, month by month')],
+     ['all', tr('All time'), tr('Everything you have recorded')],
+     ['custom', tr('Custom range'), tr('Pick your own dates')]].forEach(([val, title, sub]) => {
       body.append(el('button', { class: 'pick-row', onclick: pick(val) }, [
         el('div', { class: 's-main' }, [
           el('div', { text: title }),
@@ -559,8 +567,8 @@ function openStatsRangeSheet() {
       from.addEventListener('change', apply);
       to.addEventListener('change', apply);
       body.append(el('hr', { class: 'sep' }), el('div', { class: 'field-row' }, [
-        el('div', { class: 'field' }, [el('label', { text: 'From' }), from]),
-        el('div', { class: 'field' }, [el('label', { text: 'To' }), to])
+        el('div', { class: 'field' }, [el('label', { text: tr('From') }), from]),
+        el('div', { class: 'field' }, [el('label', { text: tr('To') }), to])
       ]));
     }
   });

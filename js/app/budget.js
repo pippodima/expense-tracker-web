@@ -235,10 +235,11 @@ function suggestDailyBudget(extraSkip) {
 function budgetSummary() {
   const b = DB.state.meta.budget;
   const n = plannedMonthsAhead();
-  const planned = n ? ' · ' + n + (n === 1 ? ' month planned' : ' months planned') : '';
-  if (!b || !(b.perDay > 0 || b.amount > 0)) return n ? 'No default' + planned : null;
-  if (b.perDay > 0) return fmtEUR(b.perDay) + ' a day' + planned;
-  return fmtEUR(b.amount) + ' a month · ' + (b.mode === 'daily' ? 'spread per day' : 'monthly cap') + planned;
+  const planned = n ? ' · ' + trn(n, '{n} month planned', '{n} months planned') : '';
+  if (!b || !(b.perDay > 0 || b.amount > 0)) return n ? tr('No default') + planned : null;
+  if (b.perDay > 0) return tr('{amount} a day', { amount: fmtEUR(b.perDay) }) + planned;
+  return tr('{amount} a month', { amount: fmtEUR(b.amount) }) + ' · ' +
+    (b.mode === 'daily' ? tr('spread per day') : tr('monthly cap')) + planned;
 }
 
 /* ---- Per-category budgets: { categoryId: monthlyAmount } ---- */
@@ -266,10 +267,10 @@ function catBudgetStatus(catId, range) {
 }
 
 function openCategoryBudgetsSheet() {
-  openSheet('Category limits', (body, api) => {
+  openSheet(tr('Category limits'), (body, api) => {
     body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text:
-      'Optional monthly limit per category, on top of the overall budget. Leave a field ' +
-      'empty for no limit.' }));
+      tr('Optional monthly limit per category, on top of the overall budget. Leave a field ' +
+      'empty for no limit.') }));
     const inputs = DB.state.categories.map((c) => {
       const cur = catBudgets()[c.id];
       const input = el('input', { type: 'text', inputmode: 'decimal', placeholder: '—',
@@ -283,14 +284,14 @@ function openCategoryBudgetsSheet() {
       return { c, input };
     });
     body.append(el('div', { class: 'spacer' }), el('button', {
-      class: 'btn block primary', text: 'Save limits', onclick: async () => {
+      class: 'btn block primary', text: tr('Save limits'), onclick: async () => {
         const next = {};
         for (const { c, input } of inputs) {
           const v = CSV.parseAmount(input.value);
           if (v != null && v > 0) next[c.id] = Math.round(v * 100) / 100;
         }
         await DB.setMeta('categoryBudgets', next);
-        api.close(); toast('Category limits saved'); render();
+        api.close(); toast(tr('Category limits saved')); render();
       }
     }));
   }, { tall: true });
@@ -300,18 +301,18 @@ function openCategoryBudgetsSheet() {
    that simply isn't daily spending, and a keyword in the note — the same idea as
    the category rules, so it needs no new concept explaining. */
 function openBudgetSkipSheet() {
-  openSheet('Not daily spending', (body, api) => {
+  openSheet(tr('Not daily spending'), (body, api) => {
     const cfg = budgetSkipCfg();
     const cats = new Set(cfg.categories);
     let keywords = cfg.keywords.map((k) => ({ id: k.id || U.uid(), text: k.text }));
 
     body.append(el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text:
-      'Spending kept out of the daily allowance, so one heavy month doesn\'t leave ' +
+      tr('Spending kept out of the daily allowance, so one heavy month doesn\'t leave ' +
       'you with nothing to spend for three weeks. It still counts in your balance, ' +
-      'Net and every stat — it just doesn\'t shape the per-day figure.' }));
+      'Net and every stat — it just doesn\'t shape the per-day figure.') }));
 
     body.append(el('div', { class: 'field' },
-      [el('label', { text: 'Categories that aren\'t daily spending' })]));
+      [el('label', { text: tr('Categories that aren\'t daily spending') })]));
     DB.state.categories.forEach((c) => {
       const cb = el('input', { type: 'checkbox' });
       cb.checked = cats.has(c.id);
@@ -327,21 +328,21 @@ function openBudgetSkipSheet() {
     });
 
     body.append(el('hr', { class: 'sep' }),
-      el('div', { class: 'field' }, [el('label', { text: 'Keywords in the note' })]),
+      el('div', { class: 'field' }, [el('label', { text: tr('Keywords in the note') })]),
       el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:10px', text:
-        'Any expense whose note contains one of these stays out of the daily budget. ' +
-        'Case doesn\'t matter. Useful for things like TASSE, ASSICURAZIONE or DENTISTA.' }));
+        tr('Any expense whose note contains one of these stays out of the daily budget. ' +
+        'Case doesn\'t matter. Useful for things like TASSE, ASSICURAZIONE or DENTISTA.') }));
 
     const list = el('div');
     const drawList = () => {
       list.innerHTML = '';
       if (!keywords.length) {
-        list.append(el('p', { class: 'muted', text: 'No keywords yet.' }));
+        list.append(el('p', { class: 'muted', text: tr('No keywords yet.') }));
       }
       keywords.forEach((k) => {
         list.append(el('div', { class: 'rule-row' }, [
           el('span', { class: 'rule-kw', text: k.text }),
-          el('button', { class: 'btn small ghost', text: 'Remove', onclick: () => {
+          el('button', { class: 'btn small ghost', text: tr('Remove'), onclick: () => {
             keywords = keywords.filter((x) => x.id !== k.id); drawList();
           } })
         ]));
@@ -349,13 +350,13 @@ function openBudgetSkipSheet() {
     };
     drawList();
 
-    const input = el('input', { type: 'text', placeholder: 'e.g. ASSICURAZIONE',
+    const input = el('input', { type: 'text', placeholder: tr('e.g. ASSICURAZIONE'),
       autocomplete: 'off', autocapitalize: 'characters' });
     const add = () => {
       const text = input.value.trim();
       if (!text) return;
       if (keywords.some((k) => k.text.toLowerCase() === text.toLowerCase())) {
-        return toast('Already there');
+        return toast(tr('Already there'));
       }
       keywords.push({ id: U.uid(), text });
       input.value = ''; drawList();
@@ -364,13 +365,13 @@ function openBudgetSkipSheet() {
 
     body.append(list, el('div', { class: 'field-row' }, [
       el('div', { class: 'field', style: 'flex:1' }, [input]),
-      el('button', { class: 'btn', text: 'Add', onclick: add })
+      el('button', { class: 'btn', text: tr('Add'), onclick: add })
     ]));
 
     body.append(el('div', { class: 'spacer' }), el('button', {
-      class: 'btn block primary', text: 'Save', onclick: async () => {
+      class: 'btn block primary', text: tr('Save'), onclick: async () => {
         await DB.setMeta('budgetSkip', { categories: [...cats], keywords });
-        api.close(); toast('Saved'); render();
+        api.close(); toast(tr('Saved')); render();
       }
     }));
   }, { tall: true });
@@ -390,13 +391,19 @@ function budgetWhyText(bs) {
   if (bs.mode !== 'daily' || !bs.isCurrent) return null;
   const shift = bs.todayBudget - bs.dailyBase;
   if (Math.abs(shift) < 0.005) return null;
-  const why = [];
-  if (bs.spentBefore > 0) why.push(fmtEUR(bs.spentBefore) + ' spent earlier');
-  if (bs.committedAhead > 0) why.push(fmtEUR(bs.committedAhead) + ' booked ahead');
-  return (shift > 0 ? '▲ ' + fmtEUR(shift) + ' above' : '▼ ' + fmtEUR(-shift) + ' below') +
-    ' the ' + fmtEUR(bs.dailyBase) + ' base: ' +
-    (why.length ? why.join(' and ') : 'nothing spent so far this month') +
-    ', spread over the ' + (bs.D - bs.d + 1) + ' days left.';
+  const before = fmtEUR(bs.spentBefore), ahead = fmtEUR(bs.committedAhead);
+  const why = bs.spentBefore > 0 && bs.committedAhead > 0
+    ? tr('{before} spent earlier and {ahead} booked ahead', { before, ahead })
+    : bs.spentBefore > 0 ? tr('{before} spent earlier', { before })
+    : bs.committedAhead > 0 ? tr('{ahead} booked ahead', { ahead })
+    : tr('nothing spent so far this month');
+  const p = { shift: fmtEUR(Math.abs(shift)), base: fmtEUR(bs.dailyBase), why };
+  const left = bs.D - bs.d + 1;
+  return shift > 0
+    ? trn(left, '▲ {shift} above the {base} base: {why}, spread over the {n} day left.',
+      '▲ {shift} above the {base} base: {why}, spread over the {n} days left.', p)
+    : trn(left, '▼ {shift} below the {base} base: {why}, spread over the {n} day left.',
+      '▼ {shift} below the {base} base: {why}, spread over the {n} days left.', p);
 }
 
 /** One-off spikes this month, each offered for leaving out — never decided for you. */
@@ -408,18 +415,18 @@ function budgetOutlierRows() {
       await DB.put('transactions', Object.assign({}, rawTx(o.tx), { excludeFromBudget: exclude }));
       await bumpChanges(1);
       render();
-      if (exclude) toast('Left out of the daily budget');
+      if (exclude) toast(tr('Left out of the daily budget'));
     };
     return el('div', { class: 'budget-outlier' }, [
       el('div', { class: 'bo-main' }, [
         el('div', { class: 'bo-title', text: fmtEUR(o.tx.amount) + ' · ' +
-          (c ? c.name : 'Uncategorized') }),
-        el('div', { class: 'bo-sub muted', text: Math.round(o.ratio) + '× your usual ' +
-          fmtEUR(o.typical) + ' — leave it out of the daily budget?' })
+          (c ? c.name : tr('Uncategorized')) }),
+        el('div', { class: 'bo-sub muted', text: tr('{times}× your usual {amount} — leave it out of the daily budget?',
+          { times: Math.round(o.ratio), amount: fmtEUR(o.typical) }) })
       ]),
       el('div', { class: 'bo-actions' }, [
-        el('button', { class: 'btn small', text: 'Keep', onclick: () => apply(false) }),
-        el('button', { class: 'btn small primary', text: 'Leave out', onclick: () => apply(true) })
+        el('button', { class: 'btn small', text: tr('Keep'), onclick: () => apply(false) }),
+        el('button', { class: 'btn small primary', text: tr('Leave out'), onclick: () => apply(true) })
       ])
     ]);
   });
@@ -435,39 +442,40 @@ function budgetBlock(bs, opts) {
   const daily = bs.mode === 'daily' && bs.isCurrent;
   const big = daily ? bs.todayRemaining : bs.monthRemaining;
   const daysLeft = bs.isCurrent ? bs.D - Number(U.todayISO().slice(8)) + 1 : 0;
-  const daysText = daysLeft === 1 ? 'last day' : daysLeft + ' days left';
+  const daysText = daysLeft === 1 ? tr('last day') : tr('{n} days left', { n: daysLeft });
   const wrap = el('section', { class: 'bud' + (compact ? ' compact' : '') }, [
     el('div', { class: 'bud-label', text: daily
-      ? (big >= 0 ? 'Left to spend today' : 'Over budget today')
-      : (big >= 0 ? 'Left this month' : 'Over budget this month') }),
+      ? (big >= 0 ? tr('Left to spend today') : tr('Over budget today'))
+      : (big >= 0 ? tr('Left this month') : tr('Over budget this month')) }),
     el('div', { class: 'bud-value ' + (big > 0.005 ? 'pos' : big < -0.005 ? 'neg' : ''),
       text: fmtEUR(Math.abs(big)) })
   ]);
   const details = el('button', { class: 'bud-more', onclick: () => openBudgetWhySheet(bs),
-    text: daily ? 'Why this amount ›' : 'Details ›' });
+    text: daily ? tr('Why this amount ›') : tr('Details ›') });
 
   if (daily) {
     wrap.append(
       meter(bs.spentToday, Math.max(bs.todayBudget, bs.spentToday, 0.01)),
       el('div', { class: 'bud-meta' }, [
         el('span', { text: bs.todayBudget > 0
-          ? fmtEUR(bs.spentToday) + ' spent of ' + fmtEUR(bs.todayBudget)
-          : 'This month’s budget is used up' }),
+          ? tr('{spent} spent of {total}', { spent: fmtEUR(bs.spentToday), total: fmtEUR(bs.todayBudget) })
+          : tr('This month’s budget is used up') }),
         el('span', { text: bs.tomorrowBudget != null
-          ? 'Tomorrow ' + fmtEUR(bs.tomorrowBudget) : 'Last day of the month' })
+          ? tr('Tomorrow {amount}', { amount: fmtEUR(bs.tomorrowBudget) }) : tr('Last day of the month') })
       ]),
       el('button', { class: 'bud-month', onclick: () => openBudgetWhySheet(bs) }, [
         el('div', { class: 'bud-month-row' }, [
           // A planned month goes by its note ("Holidays"), so the card says why it's bigger
-          el('span', { class: 'bud-month-name', text: bs.planned ? (bs.planNote || 'Planned month') : 'This month' }),
-          el('span', { class: 'bud-month-amt', text: fmtEUR(bs.spentMonth) + ' of ' + fmtEUR(bs.amount) })
+          el('span', { class: 'bud-month-name', text: bs.planned ? (bs.planNote || tr('Planned month')) : tr('This month') }),
+          el('span', { class: 'bud-month-amt', text: tr('{spent} of {total}', { spent: fmtEUR(bs.spentMonth), total: fmtEUR(bs.amount) }) })
         ]),
         meter(bs.spentMonth, bs.amount),
         el('div', { class: 'bud-month-row sub' }, [
           el('span', { text: (bs.monthRemaining >= 0
-            ? fmtEUR(bs.monthRemaining) + ' left' : fmtEUR(-bs.monthRemaining) + ' over') +
+            ? tr('{amount} left', { amount: fmtEUR(bs.monthRemaining) })
+            : tr('{amount} over', { amount: fmtEUR(-bs.monthRemaining) })) +
             ' · ' + daysText }),
-          el('span', { class: 'bud-more', text: 'Why this amount ›' })
+          el('span', { class: 'bud-more', text: tr('Why this amount ›') })
         ])
       ])
     );
@@ -475,8 +483,8 @@ function budgetBlock(bs, opts) {
     wrap.append(
       meter(bs.spentMonth, bs.amount),
       el('div', { class: 'bud-meta' }, [
-        el('span', { class: 'bud-month-amt', text: fmtEUR(bs.spentMonth) + ' spent of ' + fmtEUR(bs.amount) +
-          (bs.planned ? ' · ' + (bs.planNote || 'planned') : '') }),
+        el('span', { class: 'bud-month-amt', text: tr('{spent} spent of {total}', { spent: fmtEUR(bs.spentMonth), total: fmtEUR(bs.amount) }) +
+          (bs.planned ? ' · ' + (bs.planNote || tr('planned')) : '') }),
         bs.isCurrent ? el('span', { text: daysText }) : null
       ]),
       details
@@ -489,7 +497,7 @@ function budgetBlock(bs, opts) {
 /** Everything behind the big number: the base, what moved it, what's kept out. */
 function openBudgetWhySheet(bs) {
   const daily = bs.mode === 'daily' && bs.isCurrent;
-  openSheet(daily ? 'Today’s budget' : 'This month’s budget', (body, api) => {
+  openSheet(daily ? tr('Today’s budget') : tr('This month’s budget'), (body, api) => {
     const row = (label, value) => el('div', { class: 'why-row' }, [
       el('span', { text: label }), el('span', { class: 'why-val', text: value })]);
     const skipCount = budgetSkipCfg().categories.length + budgetSkipCfg().keywords.length;
@@ -497,30 +505,33 @@ function openBudgetWhySheet(bs) {
     if (daily) {
       parts.push(
         el('p', { class: 'why-lead', text: budgetWhyText(bs) ||
-          'Today is exactly the daily base: nothing has moved it yet.' }),
-        row('Daily base', bs.perDay ? fmtEUR(bs.perDay) + ' a day'
-          : fmtEUR(bs.dailyBase) + ' (' + fmtEUR(bs.amount) + ' ÷ ' + bs.D + ' days)'),
-        row('Today’s allowance', fmtEUR(bs.todayBudget)),
-        row('Spent today', fmtEUR(bs.spentToday)),
-        row('Tomorrow', bs.tomorrowBudget != null ? fmtEUR(bs.tomorrowBudget) : 'Last day of the month'),
-        el('p', { class: 'muted why-note', text: 'Whatever you don’t spend today is shared ' +
-          'over the days left, so tomorrow grows. Spend more and the days left shrink.' }));
+          tr('Today is exactly the daily base: nothing has moved it yet.') }),
+        row(tr('Daily base'), bs.perDay ? tr('{amount} a day', { amount: fmtEUR(bs.perDay) })
+          : tr('{base} ({amount} ÷ {days} days)',
+            { base: fmtEUR(bs.dailyBase), amount: fmtEUR(bs.amount), days: bs.D })),
+        row(tr('Today’s allowance'), fmtEUR(bs.todayBudget)),
+        row(tr('Spent today'), fmtEUR(bs.spentToday)),
+        row(tr('Tomorrow'), bs.tomorrowBudget != null ? fmtEUR(bs.tomorrowBudget) : tr('Last day of the month')),
+        el('p', { class: 'muted why-note', text: tr('Whatever you don’t spend today is shared ' +
+          'over the days left, so tomorrow grows. Spend more and the days left shrink.') }));
     }
     if (bs.planned) {
-      parts.push(row('Planned for this month' + (bs.planNote ? ' (' + bs.planNote + ')' : ''),
-        fmtEUR(bs.amount) + (bs.defaultAmount ? ' instead of ' + fmtEUR(bs.defaultAmount) : '')));
+      parts.push(row(tr('Planned for this month') + (bs.planNote ? ' (' + bs.planNote + ')' : ''),
+        bs.defaultAmount
+          ? tr('{amount} instead of {usual}', { amount: fmtEUR(bs.amount), usual: fmtEUR(bs.defaultAmount) })
+          : fmtEUR(bs.amount)));
     }
     parts.push(
-      row('Spent this month', fmtEUR(bs.spentMonth) + ' of ' + fmtEUR(bs.amount)),
-      row(bs.monthRemaining >= 0 ? 'Left this month' : 'Over this month', fmtEUR(Math.abs(bs.monthRemaining))));
-    if (bs.committedAhead > 0) parts.push(row('Booked on later days', fmtEUR(bs.committedAhead)));
-    if (bs.excludedMonth > 0) parts.push(row('Kept out of the budget', fmtEUR(bs.excludedMonth)));
+      row(tr('Spent this month'), tr('{spent} of {total}', { spent: fmtEUR(bs.spentMonth), total: fmtEUR(bs.amount) })),
+      row(bs.monthRemaining >= 0 ? tr('Left this month') : tr('Over this month'), fmtEUR(Math.abs(bs.monthRemaining))));
+    if (bs.committedAhead > 0) parts.push(row(tr('Booked on later days'), fmtEUR(bs.committedAhead)));
+    if (bs.excludedMonth > 0) parts.push(row(tr('Kept out of the budget'), fmtEUR(bs.excludedMonth)));
     parts.push(
       el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block', text: 'What’s kept out' + (skipCount ? ' (' + skipCount + ')' : ''),
+      el('button', { class: 'btn block', text: tr('What’s kept out') + (skipCount ? ' (' + skipCount + ')' : ''),
         onclick: () => { api.close(); openBudgetSkipSheet(); } }),
       el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block primary', text: 'Edit budget',
+      el('button', { class: 'btn block primary', text: tr('Edit budget'),
         onclick: () => { api.close(); openBudgetSheet(); } }));
     body.append(...parts);
   });
@@ -538,15 +549,15 @@ function budgetInputs(init) {
   let mode = init.mode || 'daily';
   let touched = false;
   const plain = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
-  const input = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': 'Budget amount',
+  const input = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': tr('Budget amount'),
     value: init.value ? plain(init.value) : '' });
-  const bDay = el('button', { type: 'button', text: 'A day' });
-  const bMonth = el('button', { type: 'button', text: 'A month' });
+  const bDay = el('button', { type: 'button', text: tr('A day') });
+  const bMonth = el('button', { type: 'button', text: tr('A month') });
   const conv = el('div', { class: 'bud-conv muted' });
-  const bSpread = el('button', { type: 'button', text: 'Spread per day' });
-  const bCap = el('button', { type: 'button', text: 'One monthly cap' });
+  const bSpread = el('button', { type: 'button', text: tr('Spread per day') });
+  const bCap = el('button', { type: 'button', text: tr('One monthly cap') });
   const modeWrap = el('div', { class: 'field bud-mode' }, [
-    el('label', { text: 'A monthly amount is' }),
+    el('label', { text: tr('A monthly amount is') }),
     el('div', { class: 'seg' }, [bSpread, bCap])
   ]);
   const val = () => {
@@ -562,10 +573,10 @@ function budgetInputs(init) {
     modeWrap.hidden = !(init.showMode && unit === 'month');
     const v = val();
     conv.textContent = v == null
-      ? (unit === 'day' ? 'What you can spend on an ordinary day.' : 'Your limit for the whole month.')
-      : unit === 'day' ? '≈ ' + fmtEUR(v * D) + ' this month (' + D + ' days)'
-      : mode === 'daily' ? '≈ ' + fmtEUR(v / D) + ' a day this month'
-      : 'One limit for the whole month, with no daily figure';
+      ? (unit === 'day' ? tr('What you can spend on an ordinary day.') : tr('Your limit for the whole month.'))
+      : unit === 'day' ? tr('≈ {amount} this month ({days} days)', { amount: fmtEUR(v * D), days: D })
+      : mode === 'daily' ? tr('≈ {amount} a day this month', { amount: fmtEUR(v / D) })
+      : tr('One limit for the whole month, with no daily figure');
   };
   // Switching back without typing restores what was there, so 800 a month doesn't
   // come back as 800,11 after a round trip through 25,81 a day
@@ -620,10 +631,10 @@ function budgetSetupCard() {
   const first = suggestion();
   const inputs = budgetInputs({ unit: 'day', value: first });
   const basis = el('div', { class: 'muted bud-basis', text: first != null
-    ? 'Suggested from what you usually spent in your last months' : '' });
+    ? tr('Suggested from what you usually spent in your last months') : '' });
 
   const card = el('section', { class: 'card bud-setup' }, [
-    el('div', { class: 'bud-setup-title', text: 'How much can you spend a day?' }),
+    el('div', { class: 'bud-setup-title', text: tr('How much can you spend a day?') }),
     ...inputs.nodes, basis
   ]);
   if (fixedIds.length) {
@@ -636,21 +647,22 @@ function budgetSetupCard() {
     });
     card.append(el('label', { class: 'switch-row bud-fixed' }, [
       el('span', { class: 's-main' }, [
-        el('div', { text: 'Leave out fixed costs' }),
-        el('div', { class: 's-sub', text: names.slice(0, 3).join(', ') +
-          (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '') })
+        el('div', { text: tr('Leave out fixed costs') }),
+        el('div', { class: 's-sub', text: names.length > 3
+          ? tr('{names} and {n} more', { names: names.slice(0, 3).join(', '), n: names.length - 3 })
+          : names.join(', ') })
       ]),
       cb
     ]));
   }
   card.append(el('div', { class: 'bud-setup-actions' }, [
-    el('button', { class: 'btn ghost', text: 'Not now', onclick: async () => {
+    el('button', { class: 'btn ghost', text: tr('Not now'), onclick: async () => {
       await DB.setMeta('budgetSetupSnooze', Date.now() + 30 * 86400000);
       render();
     } }),
-    el('button', { class: 'btn primary', text: 'Start', onclick: async () => {
+    el('button', { class: 'btn primary', text: tr('Start'), onclick: async () => {
       const b = inputs.read();
-      if (!b) return toast('Enter an amount');
+      if (!b) return toast(tr('Enter an amount'));
       await DB.setMeta('budget', b);
       if (leaveOut && fixedIds.length) {
         const cfg = budgetSkipCfg();
@@ -658,7 +670,7 @@ function budgetSetupCard() {
           keywords: cfg.keywords });
       }
       await bumpChanges(1);
-      toast('Budget set');
+      toast(tr('Budget set'));
       render();
     } })
   ]));
@@ -668,41 +680,41 @@ function budgetSetupCard() {
 function openBudgetSheet() {
   const b = DB.state.meta.budget;
   const has = !!(b && (b.perDay > 0 || b.amount > 0));
-  openSheet(has ? 'Budget' : 'Set a budget', (body, api) => {
+  openSheet(has ? tr('Budget') : tr('Set a budget'), (body, api) => {
     const inputs = budgetInputs(!has ? { unit: 'day', value: suggestDailyBudget(), showMode: true }
       : b.perDay > 0 ? { unit: 'day', value: b.perDay, showMode: true }
       : { unit: 'month', value: b.amount, mode: b.mode || 'daily', showMode: true });
     const skipCount = budgetSkipCfg().categories.length + budgetSkipCfg().keywords.length;
     body.append(
       el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:4px', text:
-        'What you can spend on an ordinary day, or in the whole month. Whatever is left ' +
-        'is spread over the days remaining, so spending less today gives you more tomorrow.' }),
+        tr('What you can spend on an ordinary day, or in the whole month. Whatever is left ' +
+        'is spread over the days remaining, so spending less today gives you more tomorrow.') }),
       ...inputs.nodes,
       el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block', text: 'What’s kept out' + (skipCount ? ' (' + skipCount + ')' : ''),
+      el('button', { class: 'btn block', text: tr('What’s kept out') + (skipCount ? ' (' + skipCount + ')' : ''),
         onclick: openBudgetSkipSheet }),
       el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block', text: 'Plan by month' +
+      el('button', { class: 'btn block', text: tr('Plan by month') +
         (plannedMonthsAhead() ? ' (' + plannedMonthsAhead() + ')' : ''),
         onclick: () => { api.close(); openPlanSheet(); } }),
       el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block primary', text: 'Save budget', onclick: async () => {
+      el('button', { class: 'btn block primary', text: tr('Save budget'), onclick: async () => {
         const nb = inputs.read();
-        if (!nb) return toast('Enter an amount');
+        if (!nb) return toast(tr('Enter an amount'));
         await DB.setMeta('budget', nb);
         await bumpChanges(1);
-        api.close(); toast('Budget saved'); render();
+        api.close(); toast(tr('Budget saved')); render();
       } })
     );
     if (has) {
       body.append(
         el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block danger', text: 'Remove budget', onclick: async () => {
+        el('button', { class: 'btn block danger', text: tr('Remove budget'), onclick: async () => {
           await DB.setMeta('budget', null);
           // Removing it is an answer: Home doesn't ask again straight away
           await DB.setMeta('budgetSetupSnooze', Date.now() + 30 * 86400000);
           await bumpChanges(1);
-          api.close(); toast('Budget removed'); render();
+          api.close(); toast(tr('Budget removed')); render();
         } })
       );
     }

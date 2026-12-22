@@ -39,7 +39,7 @@ function lastGrapheme(s) {
 function emojiPicker(current, quick, onChange) {
   let value = current;
   const input = el('input', {
-    class: 'emoji-input', type: 'text', value: current, 'aria-label': 'Icon',
+    class: 'emoji-input', type: 'text', value: current, 'aria-label': tr('Icon'),
     autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false'
   });
   const grid = el('div', { class: 'emoji-grid' });
@@ -63,7 +63,7 @@ function emojiPicker(current, quick, onChange) {
     el('div', { class: 'emoji-pick' }, [
       input,
       el('div', { class: 'emoji-hint muted', text:
-        'Tap the box and use your emoji keyboard — any emoji works. Or pick a common one below.' })
+        tr('Tap the box and use your emoji keyboard — any emoji works. Or pick a common one below.') })
     ]),
     grid
   ]);

@@ -3,11 +3,12 @@
    catBudgetStatus, budgetStatus, cleanPlanMonth, mergePlans and plannedMonthsAhead. */
 const fs = require('fs');
 const vm = require('vm');
+const { lang } = require('./app-source');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const { src, refundCore } = require('./app-source');
 
-const baseCtx = vm.createContext({ Intl, Date, Math, Number, String, Array, Object });
+const baseCtx = vm.createContext({ ...lang, Intl, Date, Math, Number, String, Array, Object });
 vm.runInContext(fs.readFileSync(ROOT + '/js/util.js', 'utf8') + '\nglobalThis.U = U;', baseCtx);
 const realU = baseCtx.U;
 
@@ -36,7 +37,7 @@ function world({ today = '2027-08-10', budget = { amount: 800, mode: 'daily' }, 
     category: () => null
   };
   const ui = { period: { type: 'month', y: Number(today.slice(0, 4)), m0: Number(today.slice(5, 7)) - 1 } };
-  const ctx = vm.createContext({ console, Date, Math, Number, String, Array, Object, Map, Set,
+  const ctx = vm.createContext({ ...lang, console, Date, Math, Number, String, Array, Object, Map, Set,
     U, DB, ui, fmtEUR: (v) => U.fmtEUR(v).replace(/\u00a0/g, ' '),
     merchantKey: (s) => String(s || '').toUpperCase() });
   vm.runInContext([

@@ -13,31 +13,32 @@ function importWalletNotifications() {
 async function handleWalletText(text) {
   const { rows, foreign, broken, ignored, merged } = Wallet.parse(text);
   if (!rows.length) {
-    return toast(foreign ? 'Only foreign-currency payments in this file'
-      : 'No Wallet payments found in this file');
+    return toast(foreign ? tr('Only foreign-currency payments in this file')
+      : tr('No Wallet payments found in this file'));
   }
   const { map, created } = await walletAccountMap(rows);
   const notes = [];
   if (created.length) {
-    notes.push('New account' + (created.length === 1 ? ': ' : 's: ') + created.join(', ') +
-      ' — created for a card seen for the first time.');
+    notes.push(trn(created.length, 'New account: {names} — created for a card seen for the first time.',
+      'New accounts: {names} — created for a card seen for the first time.', { names: created.join(', ') }));
   }
   if (foreign) {
-    notes.push(foreign + ' payment' + (foreign === 1 ? '' : 's') +
-      ' in another currency skipped — add ' + (foreign === 1 ? 'it' : 'them') + ' by hand.');
+    notes.push(trn(foreign, '{n} payment in another currency skipped — add it by hand.',
+      '{n} payments in another currency skipped — add them by hand.'));
   }
-  if (broken) notes.push(broken + ' incomplete notification' + (broken === 1 ? '' : 's') + ' ignored.');
+  if (broken) notes.push(trn(broken, '{n} incomplete notification ignored.', '{n} incomplete notifications ignored.'));
   if (ignored) {
-    notes.push(ignored + ' notification' + (ignored === 1 ? '' : 's') +
-      ' that ' + (ignored === 1 ? "wasn't a payment" : "weren't payments") +
-      ' skipped (stamps, passes, payment approval requests…).');
+    notes.push(trn(ignored,
+      "{n} notification that wasn't a payment skipped (stamps, passes, payment approval requests…).",
+      "{n} notifications that weren't payments skipped (stamps, passes, payment approval requests…)."));
   }
   if (merged) {
-    notes.push(merged + ' repeat notification' + (merged === 1 ? '' : 's') +
-      ' for a payment already counted (Wallet + bank app) merged into one.');
+    notes.push(trn(merged,
+      '{n} repeat notification for a payment already counted (Wallet + bank app) merged into one.',
+      '{n} repeat notifications for a payment already counted (Wallet + bank app) merged into one.'));
   }
   await DB.setMeta('walletImportedAt', Date.now());
-  await applyBankSync({ kind: 'bank-sync', title: 'Wallet payments imported',
+  await applyBankSync({ kind: 'bank-sync', title: tr('Wallet payments imported'),
     transactions: rows, summaryNotes: notes, again: () => handleWalletText(text) }, map);
 }
 
@@ -55,7 +56,7 @@ async function handleNotifyText(text) {
       { links: DB.state.meta.notifCards || {}, accounts });
   };
   const first = read();
-  if (!first.rows.length) return toast('No payments found in this file');
+  if (!first.rows.length) return toast(tr('No payments found in this file'));
   const unknown = await matchSourcesByName(first.rows);
   const finish = () => finishNotifyImport(read(), () => handleNotifyText(text));
   if (unknown.length) return openSourcesSheet(unknown, first.hints, finish);
@@ -78,32 +79,43 @@ async function finishNotifyImport(parsed, again) {
     pairs[key] = d.card ? { ask: true, card: d.card, app: d.app } : { ask: true };
   }
   await DB.setMeta('notifPairs', pairs);
-  const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
   const notes = [];
-  if (merged) notes.push(n(merged, 'notification', 'notifications') + ' for a payment already ' +
-    'counted (the same payment from two apps, or written twice) merged into one.');
-  if (doubts.length) notes.push(n(doubts.length, 'pair', 'pairs') + ' that might be one payment ' +
-    'announced twice — Review asks you.');
-  if (transfers) notes.push(n(transfers, 'move', 'moves') + ' between your own accounts ' +
-    '(top-ups, to the bank) skipped — add ' + (transfers === 1 ? 'it' : 'them') + ' by hand.');
-  if (foreign) notes.push(n(foreign, 'payment', 'payments') + ' with no euro amount skipped — ' +
-    'add ' + (foreign === 1 ? 'it' : 'them') + ' by hand.');
-  if (notPayment) notes.push(n(notPayment, 'notification', 'notifications') + ' that ' +
-    (notPayment === 1 ? "wasn't a payment" : "weren't payments") +
-    ' skipped (requests, codes, pending, shared group expenses…).');
+  if (merged) {
+    notes.push(trn(merged,
+      '{n} notification for a payment already counted (the same payment from two apps, or written twice) merged into one.',
+      '{n} notifications for a payment already counted (the same payment from two apps, or written twice) merged into one.'));
+  }
+  if (doubts.length) {
+    notes.push(trn(doubts.length, '{n} pair that might be one payment announced twice — Review asks you.',
+      '{n} pairs that might be one payment announced twice — Review asks you.'));
+  }
+  if (transfers) {
+    notes.push(trn(transfers,
+      '{n} move between your own accounts (top-ups, to the bank) skipped — add it by hand.',
+      '{n} moves between your own accounts (top-ups, to the bank) skipped — add them by hand.'));
+  }
+  if (foreign) {
+    notes.push(trn(foreign, '{n} payment with no euro amount skipped — add it by hand.',
+      '{n} payments with no euro amount skipped — add them by hand.'));
+  }
+  if (notPayment) {
+    notes.push(trn(notPayment,
+      "{n} notification that wasn't a payment skipped (requests, codes, pending, shared group expenses…).",
+      "{n} notifications that weren't payments skipped (requests, codes, pending, shared group expenses…)."));
+  }
   await DB.setMeta('walletImportedAt', Date.now());
   const map = Object.assign({}, DB.state.meta.bankAccountMap || {});
   // Wallet apps used to get an account of their own. Rows still there move to the card's
   // account (applyBankSync), once; an account left empty is pointed out.
   const channels = Object.keys(map).filter((k) => k.startsWith('app:') && Notify.isWalletApp(k.slice(4)));
-  await applyBankSync({ kind: 'bank-sync', title: 'Notifications imported',
+  await applyBankSync({ kind: 'bank-sync', title: tr('Notifications imported'),
     transactions: rows, summaryNotes: notes, again,
     afterwards: () => {
       for (const k of channels) {
         const a = DB.account(map[k]);
         if (a && Notify.isWalletApp(a.name) && !Number(a.startingBalance) &&
             !DB.state.transactions.some((t) => t.accountId === a.id || t.toAccountId === a.id)) {
-          notes.push('“' + a.name + '” isn’t a real account and is empty now: you can delete it in Accounts.');
+          notes.push(tr('“{name}” isn’t a real account and is empty now: you can delete it in Accounts.', { name: a.name }));
         }
       }
     } }, map);
@@ -142,11 +154,11 @@ async function matchSourcesByName(rows) {
 function sourceOptions(key, name, apps) {
   const opts = [];
   if (key.startsWith('card:')) {
-    apps.forEach((a) => opts.push(el('option', { value: a.key, text: '🔗 Same as ' + a.name })));
+    apps.forEach((a) => opts.push(el('option', { value: a.key, text: tr('🔗 Same as {name}', { name: a.name }) })));
   }
   DB.state.accounts.filter((a) => !Notify.isWalletApp(a.name)).forEach((a) =>
     opts.push(el('option', { value: a.id, text: acctIcon(a.type) + ' ' + a.name })));
-  opts.push(el('option', { value: '__new', text: '➕ New account “' + name + '”' }));
+  opts.push(el('option', { value: '__new', text: tr('➕ New account “{name}”', { name }) }));
   return opts;
 }
 
@@ -188,11 +200,11 @@ const alike = (a, b) => nameWords(a).some((w) => nameWords(b).includes(w));
 /** First time an app or a Wallet card shows up under a name no account has: is it one you
     already have? Asked once; Settings → Accounts changes it later. */
 function openSourcesSheet(unknown, hints, onDone) {
-  openSheet('Which account is this?', (body, api) => {
+  openSheet(tr('Which account is this?'), (body, api) => {
     const apps = knownApps(unknown);
     body.append(el('p', { class: 'muted', style: 'margin-bottom:12px;line-height:1.5', text:
-      'New in this file. If it’s an account you already have, pick it and the payments go ' +
-      'there. You’re asked once; change it any time in Settings → Accounts.' }));
+      tr('New in this file. If it’s an account you already have, pick it and the payments go ' +
+      'there. You’re asked once; change it any time in Settings → Accounts.') }));
     // Apps first: a card can then be "the same as" one of them
     const list = [...unknown].sort((a, b) => a.key.startsWith('card:') - b.key.startsWith('card:'));
     const picks = list.map((s) => {
@@ -202,15 +214,15 @@ function openSourcesSheet(unknown, hints, onDone) {
       const acct = DB.state.accounts.find((a) => alike(a.name || '', s.name) && !Notify.isWalletApp(a.name));
       sel.value = app && apps.some((a) => a.key === app) ? app : acct ? acct.id : '__new';
       body.append(el('div', { class: 'field' }, [
-        el('label', { text: '“' + s.name + '”' + (isCard ? ' · card in Wallet' : ' · app') }), sel,
+        el('label', { text: '“' + s.name + '” · ' + (isCard ? tr('card in Wallet') : tr('app')) }), sel,
         isCard && hints && hints[s.key] ? el('div', { class: 'note-suggest', text:
-          'It paid the same amount at the same time as ' +
-          (apps.find((a) => a.key === hints[s.key]) || { name: 'that app' }).name + '.' }) : null
+          tr('It paid the same amount at the same time as {name}.',
+            { name: (apps.find((a) => a.key === hints[s.key]) || { name: tr('that app') }).name }) }) : null
       ].filter(Boolean)));
       return { ...s, sel };
     });
     let busy = false;
-    body.append(el('button', { class: 'btn block primary', text: 'Continue', onclick: async () => {
+    body.append(el('button', { class: 'btn block primary', text: tr('Continue'), onclick: async () => {
       if (busy) return;
       busy = true;
       for (const { key, name, sel } of picks) await placeSource(key, name, sel.value);
@@ -245,7 +257,7 @@ async function walletAccountMap(rows) {
 
 async function handleBankSyncData(data) {
   if (!data || data.kind !== 'bank-sync' || !Array.isArray(data.transactions)) {
-    return toast('Not a statement file — create one with sync/paste_to_sync.py');
+    return toast(tr('Not a statement file — create one with sync/paste_to_sync.py'));
   }
   const uuids = [...new Set(data.transactions.map((t) => t.accountUuid).filter(Boolean))];
   const map = Object.assign({}, DB.state.meta.bankAccountMap || {});
@@ -256,22 +268,22 @@ async function handleBankSyncData(data) {
 
 /** First import from a new bank account: ask which app account it belongs to. */
 function openBankMapSheet(unmapped, data, map) {
-  openSheet('Match bank accounts', (body, api) => {
+  openSheet(tr('Match bank accounts'), (body, api) => {
     body.append(el('p', { class: 'muted', style: 'margin-bottom:12px;line-height:1.5', text:
-      'Pick which account in this app each bank account belongs to. Saved once, reused on every sync.' }));
+      tr('Pick which account in this app each bank account belongs to. Saved once, reused on every sync.') }));
     const selects = unmapped.map((uuid) => {
       const info = (data.accounts || []).find((a) => a.uuid === uuid) || {};
       const label = info.iban ? '…' + info.iban.slice(-6) : uuid.slice(0, 8) + '…';
       const sel = el('select', {},
         DB.state.accounts.map((a) => el('option', { value: a.id, text: acctIcon(a.type) + ' ' + a.name }))
-          .concat([el('option', { value: '__new', text: '➕ Create a new account' })]));
+          .concat([el('option', { value: '__new', text: tr('➕ Create a new account') })]));
       body.append(el('div', { class: 'field' }, [
-        el('label', { text: 'Bank account ' + label }), sel
+        el('label', { text: tr('Bank account {number}', { number: label }) }), sel
       ]));
       return { uuid, sel, info };
     });
     body.append(el('button', {
-      class: 'btn block primary', text: 'Continue',
+      class: 'btn block primary', text: tr('Continue'),
       onclick: async () => {
         for (const { uuid, sel, info } of selects) {
           if (sel.value === '__new') {
@@ -315,7 +327,7 @@ async function applyBankSync(data, map) {
     adoptable.get(k).push(t);
   });
   const inFile = new Set(data.transactions.flatMap((r) => [r.externalId].concat(r.altIds || [])));
-  const uncat = await ensureCategory('Uncategorized', '❓');
+  const uncat = await ensureUncategorized();
 
   let added = 0, updated = 0, unchanged = 0, skipped = 0, review = 0, merged = 0, folded = 0;
   const toPut = new Map(), toDrop = [], stayedOut = [];
@@ -447,25 +459,28 @@ async function applyBankSync(data, map) {
     ui.stats.donutSel = null;
   }
 
-  openSheet(data.title || 'Bank sync imported', (body, api) => {
+  openSheet(data.title || tr('Bank sync imported'), (body, api) => {
     body.append(el('div', { class: 'import-summary card', html:
-      `<span class="ok">${added} new transactions</span><br>` +
-      (merged ? `<span class="ok">${merged} merged with entries you already had</span><br>` : '') +
-      (folded ? `<span class="ok">${folded} that ${folded === 1 ? 'was' : 'were'} in twice, now one</span><br>` : '') +
-      (updated ? `${updated} updated from the file<br>` : '') +
-      `<span class="dup">${unchanged} already up to date</span><br>` +
-      (skipped ? `<span class="dup">${skipped} rows skipped (invalid)</span><br>` : '') +
-      (review ? `<strong>${review} need a category</strong> — they’re in the review queue` : 'All categorized by your rules ✓')
+      '<span class="ok">' + trn(added, '{n} new transaction', '{n} new transactions') + '</span><br>' +
+      (merged ? '<span class="ok">' + tr('{n} merged with entries you already had', { n: merged }) + '</span><br>' : '') +
+      (folded ? '<span class="ok">' + trn(folded, '{n} that was in twice, now one',
+        '{n} that were in twice, now one') + '</span><br>' : '') +
+      (updated ? tr('{n} updated from the file', { n: updated }) + '<br>' : '') +
+      '<span class="dup">' + tr('{n} already up to date', { n: unchanged }) + '</span><br>' +
+      (skipped ? '<span class="dup">' + trn(skipped, '{n} row skipped (invalid)', '{n} rows skipped (invalid)') + '</span><br>' : '') +
+      (review ? trn(review, '<strong>{n} needs a category</strong> — it’s in the review queue',
+        '<strong>{n} need a category</strong> — they’re in the review queue')
+        : tr('All categorized by your rules ✓'))
     }));
     (data.summaryNotes || []).forEach((n) => body.append(el('p', { class: 'muted',
       style: 'margin:0 0 12px;line-height:1.5', text: n })));
     if (stayedOut.length) {
       const one = stayedOut.length === 1;
       body.append(el('p', { class: 'muted', style: 'margin:0 0 8px;line-height:1.5', text:
-        stayedOut.length + (one ? ' payment' : ' payments') + ' you had deleted ' +
-        (one ? 'stays' : 'stay') + ' deleted.' }),
+        trn(stayedOut.length, '{n} payment you had deleted stays deleted.',
+          '{n} payments you had deleted stay deleted.') }),
       el('button', { class: 'btn small', style: 'margin-bottom:14px',
-        text: one ? 'Add it back' : 'Add them back', onclick: async () => {
+        text: one ? tr('Add it back') : tr('Add them back'), onclick: async () => {
           api.close();
           await forgetDeleted(stayedOut.flatMap((r) => [r.externalId].concat(r.altIds || [])));
           await (data.again ? data.again() : applyBankSync(data, map));
@@ -473,11 +488,11 @@ async function applyBankSync(data, map) {
     }
     if (review || reviewCount()) {
       body.append(el('button', {
-        class: 'btn block primary', text: 'Review them now',
+        class: 'btn block primary', text: tr('Review them now'),
         onclick: () => { api.close(); openReviewSheet(); }
       }), el('div', { class: 'spacer' }));
     }
-    body.append(el('button', { class: 'btn block', text: 'Done', onclick: () => { api.close(); render(); } }));
+    body.append(el('button', { class: 'btn block', text: tr('Done'), onclick: () => { api.close(); render(); } }));
   });
   render();
 }

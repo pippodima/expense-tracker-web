@@ -54,33 +54,34 @@ function openBackupReminder() {
 
   let msg;
   if (!last) {
-    msg = 'You haven’t saved a backup yet. Your data lives only on this phone — save a copy so an app or storage reset can never wipe it.';
+    msg = tr('You haven’t saved a backup yet. Your data lives only on this phone — save a copy so an app or storage reset can never wipe it.');
   } else {
-    const bits = [];
-    if (daysSince >= 1) bits.push('it’s been ' + daysSince + ' day' + (daysSince === 1 ? '' : 's'));
-    if (changes > 0) bits.push(changes + ' change' + (changes === 1 ? '' : 's'));
-    const since = bits.length ? bits.join(' and ') + ' since your last backup' : 'time for a fresh backup';
-    msg = 'Quick reminder — ' + since + '. Save a new copy so nothing gets lost.';
+    const days = daysSince >= 1 ? trn(daysSince, 'it’s been {n} day', 'it’s been {n} days') : '';
+    const edits = changes > 0 ? trn(changes, '{n} change', '{n} changes') : '';
+    msg = days || edits
+      ? tr('Quick reminder — {what} since your last backup. Save a new copy so nothing gets lost.',
+        { what: [days, edits].filter(Boolean).join(tr(' and ')) })
+      : tr('Quick reminder — time for a fresh backup. Save a new copy so nothing gets lost.');
   }
 
-  openSheet('Back up your data', (body, api) => {
+  openSheet(tr('Back up your data'), (body, api) => {
     body.append(
       el('div', { class: 'reminder-hero', text: '💾' }),
       el('p', { class: 'reminder-msg', text: msg }),
       el('button', {
-        class: 'btn block primary', text: 'Export backup now',
+        class: 'btn block primary', text: tr('Export backup now'),
         onclick: async () => { await exportJSON(); api.close(); }
       }),
       el('div', { class: 'spacer' }),
       el('button', {
-        class: 'btn block', text: 'Remind me later',
+        class: 'btn block', text: tr('Remind me later'),
         onclick: async () => {
           await DB.setMeta('backupSnoozeUntil', Date.now() + 3 * 86400000);
-          api.close(); toast('Okay — I’ll remind you in 3 days');
+          api.close(); toast(tr('Okay — I’ll remind you in 3 days'));
         }
       }),
       el('button', {
-        class: 'btn block ghost', text: 'Reminder settings',
+        class: 'btn block ghost', text: tr('Reminder settings'),
         onclick: () => { api.close(); show('settings'); openBackupOptionsSheet(); }
       })
     );
@@ -97,7 +98,7 @@ function reminderSettingsBody(card, onChange) {
     if (onChange) onChange(); else renderSettings();
   };
 
-  card.append(el('div', { class: 'sub-title', text: 'Backup reminders' }));
+  card.append(el('div', { class: 'sub-title', text: tr('Backup reminders') }));
 
   // Enable toggle
   const toggle = el('input', { type: 'checkbox' });
@@ -105,23 +106,23 @@ function reminderSettingsBody(card, onChange) {
   toggle.addEventListener('change', () => save({ enabled: toggle.checked }));
   card.append(el('label', { class: 'switch-row' }, [
     el('div', { class: 's-main' }, [
-      el('div', { text: 'Remind me to back up' }),
-      el('div', { class: 's-sub', text: 'A friendly popup when you open the app and a backup is due.' })
+      el('div', { text: tr('Remind me to back up') }),
+      el('div', { class: 's-sub', text: tr('A friendly popup when you open the app and a backup is due.') })
     ]),
     toggle
   ]));
 
   if (cfg.enabled) {
     // Every N days
-    const daysSel = el('select', {}, [[3, 'Every 3 days'], [7, 'Every week'],
-      [14, 'Every 2 weeks'], [30, 'Every month']].map(([v, l]) =>
+    const daysSel = el('select', {}, [[3, tr('Every 3 days')], [7, tr('Every week')],
+      [14, tr('Every 2 weeks')], [30, tr('Every month')]].map(([v, l]) =>
       el('option', { value: String(v), text: l })));
     daysSel.value = String(cfg.days);
     daysSel.addEventListener('change', () => save({ days: Number(daysSel.value) }));
 
     // After N changes
-    const countSel = el('select', {}, [[10, 'After 10 changes'], [25, 'After 25 changes'],
-      [50, 'After 50 changes'], [0, 'Ignore change count']].map(([v, l]) =>
+    const countSel = el('select', {}, [[10, tr('After 10 changes')], [25, tr('After 25 changes')],
+      [50, tr('After 50 changes')], [0, tr('Ignore change count')]].map(([v, l]) =>
       el('option', { value: String(v), text: l })));
     countSel.value = String(cfg.count);
     countSel.addEventListener('change', () => save({ count: Number(countSel.value) }));
@@ -129,20 +130,22 @@ function reminderSettingsBody(card, onChange) {
     card.append(
       el('hr', { class: 'sep' }),
       el('p', { class: 'muted', style: 'margin-bottom:10px;line-height:1.5',
-        text: 'Whichever comes first triggers the reminder.' }),
-      el('div', { class: 'field' }, [el('label', { text: 'By time' }), daysSel]),
-      el('div', { class: 'field' }, [el('label', { text: 'By activity' }), countSel])
+        text: tr('Whichever comes first triggers the reminder.') }),
+      el('div', { class: 'field' }, [el('label', { text: tr('By time') }), daysSel]),
+      el('div', { class: 'field' }, [el('label', { text: tr('By activity') }), countSel])
     );
 
     const changes = DB.state.meta.changesSinceBackup || 0;
     const last = DB.state.meta.lastBackup;
     card.append(el('div', { class: 'muted', style: 'line-height:1.5', text:
-      changes + ' change' + (changes === 1 ? '' : 's') + ' since ' +
-      (last ? 'your last backup (' + new Date(last).toLocaleDateString('it-IT') + ')' : 'you started') + '.' }));
+      last ? trn(changes, '{n} change since your last backup ({date}).',
+        '{n} changes since your last backup ({date}).',
+        { date: new Date(last).toLocaleDateString('it-IT') })
+        : trn(changes, '{n} change since you started.', '{n} changes since you started.') }));
 
     card.append(
       el('div', { class: 'spacer' }),
-      el('button', { class: 'btn small ghost', text: 'Preview reminder', onclick: openBackupReminder })
+      el('button', { class: 'btn small ghost', text: tr('Preview reminder'), onclick: openBackupReminder })
     );
   }
 }
