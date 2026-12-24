@@ -1,4 +1,4 @@
-/* Shared utilities: ids, EUR formatting (it-IT), dates, palette, tiny DOM helpers. */
+/* Shared utilities: ids, EUR formatting (it-IT), dates (in the interface's language), palette, tiny DOM helpers. */
 'use strict';
 
 const U = (() => {
@@ -60,15 +60,18 @@ const U = (() => {
       String(d.getDate()).padStart(2, '0');
   }
 
+  /** The language dates are written in. Amounts are Italian in both: 1.234,56 €. */
+  const locale = () => (I18N.lang === 'it' ? 'it-IT' : 'en-GB');
+
   /** ISO date string -> localized label like "sab 19 lug" or "19 luglio 2026". */
   function fmtDate(iso, opts) {
     const [y, m, d] = iso.split('-').map(Number);
     const date = new Date(y, m - 1, d);
-    return date.toLocaleDateString('it-IT', opts || { weekday: 'short', day: 'numeric', month: 'short' });
+    return date.toLocaleDateString(locale(), opts || { weekday: 'short', day: 'numeric', month: 'short' });
   }
 
   function monthLabel(year, month0) {
-    const s = new Date(year, month0, 1).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+    const s = new Date(year, month0, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
@@ -230,7 +233,7 @@ const U = (() => {
   }
 
   return {
-    uid, parseRate, fmtEUR, fmtCur, fmtEURShort, fmtNum, todayISO, fmtDate, monthLabel, monthRange,
+    uid, parseRate, fmtEUR, fmtCur, fmtEURShort, fmtNum, todayISO, fmtDate, locale, monthLabel, monthRange,
     PALETTE, PALETTE_ORDER, colorOf, tintOf, isDark,
     $, $$, el, esc, oneTap, toast, toastAction, download, saveFile, wantsShare
   };

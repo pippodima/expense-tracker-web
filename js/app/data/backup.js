@@ -291,10 +291,17 @@ async function mergeBackup(data) {
   return { added, skipped, newCats, newAccts, newRules };
 }
 
+// Stays in English in both languages: it's how the importer knows the file is the app's own
+const CSV_HEADER = ['Date', 'Type', 'Amount', 'Category', 'Account', 'Note'];
+
+/** Save rows as a CSV. The mark at the start is for Excel, or it reads "Caffè" as "CaffÃ¨". */
+function saveCSV(name, rows) {
+  U.saveFile(exportName(name, 'csv'), '\uFEFF' + CSV.serialize(rows, ';'), 'text/csv');
+}
+
 function exportCSV(list) {
   if (!list.length) return toast(tr('Nothing to export'));
-  // The header stays in English in both languages: it's what the importer knows
-  const rows = [['Date', 'Type', 'Amount', 'Category', 'Account', 'Note']];
+  const rows = [CSV_HEADER];
   for (const t of list) {
     const [y, m, d] = t.date.split('-');
     const signed = (t.type === 'income' ? t.amount : -t.amount);
@@ -305,7 +312,7 @@ function exportCSV(list) {
       t.note || ''
     ]);
   }
-  U.saveFile(exportName('transactions', 'csv'), CSV.serialize(rows, ';'), 'text/csv');
+  saveCSV('transactions', rows);
   toast(trn(list.length, '{n} transaction exported', '{n} transactions exported'));
 }
 

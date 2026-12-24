@@ -499,9 +499,12 @@ function openImportPreview(rows, st, withDeleted) {
   const match = DB.dupMatcher();
   const seen = new Set();
   const good = [], dups = [];
-  let invalid = 0, stayedOut = 0;
+  let invalid = 0, stayedOut = 0, transfers = 0;
+  // Only in the app's own export: in a bank's file a transfer is money that really moved
+  const own = st.hasHeader && rows[0].join(';') === CSV_HEADER.join(';');
 
   for (const r of dataRows) {
+    if (own && r[1] === 'transfer') { transfers++; continue; }
     const dateISO = st.dateFmt
       ? Detect.parseDateSmart(r[st.dateCol], st.dateFmt.format)
       : CSV.parseDate(r[st.dateCol]);
@@ -604,6 +607,9 @@ function openImportPreview(rows, st, withDeleted) {
           '{n} duplicates skipped (same date + amount + description)') + '</span><br>' +
         (invalid ? '<span class="dup">' + trn(invalid, '{n} row skipped (no valid date/amount)',
           '{n} rows skipped (no valid date/amount)') + '</span><br>' : '') +
+        (transfers ? '<span class="dup">' + trn(transfers,
+          '{n} transfer left out: a CSV doesn’t say where it went. Use a backup to move everything.',
+          '{n} transfers left out: a CSV doesn’t say where they went. Use a backup to move everything.') + '</span><br>' : '') +
         (st.catCol == null ? ''
           : '<span class="dup">' + tr('{n} categorized from the file', { n: fromFile }) + '</span><br>') +
         '<span class="dup">' + tr('{n} auto-categorized by your rules',

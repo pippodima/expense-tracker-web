@@ -255,6 +255,34 @@ const LOG = [PP, REV, REVW, INT, INTW].join('\n');
   const src = a.ctx.importSources();
   ok('Settings lists every app and card, and no wallet app', src.length === 4 && !src.some((s) => /google/i.test(s.key)), src);
 
+  console.log('the app’s own CSV');
+  {
+    a = await app({ now: '2026-12-15T12:00:00' });
+    const U = vm.runInContext('U', a.ctx), files = [];
+    U.saveFile = async (name, text) => { files.push(text); return 'saved'; };
+    const own = (id, type, amount, note) => ({ id, date: '2026-12-01', type, amount, note, categoryId: type === 'transfer' ? null : a.DB.state.categories[0].id,
+      accountId: a.acct('Checking').id, ...(type === 'transfer' ? { toAccountId: a.acct('Cash').id } : {}) });
+    await a.DB.bulkPut('transactions', [own('o1', 'expense', 5, 'Caffè'), own('o2', 'transfer', 50, 'Prelievo'), own('o3', 'income', 1500, 'Stipendio')]);
+    a.ctx.exportCSV(a.txs());
+    ok('starts with the mark that makes Excel read the accents', files[0].startsWith('\uFEFFDate;Type;Amount;Category;Account;Note\r\n'), files[0].slice(0, 50));
+    a.ctx.exportYearCSV(2026);
+    ok('so does a year’s table', files[1].startsWith('\uFEFF') && files[1].includes('Dec 2026'), files[1].slice(0, 90));
+    const open = async (text) => {
+      const bytes = new TextEncoder().encode(text);
+      await a.ctx.routeImportFile(a.ctx.decodeFileBytes(bytes.buffer), 'transactions.csv', bytes.buffer);
+      await a.press(a.last(), 'Preview import');
+      return a.last();
+    };
+    a.DB.state.transactions = [];
+    let back = await open(files[0]);
+    const words = (s) => s.body.all('div').map((d) => d.html || '').join(' ');
+    ok('a transfer stays out, and it says so', /1 transfer left out: a CSV doesn’t say where it went/.test(words(back)) && !/skipped \(no valid/.test(words(back)), words(back));
+    await a.press(back, 'Import 2');
+    ok('the rest comes in', a.txs().map((t) => t.type + t.amount + t.note).join() === 'expense5Caffè,income1500Stipendio', a.txs());
+    back = await open('Data;Tipo;Importo;Descrizione\r\n01/12/2026;transfer;-50,00;Giroconto a Marco\r\n02/12/2026;expense;-7,00;Bar\r\n');
+    ok('in a bank’s file it’s money that moved', !/left out: a CSV/.test(words(back)) && back.footer === undefined && /Import 2/.test(back.body.text), back.body.text.slice(-200));
+  }
+
   if (fails) { console.log('\n' + fails + ' failing'); process.exit(1); }
   console.log('\nall checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -205,7 +205,7 @@ console.log('the headline');
   for (let m = 0; m < 10; m++) net[m] = 240;
   const h = w.planHeadline(2027, saving, net, 10);
   ok('planned for the year, and where it stands at the end of the last full month',
-    h === 'Planned to save 3.000,00 € in 2027. By the end of Ottobre: 2.400,00 € saved, against 2.500,00 € planned.', h);
+    h === 'Planned to save 3.000,00 € in 2027. By the end of October: 2.400,00 € saved, against 2.500,00 € planned.', h);
   ok('a year that is over says what was saved',
     w.planHeadline(2026, saving, net, 12) === 'Planned to save 3.000,00 € in 2026. Saved 2.400,00 €.');
   const lost = new Array(12).fill(-100);
@@ -213,7 +213,7 @@ console.log('the headline');
     w.planHeadline(2026, saving, lost, 12) === 'Planned to save 3.000,00 € in 2026. Spent 1.200,00 € more than came in.',
     w.planHeadline(2026, saving, lost, 12));
   ok('…and so far, too', w.planHeadline(2027, saving, lost, 10).endsWith(
-    'By the end of Ottobre: 1.000,00 € more spent than came in, against 2.500,00 € planned.'));
+    'By the end of October: 1.000,00 € more spent than came in, against 2.500,00 € planned.'));
   ok('a year not started yet only says the plan', w.planHeadline(2028, saving, net, 0) === 'Planned to save 3.000,00 € in 2028.');
   ok('nothing without planned income', w.planHeadline(2027, new Array(12).fill(null), net, 10) === null);
 }

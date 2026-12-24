@@ -223,7 +223,7 @@ function renderSettings() {
         el('button', { class: 'btn block primary', text: tr('Import a file'), onclick: importAnyFile }),
         walletAt ? el('p', { class: 'muted', style: 'margin-top:8px', text:
           tr('Wallet notifications last imported {date}. The sync button on Home does it in one tap.',
-            { date: new Date(walletAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) }) }) : null,
+            { date: new Date(walletAt).toLocaleDateString(U.locale(), { day: 'numeric', month: 'short' }) }) }) : null,
         el('button', { class: 'btn block ghost', text: tr('What can I import?'), onclick: openImportHelp })
       ].filter(Boolean));
       if (reviewN > 0) {
@@ -247,17 +247,17 @@ function renderSettings() {
      The two things people come here for, export and restore, are up front. Snapshots,
      encryption, file naming, reminders and file auto-save sit behind More options. */
   const snapAt = DB.state.meta.lastSnapshotAt;
-  const stamp = (t) => new Date(t).toLocaleString('it-IT', {
+  const stamp = (t) => new Date(t).toLocaleString(U.locale(), {
     day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   S.backup = (settingsSection('backup', '💾', tr('Backup'),
     snapAt ? tr('Auto-saved {date}', { date: stamp(snapAt) })
-      : (last ? tr('Last export: {date}', { date: new Date(last).toLocaleDateString('it-IT') })
+      : (last ? tr('Last export: {date}', { date: new Date(last).toLocaleDateString(U.locale()) })
         : tr('No backup yet')),
     (b) => {
       b.append(
         el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:12px', text:
           (snapAt ? tr('Saved on this phone {date}.', { date: stamp(snapAt) }) + ' ' : '') +
-          (last ? tr('Last file exported {date}.', { date: new Date(last).toLocaleDateString('it-IT') })
+          (last ? tr('Last file exported {date}.', { date: new Date(last).toLocaleDateString(U.locale()) })
             : tr('No file exported yet.')) + ' ' +
           tr('Copies on this phone can\u2019t survive losing it, so export a file now and then.') }),
         el('button', { class: 'btn block primary', text: tr('Export backup'), onclick: exportJSON }),
@@ -553,7 +553,7 @@ function openBackupOptionsSheet() {
       ]));
       b.append(el('p', { class: 'muted', style: 'line-height:1.5;margin:6px 0 10px', text:
         snapAt ? tr('Last snapshot: {date} · keeping the latest, one a day for a week and one a week for a month.',
-          { date: new Date(snapAt).toLocaleString('it-IT') })
+          { date: new Date(snapAt).toLocaleString(U.locale()) })
           : tr('No snapshot yet — one is taken shortly after your next change.') }));
       b.append(el('button', { class: 'btn block', text: tr('Restore a snapshot'),
         onclick: openSnapshotsSheet }));
@@ -621,7 +621,7 @@ function openBackupOptionsSheet() {
         }
       }
       if (last) b.append(el('p', { class: 'muted', style: 'margin-top:14px', text:
-        tr('Last file exported {date}.', { date: new Date(last).toLocaleDateString('it-IT') }) }));
+        tr('Last file exported {date}.', { date: new Date(last).toLocaleDateString(U.locale()) }) }));
     };
     draw();
   }, { tall: true });

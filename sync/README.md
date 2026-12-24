@@ -27,8 +27,8 @@ The web app itself never makes network calls; this script is just a text convert
    ```
 
    It prints a summary and writes `bank-sync-YYYY-MM-DD.json`.
-4. In the expense app: **Settings → Import transactions → Import statement file**, and
-   pick the file (a-Shell's folder shows up under *On My iPhone → a-Shell*).
+4. In the expense app: **Settings → Import → Import a file** (*Impostazioni → Importa →
+   Importa un file*), and pick the file (a-Shell's folder shows up under *On My iPhone → a-Shell*).
 
 Re-importing the same file is harmless: every row carries a stable `externalId`, so the
 app merges instead of duplicating, and transactions you entered by hand with the same

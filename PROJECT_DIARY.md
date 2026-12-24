@@ -64,7 +64,7 @@ Static files, loaded in order by `index.html`:
 | `js/app/data/backup-check.js` | What a backup carries, and the check it passes before it replaces anything |
 | `js/charts.js` | Hand-built SVG charts: donut, single bars, grouped bars, net line |
 | `js/app/` | Everything else, one feature per file (Chapter 54): `core/` (state, navigation, sheets, icons, blocks), the money model (`budget`, `trips`, `categories`, `merchants`, `subscriptions`), `privacy`, `onboarding`, `views/` (one per screen), `data/` (backup, autosave, encryption, reminders, statement import, review, CSV wizard), and `boot.js` last |
-| `sw.js` | Service worker — precache app shell, network-first, the cache when offline |
+| `sw.js` | Service worker — precache app shell, network-first; the cache when offline, or when the network takes over 3 seconds |
 | `manifest.webmanifest` | PWA manifest (standalone, icons, `?action=add` shortcut) |
 | `icons/` | Generated € app icons (180 / 192 / 512) |
 | `sync/paste_to_sync.py` | **Statement converter** (not part of the served app's runtime): stdlib-only Python, runs on the iPhone in a-Shell/iSH; pasted statement text → `bank-sync-*.json` |
@@ -74,7 +74,7 @@ Static files, loaded in order by `index.html`:
 
 There is **no framework**. State lives in `DB.state` (the source of truth, mirrored to
 IndexedDB) plus a small `ui` object in `js/app/core/state.js` for view/filter state. The service worker
-cache is versioned (`expense-tracker-v5` at time of writing) and bumped on every release so
+cache is versioned (`CACHE` in `sw.js`) and bumped on every release so
 installed copies pick up changes.
 
 ### Data model (every record has a stable unique `id`)
@@ -115,7 +115,9 @@ action, long swipe fires it); tap to edit. Activity groups them into one block p
 hairlines between rows. A month of imported monthly totals is one row ("📅 Dicembre 2025 · 27
 monthly totals") until tapped. Export CSV is in the Filter sheet and exports what's filtered.
 
-**Sheets:** every bottom sheet can be **dragged down to dismiss**, not just closed by button.
+**Sheets:** every bottom sheet can be **dragged down to dismiss**, not just closed by button, and
+with Esc. To a screen reader it's a dialog named by its title; what's underneath can't be reached
+while it's open, and on closing the focus goes back to the button that opened it.
 
 **Settings:** three grouped lists, iOS style. **Money**: Budget, Categories (rules inside, as
 a sheet), Trips. **Data**: Import, Backup. **App**: Private mode, Home / Lock Screen quick-add,
@@ -189,6 +191,11 @@ threshold, live status, preview). Plus a "delete all data" action with double co
 The backup carries every category, account, rule, preset and transaction plus every setting
 the user configured (budgets, trips, subscriptions, layout, privacy, export file naming…);
 only device bookkeeping (last backup, install date, linked file, snapshots) stays behind.
+An **encrypted backup** is AES-GCM with a key from PBKDF2-SHA256, 600,000 rounds; the file says
+its own number, so the older ones (250,000) still open. **Snapshots** on the device are taken only
+when something changed: the last 5, the last of each of 7 days, and one a week for 4 more.
+The CSV opens in Excel with its accents right. Read back by the app, it leaves transfers out and
+says how many: a CSV doesn't say where they went.
 
 **First launch:** 9 standard categories, Checking + Cash, and ~40 generic keyword rules for
 common Italian chains and services (supermarkets, delivery, trains, telcos, utilities,
@@ -220,7 +227,8 @@ imported transaction's date, amount or type, later imports keep your values.
 
 **English and Italian:** the whole interface, chosen in Settings → Language (Automatic follows
 the phone). The choice travels in backups. Categories, accounts and notes keep the names they
-have; only a new install is seeded in the chosen language.
+have; only a new install is seeded in the chosen language. Dates follow the language; amounts are
+written the Italian way (`1.234,56 €`) in both.
 
 ---
 

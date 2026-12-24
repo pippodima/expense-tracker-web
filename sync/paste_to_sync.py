@@ -2,9 +2,8 @@
 """Convert a copy-pasted buddybank statement into a bank-sync-*.json the app imports.
 
 A no-API way to load history: copy the transaction list out of the buddybank app
-into a text file and run this. Output is the same format sync/bank_sync.py produces,
-so it goes through the app's normal Bank sync import (account mapping, upsert by
-externalId, rule categorization, review queue).
+into a text file and run this. The app reads the output through Settings → Import →
+Import a file (account mapping, upsert by externalId, rule categorization, review queue).
 
 Usage:
   python3 sync/paste_to_sync.py [input.txt] [-o output.json]
@@ -113,7 +112,7 @@ def main():
     print(f"✓ {len(txs)} transactions ({txs[0]['date']} → {txs[-1]['date']})")
     print(f"  expenses {exp:.2f} €, income +{inc:.2f} €")
     print(f"  wrote {out_path}")
-    print("  Import it: app → Settings → Bank sync → Import bank sync file.")
+    print("  Import it: app → Settings → Import → Import a file.")
 
 
 if __name__ == "__main__":

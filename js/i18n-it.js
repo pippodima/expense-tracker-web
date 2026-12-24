@@ -1321,6 +1321,10 @@ I18N.IT = {
     '{n} doppioni saltati (stessa data, importo e descrizione)',
   '{n} row skipped (no valid date/amount)': '{n} riga saltata (data o importo non validi)',
   '{n} rows skipped (no valid date/amount)': '{n} righe saltate (data o importo non validi)',
+  '{n} transfer left out: a CSV doesn’t say where it went. Use a backup to move everything.':
+    '{n} giroconto escluso: il CSV non dice dove è andato. Per spostare tutto usa un backup.',
+  '{n} transfers left out: a CSV doesn’t say where they went. Use a backup to move everything.':
+    '{n} giroconti esclusi: il CSV non dice dove sono andati. Per spostare tutto usa un backup.',
   '{n} categorized from the file': '{n} con la categoria del file',
   '{n} auto-categorized by your rules': '{n} con la categoria delle tue regole',
   '{n} you had deleted is left out.': '{n} che avevi eliminato resta fuori.',

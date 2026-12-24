@@ -25,9 +25,11 @@ function statsCalendar(root) {
     ])
   ]);
 
-  // Weekday headers (Monday-first, Italian)
+  // Weekday headers, from a Monday
   const dow = el('div', { class: 'cal-grid cal-dow' });
-  ['L', 'M', 'M', 'G', 'V', 'S', 'D'].forEach((d) => dow.append(el('div', { text: d })));
+  for (let d = 1; d <= 7; d++) {
+    dow.append(el('div', { text: new Date(2024, 0, d).toLocaleDateString(U.locale(), { weekday: 'narrow' }) }));
+  }
   card.append(dow);
 
   const grid = el('div', { class: 'cal-grid' });

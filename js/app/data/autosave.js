@@ -220,8 +220,8 @@ function openSnapshotsSheet() {
         list.append(el('div', { class: 'snap-row' }, [
           el('div', { class: 'snap-main' }, [
             el('div', { class: 'snap-when', text:
-              when.toLocaleDateString('it-IT') + ' ' +
-              when.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) }),
+              when.toLocaleDateString(U.locale()) + ' ' +
+              when.toLocaleTimeString(U.locale(), { hour: '2-digit', minute: '2-digit' }) }),
             el('div', { class: 'snap-sub', text:
               trn(s.counts.transactions, '{n} transaction', '{n} transactions') +
               ' · ' + Math.round(s.size / 1024) + ' KB' })
@@ -238,7 +238,7 @@ function openSnapshotsSheet() {
             if (!(await confirmSheet(
               tr('Restore the snapshot from {date}? It replaces the current data ({now} transactions) ' +
                 'with {then}. A new snapshot of the current state is taken first.',
-                { date: when.toLocaleString('it-IT'), now: DB.state.transactions.length,
+                { date: when.toLocaleString(U.locale()), now: DB.state.transactions.length,
                   then: checked.data.transactions.length }) +
                 (checked.dropped ? ' ' + droppedText(checked.dropped) : ''),
               tr('Restore'), true))) return;

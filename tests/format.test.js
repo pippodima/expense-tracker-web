@@ -44,5 +44,31 @@ ok('…and its own grouping', CSV.parseAmount('2.278,69') === 2278.69, CSV.parse
 ok('parseAmountSmart reads it too', Detect.parseAmountSmart('−12,50', { decimal: ',' }) === -12.5,
   Detect.parseAmountSmart('−12,50', { decimal: ',' }));
 
-console.log('\n' + (fails ? fails + ' FAILED' : 'all checks passed'));
-process.exit(fails ? 1 : 0);
+console.log('dates in the language on screen, amounts always the Italian way');
+const { I18N } = ctx;
+for (const [code, month, dayName] of [['en', 'December 2026', 'Tuesday'], ['it', 'Dicembre 2026', 'martedì']]) {
+  I18N.use(code);
+  ok(code + ': the month', U.monthLabel(2026, 11) === month, U.monthLabel(2026, 11));
+  ok(code + ': the day', U.fmtDate('2026-12-15', { weekday: 'long' }) === dayName, U.fmtDate('2026-12-15', { weekday: 'long' }));
+  ok(code + ': the day comes before the month', /^15\/12\/2026$/.test(U.fmtDate('2026-12-15', { day: '2-digit', month: '2-digit', year: 'numeric' })),
+    U.fmtDate('2026-12-15', { day: '2-digit', month: '2-digit', year: 'numeric' }));
+  ok(code + ': 1.234,56 €', sp(U.fmtEUR(1234.56)) === '1.234,56 €' && U.fmtNum(3192) === '3.192', U.fmtEUR(1234.56));
+}
+I18N.use('en');
+const left = require('./app-source').scripts.filter((f) => !/i18n-it/.test(f))
+  .flatMap((f) => (fs.readFileSync(path.join(ROOT, f), 'utf8').match(/toLocale\w*\([^)]*'it-IT'/g) || []).map((x) => f + ' ' + x));
+ok('no date is left in Italian for everyone', !left.length, left);
+
+(async () => {
+  const { app, Node } = require('./app-world');
+  const a = await app({ now: '2026-12-15T12:00:00' });
+  for (const [code, days] of [['en', 'M T W T F S S'], ['it', 'L M M G V S D']]) {
+    require('vm').runInContext('I18N', a.ctx).use(code);
+    const root = new Node('div');
+    a.ctx.statsCalendar(root);
+    const got = root.all('div').find((d) => d.className === 'cal-grid cal-dow').text.trim();
+    ok(code + ': the calendar’s week', got === days, got);
+  }
+  console.log('\n' + (fails ? fails + ' FAILED' : 'all checks passed'));
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

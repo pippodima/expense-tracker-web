@@ -25,7 +25,7 @@ function trendMonths(n) {
     out.push({
       y, m0, key: y + '-' + pad2(m0 + 1), from: r.from, to: r.to,
       label: U.monthLabel(y, m0),
-      tick: d.toLocaleDateString('it-IT', { month: 'short' }) +
+      tick: d.toLocaleDateString(U.locale(), { month: 'short' }) +
         (m0 === 0 ? " '" + String(y).slice(2) : '')
     });
   }

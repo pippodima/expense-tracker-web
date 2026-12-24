@@ -148,7 +148,7 @@ function budgetedTripsIn(y, m0) {
 
 const planPlain = (v) => String(cents(v)).replace('.', ',');
 const shortMonth = (y, m0) => {
-  const s = new Date(y, m0, 1).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '');
+  const s = new Date(y, m0, 1).toLocaleDateString(U.locale(), { month: 'short' }).replace('.', '');
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 

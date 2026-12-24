@@ -140,7 +140,7 @@ function reminderSettingsBody(card, onChange) {
     card.append(el('div', { class: 'muted', style: 'line-height:1.5', text:
       last ? trn(changes, '{n} change since your last backup ({date}).',
         '{n} changes since your last backup ({date}).',
-        { date: new Date(last).toLocaleDateString('it-IT') })
+        { date: new Date(last).toLocaleDateString(U.locale()) })
         : trn(changes, '{n} change since you started.', '{n} changes since you started.') }));
 
     card.append(

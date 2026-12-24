@@ -41,7 +41,7 @@ function planHeadline(y, saving, net, done) {
     parts.push(v >= 0 ? tr('Saved {amount}.', { amount: fmtEUR(v) })
       : tr('Spent {amount} more than came in.', { amount: fmtEUR(-v) }));
   } else if (done > 0) {
-    const m = new Date(y, done - 1, 1).toLocaleDateString('it-IT', { month: 'long' });
+    const m = new Date(y, done - 1, 1).toLocaleDateString(U.locale(), { month: 'long' });
     const month = m.charAt(0).toUpperCase() + m.slice(1);      // as the app writes months elsewhere
     const v = sum(net, done), planned = fmtEUR(sum(saving, done));
     parts.push(v >= 0
@@ -162,7 +162,7 @@ function yearCard() {
 
   // The balance across the year: the spreadsheet's "Saldo finale" chart
   const pts = d.balance.map((v, m) => (v == null ? null : {
-    tick: new Date(y, m, 1).toLocaleDateString('it-IT', { month: 'narrow' }),
+    tick: new Date(y, m, 1).toLocaleDateString(U.locale(), { month: 'narrow' }),
     label: U.monthLabel(y, m), value: v })).filter(Boolean);
   if (pts.length >= 2) {
     const wrap = el('div', { class: 'chart-wrap' });
@@ -175,7 +175,7 @@ function yearCard() {
   }
 
   const months = Array.from({ length: 12 }, (_, m) =>
-    new Date(y, m, 1).toLocaleDateString('it-IT', { month: 'short' }));
+    new Date(y, m, 1).toLocaleDateString(U.locale(), { month: 'short' }));
   const whole = (v) => (v ? U.fmtNum(Math.round(v)) : '–');
   const avg = (total) => (d.elapsed ? whole(total / d.elapsed) : '–');
   const monthRange = (m) => { const r = U.monthRange(y, m); return { from: r.from, to: r.to }; };
@@ -247,7 +247,7 @@ function yearCard() {
     card.append(el('div', { class: 'legend-inline' }, [
       legendKey(U.colorOf('blue'), tr('Planned')), legendKey(U.colorOf('red'), tr('Spent|expenses'))]), wrap);
     const buckets = months.map((mn, m) => ({ key: String(m), label: U.monthLabel(y, m),
-      tick: new Date(y, m, 1).toLocaleDateString('it-IT', { month: 'narrow' }),
+      tick: new Date(y, m, 1).toLocaleDateString(U.locale(), { month: 'narrow' }),
       planned: p.spend[m], spent: started(m) ? d.expense[m] : 0 }));
     requestAnimationFrame(() => Charts.groupedBars(wrap, buckets, [
       { key: 'planned', color: U.colorOf('blue'), label: tr('Planned') },
@@ -349,7 +349,7 @@ function yearCSVRows(y) {
     ({ id, values, total: values.reduce((s, v) => s + v, 0) })).sort((a, b) => b.total - a.total);
   const amt = (v) => (Math.abs(v) < 0.005 ? '' : (Math.round(v * 100) / 100).toFixed(2).replace('.', ','));
   const mHead = Array.from({ length: 12 }, (_, m) =>
-    new Date(y, m, 1).toLocaleDateString('it-IT', { month: 'short' }) + ' ' + y);
+    new Date(y, m, 1).toLocaleDateString(U.locale(), { month: 'short' }) + ' ' + y);
   const n = d.elapsed || 12;
   const line = (group, name, values) => {
     const total = values.reduce((s, v) => s + v, 0);
@@ -387,6 +387,6 @@ function yearCSVRows(y) {
 function exportYearCSV(y) {
   const rows = yearCSVRows(y);
   if (!rows.length) return toast(tr('Nothing to export'));
-  U.saveFile(exportName('year-' + y, 'csv'), CSV.serialize(rows, ';'), 'text/csv');
+  saveCSV('year-' + y, rows);
   toast(tr('{year} exported', { year: y }));
 }

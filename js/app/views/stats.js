@@ -60,7 +60,7 @@ function bucketize(txs, from, to, gran) {
     } else if (gran === 'month') {
       const [y, m] = key.split('-').map(Number);
       label = U.monthLabel(y, m - 1);
-      tick = new Date(y, m - 1, 1).toLocaleDateString('it-IT', { month: 'short' });
+      tick = new Date(y, m - 1, 1).toLocaleDateString(U.locale(), { month: 'short' });
     } else {
       label = key; tick = key;
     }

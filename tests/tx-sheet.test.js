@@ -94,7 +94,7 @@ const TRIP = { id: 'v', name: 'New York', emoji: '✈️', from: '2026-12-10', t
     await put('p0', { date: '2026-09-20' }); await put('p1', { date: '2026-10-20' }); await put('p2');
     show();
     const under = b.last();
-    tap(under, name === 'day' ? 'Pizzeria' : '20 nov');
+    tap(under, name === 'day' ? 'Pizzeria' : '20 Nov');
     let edit = b.last();
     amountIn(edit).value = '12,50'; amountIn(edit).on.input();
     await b.press(edit, 'Save changes');
