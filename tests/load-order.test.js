@@ -22,6 +22,19 @@ ok('every script exists', !missingOnDisk.length, missingOnDisk);
 ok('boot.js loads last', scripts[scripts.length - 1] === 'js/app/boot.js', scripts.slice(-1));
 ok('no script listed twice', new Set(scripts).size === scripts.length);
 
+console.log('the page runs its own files and nothing else');
+const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const csp = Object.fromEntries(((page.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '')
+  .split(';').map((d) => d.trim().split(/\s+/)).map(([name, ...from]) => [name, from.join(' ')]));
+ok('it has a policy', csp['default-src'] === "'none'", csp);
+const cspAt = page.indexOf('Content-Security-Policy');
+ok('before anything it could apply to', cspAt > 0 && cspAt < page.search(/<(link|script|style|body)\b/), cspAt);
+ok('scripts only from here, never inline', csp['script-src'] === "'self'", csp['script-src']);
+ok('data can’t be sent anywhere', csp['connect-src'] === "'self'" && csp['form-action'] === "'none'" && !/https?:|\*/.test(JSON.stringify(csp)), csp);
+const code = page + scripts.map((s) => fs.readFileSync(path.join(ROOT, s), 'utf8')).join('\n');
+const blocked = (code.match(/<script(?![^>]*\bsrc=)[^>]*>|<[a-z][^>]*\son[a-z]+\s*=|\beval\(|new Function\(|javascript:/g) || []);
+ok('and nothing here needs what it forbids', !blocked.length, blocked);
+
 console.log('sw.js');
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 const assets = [...sw.matchAll(/'\.\/([^']+)'/g)].map((m) => m[1]);
