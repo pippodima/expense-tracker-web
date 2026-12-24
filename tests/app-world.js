@@ -26,7 +26,7 @@ class Node {
   prepend(...k) { this.kids.unshift(...k); }
   appendChild(k) { this.kids.push(k); return k; }
   remove() {} focus() {} setAttribute(k, v) { this[k] = v; } getAttribute(k) { return this[k]; }
-  addEventListener(t, f) { this.on[t] = f; }
+  addEventListener(t, f) { const was = this.on[t]; this.on[t] = was ? (...x) => { was(...x); return f(...x); } : f; }
   querySelector() { return new Node('x'); }
   set innerHTML(v) { this.kids = []; this.html = v; } get innerHTML() { return this.html || ''; }
   all(tag) { return this.kids.flatMap((k) => (k instanceof Node ? [...(k.tag === tag ? [k] : []), ...k.all(tag)] : [])); }

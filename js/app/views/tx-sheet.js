@@ -20,6 +20,22 @@ function frequentTransactions(limit) {
     .slice(0, limit || 5);
 }
 
+/** The money of a transaction, from what's in its sheet: `amount` is always euro, the other
+    three are what was typed in the currency `fx` of a trip (undefined when it was euro).
+    On an existing one you didn't touch they stay as they were: a bank converts at its own
+    rate, and the trip it was entered on may be gone. */
+function moneyFields(existing, typed) {
+  const { value, local, touched, fx } = typed;
+  if (existing && !touched) {
+    return { amount: existing.amount, origAmount: existing.origAmount,
+      origCurrency: existing.origCurrency, rate: existing.rate };
+  }
+  const cents = (n) => Math.round(n * 100) / 100;
+  return local && fx
+    ? { amount: cents(value * fx.rate), origAmount: cents(value), origCurrency: fx.currency, rate: fx.rate }
+    : { amount: cents(value), origAmount: undefined, origCurrency: undefined, rate: undefined };
+}
+
 /** `preset` prefills a new transaction (Record a refund uses it). */
 function openTxSheet(existing, preset) {
   if (DB.state.accounts.length === 0) return toast(tr('Create an account first'));
@@ -77,21 +93,26 @@ function openTxSheet(existing, preset) {
       ? (tripForDate(existing.date) || null)
       : activeTrip();
     const fx = fxTrip && fxTrip.currency && fxTrip.rate ? fxTrip : null;
-    let useLocal = !!fx && (!existing || existing.origCurrency === fx.currency);
-    if (existing && existing.origAmount && useLocal) {
-      amount.value = String(existing.origAmount).replace('.', ',');
-    }
+    let useLocal = !!fx && (existing ? !!existing.origAmount && existing.origCurrency === fx.currency
+      : !(preset && preset.amount));                 // what a preset brings is euro
+    if (existing && useLocal) amount.value = String(existing.origAmount).replace('.', ',');
+    const shown = { value: CSV.parseAmount(amount.value), local: useLocal };
+    const money = () => {
+      const value = CSV.parseAmount(amount.value);
+      return moneyFields(existing, { value: value || 0, local: useLocal, fx,
+        touched: value !== shown.value || useLocal !== shown.local });
+    };
     const curLabel = el('span', { class: 'cur', text: useLocal ? fx.currency : '€' });
     const amountWrap = el('div', { class: 'amount-wrap' }, [curLabel, amount]);
     const fxLine = el('div', { class: 'fx-line muted' });
     const syncFx = () => {
       if (!fx) { fxLine.textContent = ''; return; }
-      const v = CSV.parseAmount(amount.value) || 0;
+      const m = money();
       curLabel.textContent = useLocal ? fx.currency : '€';
       fxLine.innerHTML = '';
       fxLine.append(
         el('span', { text: useLocal
-          ? '≈ ' + fmtEUR(v * fx.rate) + '  (1 ' + fx.currency + ' = ' + fmtEUR(fx.rate) + ')'
+          ? '≈ ' + fmtEUR(m.amount) + (m.rate ? '  (1 ' + fx.currency + ' = ' + fmtEUR(m.rate) + ')' : '')
           : tr('Entering euro directly') }),
         el('button', { class: 'btn small ghost', text: tr('Use {currency}', { currency: useLocal ? '€' : fx.currency }),
           onclick: () => { useLocal = !useLocal; syncFx(); } })
@@ -228,15 +249,8 @@ function openTxSheet(existing, preset) {
         }
         // Income and transfers never touch the budget, so the flag is meaningless
         if (draft.type !== 'expense') delete draft.excludeFromBudget;
-        if (fx && useLocal) {
-          // Store EUR as the canonical amount, keep what was actually typed
-          draft.origAmount = Math.round(val * 100) / 100;
-          draft.origCurrency = fx.currency;
-          draft.rate = fx.rate;
-          draft.amount = Math.round(val * fx.rate * 100) / 100;
-        } else {
-          draft.amount = Math.round(val * 100) / 100;
-          delete draft.origAmount; delete draft.origCurrency; delete draft.rate;
+        for (const [k, v] of Object.entries(money())) {
+          if (v === undefined) delete draft[k]; else draft[k] = v;
         }
         // Only an income can be a refund, and only of an expense that still exists.
         // It can't give back more than is left on that expense.
@@ -294,6 +308,7 @@ function openTxSheet(existing, preset) {
             }
             if (!(CSV.parseAmount(amount.value) > 0)) {
               amount.value = refundRemaining(exp, draft.id).toFixed(2).replace('.', ',');
+              useLocal = false;                      // that's euro
               syncFx();
             }
             suggest.textContent = '';
