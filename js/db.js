@@ -72,9 +72,19 @@ const DB = (() => {
     req.onerror = () => reject(req.error);
   }));
 
+  let writing = 0, lastWrite = 0;
+
+  /** How long since the last write ended, in ms. 0 while one is going on. */
+  const quietFor = () => (writing ? 0 : Date.now() - lastWrite);
+
   /** Write to one or more stores in a single transaction: all of it is saved, or none.
       `fn` gets store(name), with put, delete and clear. It may run twice (see connected). */
   async function write(stores, fn) {
+    writing++;
+    try { await commit(stores, fn); } finally { writing--; lastWrite = Date.now(); }
+  }
+
+  async function commit(stores, fn) {
     if (!idb) {
       return fn((name) => {
         const rows = memory.get(name);
@@ -403,7 +413,7 @@ const DB = (() => {
     accountBalance, totalBalance, category, account, suggestCategory,
     dupKey, dupMatcher,
     saveSnapshot, listSnapshots, deleteSnapshot, pruneSnapshots,
-    connectionLost,
+    connectionLost, quietFor,
     set onWrite(fn) { onWrite = fn; },
     set onFail(fn) { onFail = fn; },
     get usingFallback() { return !idb; }

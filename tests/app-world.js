@@ -62,7 +62,7 @@ async function app({ idb, now } = {}) {
   ctx.openSheet = (title, build) => {
     const body = new Node('div'), s = { title, body, open: true };
     const api = { body, close() { s.open = false; openSheets.delete(api); }, setTitle(t) { s.title = t; }, setFooter(n) { s.footer = n; } };
-    openSheets.add(api);
+    s.api = api; openSheets.add(api);
     sheets.push(s); build(body, api); return api;
   };
   const openSheets = vm.runInContext('openSheets', ctx);

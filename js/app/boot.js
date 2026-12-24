@@ -10,6 +10,7 @@ async function boot() {
     console.error(e);
     bootFailed();
   }
+  watchForUpdates();       // also when it failed: the next version may be the cure
 }
 
 /** Better than a blank page, which looks like everything is gone. */
@@ -77,26 +78,38 @@ async function start() {
       if (!handleLaunchAction()) maybeRemindBackup();
     }
   });
+}
 
-  if ('serviceWorker' in navigator &&
-      (location.protocol === 'https:' || location.hostname === 'localhost' ||
-       location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
-      /* An installed PWA can stay resident for days, so registration alone never
-         notices a new release. Re-check whenever the app comes back to the front;
-         when a new worker takes over, reload once so the running page isn't half
-         old code and half new. */
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') reg.update().catch(() => {});
-      });
-      let reloading = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloading) return;
-        reloading = true;
-        location.reload();
-      });
-    }).catch((e) => console.warn('SW registration failed:', e));
-  }
+function watchForUpdates() {
+  if (!('serviceWorker' in navigator) ||
+      !(location.protocol === 'https:' || location.hostname === 'localhost' ||
+        location.hostname === '127.0.0.1')) return;
+  const sw = navigator.serviceWorker;
+  let installed = !!sw.controller;       // false the very first time: nothing to update from
+  let reloading = false;
+  /* When a new worker takes over, reload once so the running page isn't half old code
+     and half new. */
+  sw.addEventListener('controllerchange', () => {
+    if (!installed) { installed = true; return; }
+    if (reloading) return;
+    reloading = true;
+    whenIdle(() => location.reload());
+  });
+  sw.register('./sw.js').then((reg) => {
+    /* An installed PWA can stay resident for days, so registration alone never
+       notices a new release. Re-check whenever the app comes back to the front. */
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+    });
+  }).catch((e) => console.warn('SW registration failed:', e));
+}
+
+/** Run `fn` when reloading the page would take nothing away: no sheet open, no Undo on
+    screen, no field you're typing in, and no write in the last two seconds (an import is
+    many, one after the other). */
+function whenIdle(fn) {
+  const busy = openSheets.size || $('#toast-action') || typingIn(document.body) || DB.quietFor() < 2000;
+  if (busy) setTimeout(() => whenIdle(fn), 1000); else fn();
 }
 
 function handleLaunchAction() {
