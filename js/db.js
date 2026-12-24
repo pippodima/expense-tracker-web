@@ -1,5 +1,8 @@
 /* Storage layer: IndexedDB with a transparent in-memory fallback.
-   All data is loaded into DB.state at startup; writes go through put/del. */
+   All data is loaded into DB.state at startup; writes go through put/del.
+
+   Disk first, then DB.state: what the app shows is what is saved. A write that fails
+   changes nothing, calls DB.onFail and rejects, so the caller stops there too. */
 'use strict';
 
 const DB = (() => {
@@ -13,6 +16,7 @@ const DB = (() => {
   let idb = null;            // IDBDatabase, or null when using the memory fallback
   let memory = null;         // Map<store, Map<id, obj>> fallback
   let onWrite = null;        // optional callback fired after any mutation
+  let onFail = null;         // optional callback fired when a mutation could not be saved
 
   const state = {
     transactions: [],
@@ -33,43 +37,71 @@ const DB = (() => {
           if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
         }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        // Another tab is upgrading: let go, and the next write reopens
+        db.onversionchange = () => db.close();
+        resolve(db);
+      };
       req.onerror = () => reject(req.error || new Error('idb open failed'));
       req.onblocked = () => reject(new Error('idb blocked'));
     });
   }
 
-  function idbGetAll(store) {
-    return new Promise((resolve, reject) => {
-      const tx = idb.transaction(store, 'readonly');
-      const req = tx.objectStore(store).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
+  /* Safari can drop the connection while the app is in the background. The first use
+     after that throws, and opening the database again is usually enough. */
+  const connectionLost = (e) => !!e && (e.name === 'InvalidStateError' || e.name === 'UnknownError');
+
+  /** Run `fn`; if the connection turns out to be gone, reopen it and run `fn` once more. */
+  async function connected(fn) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (!idb || !connectionLost(e)) throw e;
+      try { idb = await openIDB(); } catch { throw e; }
+      return fn();
+    }
   }
 
-  function idbWrite(store, fn) {
-    return new Promise((resolve, reject) => {
-      const tx = idb.transaction(store, 'readwrite');
-      fn(tx.objectStore(store));
+  const idbGetAll = (store) => connected(() => new Promise((resolve, reject) => {
+    const tx = idb.transaction(store, 'readonly');
+    const req = tx.objectStore(store).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  }));
+
+  /** Write to one or more stores in a single transaction: all of it is saved, or none.
+      `fn` gets store(name), with put, delete and clear. It may run twice (see connected). */
+  async function write(stores, fn) {
+    if (!idb) {
+      return fn((name) => {
+        const rows = memory.get(name);
+        return { put: (o) => rows.set(o.id, o), delete: (id) => rows.delete(id), clear: () => rows.clear() };
+      });
+    }
+    return connected(() => new Promise((resolve, reject) => {
+      const tx = idb.transaction(stores, 'readwrite');
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+      // tx.error is still empty when a request's error gets here: the reason is on the request
+      tx.onerror = (e) => reject((e.target && e.target.error) || new Error('write failed'));
+      tx.onabort = () => reject(tx.error || new Error('write failed'));  // a full disk, at the end
+      try {
+        fn((name) => tx.objectStore(name));
+      } catch (e) {
+        reject(e);
+        tx.abort();                      // or the rows before the bad one would stay
+      }
+    }));
   }
 
-  async function persistPut(store, objs) {
-    if (idb) await idbWrite(store, (os) => objs.forEach((o) => os.put(o)));
-    else objs.forEach((o) => memory.get(store).set(o.id, o));
-  }
-
-  async function persistDel(store, ids) {
-    if (idb) await idbWrite(store, (os) => ids.forEach((id) => os.delete(id)));
-    else ids.forEach((id) => memory.get(store).delete(id));
-  }
-
-  async function persistClear(store) {
-    if (idb) await idbWrite(store, (os) => os.clear());
-    else memory.get(store).clear();
+  /** write() for the user's data: a failure is also reported, through onFail. */
+  async function save(stores, fn) {
+    try {
+      await write(stores, fn);
+    } catch (e) {
+      if (onFail) { try { onFail(e); } catch { /* the error below is the one that counts */ } }
+      throw e;
+    }
   }
 
   /* ---- Public API ---- */
@@ -96,7 +128,7 @@ const DB = (() => {
       await seed();
     }
     // Baseline for the "it's been N days" backup reminder.
-    if (!state.meta.installedAt) await setMeta('installedAt', Date.now());
+    if (!state.meta.installedAt) await setMeta('installedAt', Date.now()).catch(() => {});
     /* Defaults belong in seed() alone, never in a "one-time" block keyed on a meta flag:
        restoring a backup wipes meta, so such a block runs again on the next launch and
        brings back categories and rules the user had deleted. The old `regexRulesSeeded` /
@@ -111,50 +143,49 @@ const DB = (() => {
   /** Fired after any data mutation, so the app can schedule an auto-snapshot. */
   function notifyWrite() { if (onWrite) { try { onWrite(); } catch (e) { /* non-fatal */ } } }
 
-  async function put(store, obj) {
-    if (!obj.id) obj.id = U.uid();
+  /** Put rows in DB.state: over the ones with the same id, or at the end. */
+  function keep(store, objs) {
     const list = state[store];
-    const i = list.findIndex((o) => o.id === obj.id);
-    if (i >= 0) list[i] = obj; else list.push(obj);
-    await persistPut(store, [obj]);
-    notifyWrite();
+    const at = new Map(list.map((o, i) => [o.id, i]));
+    for (const o of objs) {
+      if (at.has(o.id)) list[at.get(o.id)] = o;
+      else { at.set(o.id, list.length); list.push(o); }
+    }
+  }
+
+  async function put(store, obj) {
+    await bulkPut(store, [obj]);
     return obj;
   }
 
   async function bulkPut(store, objs) {
-    for (const o of objs) {
-      if (!o.id) o.id = U.uid();
-      const i = state[store].findIndex((x) => x.id === o.id);
-      if (i >= 0) state[store][i] = o; else state[store].push(o);
-    }
-    await persistPut(store, objs);
+    // The id is given before saving: a second tap on Save writes the same row again
+    for (const o of objs) if (!o.id) o.id = U.uid();
+    await save([store], (on) => objs.forEach((o) => on(store).put(o)));
+    keep(store, objs);
     notifyWrite();
   }
 
   async function del(store, id) {
-    state[store] = state[store].filter((o) => o.id !== id);
-    await persistDel(store, [id]);
-    notifyWrite();
+    await bulkDel(store, [id]);
   }
 
   async function bulkDel(store, ids) {
-    const set = new Set(ids);
-    state[store] = state[store].filter((o) => !set.has(o.id));
-    await persistDel(store, ids);
+    await save([store], (on) => ids.forEach((id) => on(store).delete(id)));
+    const gone = new Set(ids);
+    state[store] = state[store].filter((o) => !gone.has(o.id));
     notifyWrite();
   }
 
   async function setMeta(key, value) {
+    await save(['meta'], (on) => on('meta').put({ id: key, value }));
     state.meta[key] = value;
-    if (idb) await idbWrite('meta', (os) => os.put({ id: key, value }));
-    else memory.get('meta').set(key, { id: key, value });
   }
 
   /* ---- Snapshots (local auto-backups, kept out of DB.state) ---- */
 
   async function saveSnapshot(snap) {
-    if (idb) await idbWrite('snapshots', (os) => os.put(snap));
-    else memory.get('snapshots').set(snap.id, snap);
+    await write(['snapshots'], (on) => on('snapshots').put(snap));
   }
 
   async function listSnapshots() {
@@ -163,8 +194,7 @@ const DB = (() => {
   }
 
   async function deleteSnapshot(id) {
-    if (idb) await idbWrite('snapshots', (os) => os.delete(id));
-    else memory.get('snapshots').delete(id);
+    await write(['snapshots'], (on) => on('snapshots').delete(id));
   }
 
   /** Keep only the newest `keep` snapshots. */
@@ -176,7 +206,7 @@ const DB = (() => {
   async function wipeAll(keepSnapshots) {
     for (const s of STORES) {
       if (keepSnapshots && s === 'snapshots') continue;
-      await persistClear(s);
+      await save([s], (on) => on(s).clear());
     }
     state.transactions = [];
     state.accounts = [];
@@ -314,7 +344,9 @@ const DB = (() => {
     accountBalance, totalBalance, category, account, suggestCategory,
     dupKey, existingDupKeys,
     saveSnapshot, listSnapshots, deleteSnapshot, pruneSnapshots,
+    connectionLost,
     set onWrite(fn) { onWrite = fn; },
+    set onFail(fn) { onFail = fn; },
     get usingFallback() { return !idb; }
   };
 })();

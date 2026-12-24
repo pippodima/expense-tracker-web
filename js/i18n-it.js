@@ -40,6 +40,16 @@ I18N.IT = {
   'Confirm': 'Conferma',
   'Cancel': 'Annulla',
 
+  /* ---- boot.js ---- */
+  'The app couldn’t open your data. Nothing has been deleted.':
+    'L’app non è riuscita ad aprire i tuoi dati. Non è stato cancellato nulla.',
+  'Try again': 'Riprova',
+  'The connection to your data was lost. Nothing was changed.':
+    'Connessione ai dati persa. Non è cambiato nulla.',
+  'Reload': 'Ricarica',
+  'Not saved: this phone may be out of space. Nothing was changed.':
+    'Non salvato: il telefono potrebbe essere pieno. Non è cambiato nulla.',
+
   /* ---- core/icons.js ---- */
   'Icon': 'Icona',
   'Tap the box and use your emoji keyboard — any emoji works. Or pick a common one below.':

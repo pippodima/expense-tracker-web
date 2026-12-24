@@ -1,71 +1,15 @@
 /* What an import does to an app that's already in use, end to end: the real scripts, all
-   loaded together, with the real DB on its in-memory fallback. Sheets are captured instead
-   of drawn, so a test can read a select or press a button.
+   loaded together (tests/app-world.js).
      · the first-time question about an app or a Wallet card;
      · edits and deletions surviving the next import of the same file;
      · merging accounts, and sending two cards to one. */
-const fs = require('fs');
-const vm = require('vm');
-const { lang } = require('./app-source');
-const path = require('path');
-const { ROOT, scripts } = require('./app-source');
+const { app } = require('./app-world');
 
 let fails = 0;
 const ok = (n, c, got) => {
   if (c) console.log('  ✓ ' + n);
   else { fails++; console.log('  ✗ ' + n + (got !== undefined ? ' — got ' + JSON.stringify(got) : '')); }
 };
-
-/* Just enough DOM for el(), append and select values */
-class Node {
-  constructor(tag) { this.tag = tag; this.kids = []; this.on = {}; this.style = {}; this.className = '';
-    this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; }
-  append(...k) { this.kids.push(...k.filter((x) => x != null)); }
-  appendChild(k) { this.kids.push(k); return k; }
-  remove() {} focus() {} setAttribute(k, v) { this[k] = v; }
-  addEventListener(t, f) { this.on[t] = f; }
-  querySelector() { return new Node('x'); }
-  set innerHTML(v) { this.kids = []; this.html = v; } get innerHTML() { return this.html || ''; }
-  all(tag) { return this.kids.flatMap((k) => (k instanceof Node ? [...(k.tag === tag ? [k] : []), ...k.all(tag)] : [])); }
-  get text() { return (this.textContent || '') + this.kids.map((k) => (k instanceof Node ? k.text : '')).join(' '); }
-}
-
-async function app() {
-  const document = { createElement: (t) => new Node(t), addEventListener() {}, body: new Node('body'),
-    querySelector: () => new Node('x'), querySelectorAll: () => [], createTextNode: (t) => { const n = new Node('#'); n.textContent = t; return n; } };
-  const ctx = vm.createContext({ ...lang, console: { ...console, warn() {} }, Intl, Date, Math, Number, String, Array, Object, JSON,
-    Map, Set, Promise, setTimeout: () => 0, clearTimeout() {}, crypto: require('crypto').webcrypto, Node,
-    window: { matchMedia: () => ({ matches: false }), addEventListener() {} },
-    document, navigator: {}, location: { search: '' }, requestAnimationFrame() {} });
-  for (const s of scripts) new vm.Script(fs.readFileSync(path.join(ROOT, s), 'utf8'), { filename: s }).runInContext(ctx);
-  const sheets = [];
-  ctx.openSheet = (title, build) => {
-    const body = new Node('div'), s = { title, body, open: true };
-    const api = { body, close() { s.open = false; }, setTitle() {}, setFooter(n) { s.footer = n; } };
-    sheets.push(s); build(body, api); return api;
-  };
-  ctx.render = () => {}; ctx.show = () => {};
-  ctx.toastUndo = undefined;
-  const DB = vm.runInContext('DB', ctx);
-  await DB.init();
-  const press = async (sheet, label) => {
-    const b = sheet.body.all('button').concat(sheet.footer ? [sheet.footer] : []).find((x) => x.text.trim().startsWith(label));
-    if (!b) throw new Error('no button "' + label + '" in ' + sheet.title + ': ' + sheet.body.all('button').map((x) => x.text));
-    await (b.on.click || b.onclick)();
-  };
-  const last = () => sheets[sheets.length - 1];
-  return { ctx, DB, sheets, press, last, txs: () => DB.state.transactions,
-    acct: (name) => DB.state.accounts.find((a) => a.name === name),
-    /** Import, answering "Which account is this?" with the defaults (or `pick`). */
-    async load(text, pick) {
-      await ctx.handleNotifyText(text);
-      if (last().title === 'Which account is this?' && last().open) {
-        if (pick) pick(last().body.all('select'), last());
-        await press(last(), 'Continue');
-      }
-      return last();
-    } };
-}
 
 const line = (a, text, title, when) => [a, '', text, '', title, '', when].join(' ~ ');
 const wal = (text, title, when) => line('Google Wallet', text, title, when);

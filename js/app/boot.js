@@ -4,10 +4,45 @@
 /* ======================= Boot ======================= */
 
 async function boot() {
+  try {
+    await start();
+  } catch (e) {
+    console.error(e);
+    bootFailed();
+  }
+}
+
+/** Better than a blank page, which looks like everything is gone. */
+function bootFailed() {
+  const page = $('#view-dashboard');
+  page.innerHTML = '';
+  page.append(el('div', { class: 'empty' }, [
+    el('span', { class: 'big', text: '⚠️' }),
+    el('p', { style: 'margin-bottom:14px;line-height:1.5',
+      text: tr('The app couldn’t open your data. Nothing has been deleted.') }),
+    el('button', { class: 'btn primary', text: tr('Try again'), onclick: () => location.reload() })
+  ]));
+}
+
+/** A write that didn't reach the disk (DB.onFail). The sheet that asked for it stays open,
+    because the error also stops its handler. */
+function saveFailed(e) {
+  if (DB.connectionLost(e)) {
+    U.toastAction(tr('The connection to your data was lost. Nothing was changed.'), tr('Reload'),
+      () => location.reload(), 20000);
+  } else {
+    toast(tr('Not saved: this phone may be out of space. Nothing was changed.'), 6000);
+  }
+}
+
+async function start() {
+  DB.onFail = saveFailed;
   applyLanguage();                    // the phone's language, so a new install starts in it
   await DB.init();
   applyLanguage(DB.state.meta.language);
-  await repairData();  // heal any raw/mis-imported records before first render
+  // Heal any raw/mis-imported records before first render. If the repair can't be saved
+  // (a full phone), the data is still there to see and to export.
+  try { await repairData(); } catch (e) { console.warn('repair not saved', e); }
   focusLatestData();   // don't open onto an empty current month when data is elsewhere
 
   // Autosave: snapshot after changes and whenever the app is backgrounded/closed.

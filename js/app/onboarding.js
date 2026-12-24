@@ -84,9 +84,9 @@ function setupCard() {
 /* Swipe is the app's main shortcut and completely invisible until discovered.
    Nudge the first row once \u2014 with the action layer temporarily painted, since it
    is hidden at rest \u2014 then never again. */
-function maybeShowSwipeHint(wrap) {
+async function maybeShowSwipeHint(wrap) {
   if (!wrap || tutorialCfg().swipeShown) return;
-  DB.setMeta('tutorial', Object.assign(tutorialCfg(), { swipeShown: true }));
+  await DB.setMeta('tutorial', Object.assign(tutorialCfg(), { swipeShown: true }));
   const row = wrap.querySelector('.tx-row');
   if (!row) return;
   // A toast rather than a caption wedged between the first two rows

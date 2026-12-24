@@ -5,6 +5,7 @@
 const fs = require('fs');
 const vm = require('vm');
 const { lang } = require('./app-source');
+const { fakeIDB } = require('./app-world');
 const path = require('path');
 const { webcrypto } = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
@@ -14,61 +15,6 @@ const ok = (label, cond, got) => {
   if (cond) console.log('  ✓ ' + label);
   else { fails++; console.log('  ✗ ' + label + (got !== undefined ? ' — got ' + JSON.stringify(got) : '')); }
 };
-
-/* ---- A fake IndexedDB: just what db.js uses. getAll returns rows in key order,
-   like the real one, which is why rule order after a reload follows the ids. ---- */
-function fakeIDB() {
-  const dbs = new Map();
-  const later = (fn) => setTimeout(fn, 0);
-  const clone = (o) => JSON.parse(JSON.stringify(o));
-  const storesOf = (name) => { if (!dbs.has(name)) dbs.set(name, new Map()); return dbs.get(name); };
-  return {
-    open(name) {
-      const req = {};
-      later(() => {
-        const stores = storesOf(name);
-        req.result = {
-          objectStoreNames: { contains: (s) => stores.has(s) },
-          createObjectStore: (s) => stores.set(s, new Map()),
-          transaction(s) {
-            const tx = {};
-            tx.objectStore = () => ({
-              getAll() {
-                const r = {};
-                later(() => {
-                  r.result = [...stores.get(s).entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-                    .map(([, v]) => clone(v));
-                  r.onsuccess();
-                });
-                return r;
-              },
-              put: (o) => stores.get(s).set(o.id, clone(o)),
-              delete: (id) => stores.get(s).delete(id),
-              clear: () => stores.get(s).clear()
-            });
-            later(() => tx.oncomplete && tx.oncomplete());
-            return tx;
-          }
-        };
-        if (req.onupgradeneeded) req.onupgradeneeded();
-        req.onsuccess();
-      });
-      return req;
-    },
-    /** Write rows straight to disk, as a months-old install would have them. */
-    load(name, data) {
-      const stores = storesOf(name);
-      for (const [s, rows] of Object.entries(data)) {
-        stores.set(s, new Map(rows.map((r) => [r.id, clone(r)])));
-      }
-    },
-    dump(name) {
-      const out = {};
-      for (const [s, rows] of storesOf(name)) out[s] = [...rows.values()].map(clone);
-      return out;
-    }
-  };
-}
 
 /** One app launch: fresh JS realm, same disk. Resolves to the DB module after init(). */
 async function launch(idb, words = lang) {
