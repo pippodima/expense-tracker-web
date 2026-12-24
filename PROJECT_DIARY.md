@@ -61,9 +61,10 @@ Static files, loaded in order by `index.html`:
 | `js/wallet.js` | Parser for the notification log (`Titolo/Sottotitolo/Corpo/Data` blocks, Wallet + buddybank app) → transactions with stable ids, one account per card, Wallet/bank duplicates merged |
 | `js/notify.js` | Parser for the MacroDroid log (`App ~ … ~ date` records, any app) → transactions on the account that paid (a wallet app is never one); one payment announced twice merged when sure, asked in Review when not |
 | `js/app/data/import-memory.js` | What you changed or deleted, kept across imports; folding one payment that got in twice |
+| `js/app/data/backup-check.js` | What a backup carries, and the check it passes before it replaces anything |
 | `js/charts.js` | Hand-built SVG charts: donut, single bars, grouped bars, net line |
 | `js/app/` | Everything else, one feature per file (Chapter 54): `core/` (state, navigation, sheets, icons, blocks), the money model (`budget`, `trips`, `categories`, `merchants`, `subscriptions`), `privacy`, `onboarding`, `views/` (one per screen), `data/` (backup, autosave, encryption, reminders, statement import, review, CSV wizard), and `boot.js` last |
-| `sw.js` | Service worker — precache app shell, cache-first, offline fallback |
+| `sw.js` | Service worker — precache app shell, network-first, the cache when offline |
 | `manifest.webmanifest` | PWA manifest (standalone, icons, `?action=add` shortcut) |
 | `icons/` | Generated € app icons (180 / 192 / 512) |
 | `sync/paste_to_sync.py` | **Statement converter** (not part of the served app's runtime): stdlib-only Python, runs on the iPhone in a-Shell/iSH; pasted statement text → `bank-sync-*.json` |
@@ -2519,3 +2520,43 @@ In the app at 375 px, every tab and some forty sheets were opened with each Ital
 in ⟦ ⟧, so anything outside the brackets was a miss, then measured for cut-off labels. An
 English CSV with "Other" and "Uncategorized" went into an Italian install without making a second
 one of either. Cache `v77`.
+
+### Chapter 74 — Data that is safe, or says it isn't (2026-12-24)
+An audit of the whole app found that its weak side wasn't the features: it was what happens when
+saving, backing up or restoring goes wrong. This chapter is the first part of the fixes.
+
+**A save that fails says so.** On a full phone IndexedDB aborts the transaction at the very end,
+and the app only listened for success and errors: the save never ended, and the row was already on
+screen, gone at the next launch. `db.js` now writes the disk first and `DB.state` after. A write
+that fails changes nothing, keeps the sheet open with what you typed, and shows a message. Safari
+can also drop the database connection while the app is in the background; the next write reopens it
+and tries once more. A launch that can't read the data says that nothing was deleted, instead of
+showing a blank page.
+
+**A restore is all or nothing.** It used to empty the stores and refill them one at a time.
+`DB.replaceAll` is one transaction over all of them. The file linked for automatic backups stays
+linked.
+
+**Encrypted backups of any size.** The export passed every byte to one function call, which
+overflows the stack: past about 124 KB in Chrome it just failed. It goes in blocks now. New files
+use 600,000 PBKDF2 rounds; each file says its own number, so the ones made with 250,000 still open.
+
+**Snapshots that stay useful.** The check for changes included the time of the export, so each
+closing of the app saved the same data again, and twelve closings pushed out the last good copy.
+Now the data is compared (row order, the export time and hidden amounts don't count), and the
+hash is kept in `meta.snapshotHash` so a relaunch doesn't save a copy either. Kept: the five
+latest, one a day for a week, one a week for a month. Days and weeks without a snapshot don't
+count, so a phone left alone loses nothing.
+
+**A backup is checked before it is used.** One row without a date was enough to stop every page
+from drawing. `checkBackup` leaves out what can't be read, and the sheet says how many rows before
+you choose. A file from a newer version is refused. `BACKUP_META` is the one list of settings a
+backup carries, `LOCAL_META` the ones that belong to the device, and a test fails if a new setting
+is in neither. That's how the dismissed trip suggestions turned out to be missing from backups.
+
+`tests/app-world.js` now holds what the whole-app tests share: all the real scripts in one context,
+and a fake IndexedDB that can fill up or lose its connection. On it: `storage`, `encryption`,
+`snapshots` and `backup.test.js`. In the app at 375 px, in Italian: 1,500 transactions went out
+encrypted and came back identical, fifteen relaunches left the old snapshots alone, and a backup
+with two broken rows said so. Still to try on a real iPhone: an encrypted backup of real data.
+Cache `v78`.
