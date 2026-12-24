@@ -1051,7 +1051,7 @@ I18N.IT = {
   'Repeat': 'Ripeti',
   'Enter a password': 'Scrivi una password',
   'Passwords don’t match': 'Le password non coincidono',
-  'Use at least 6 characters': 'Usa almeno 6 caratteri',
+  'Use at least 8 characters': 'Usa almeno 8 caratteri',
   'Encrypted backup': 'Backup protetto da password',
   'The file is scrambled with this password. It is never stored anywhere — if you forget it, the backup cannot be opened by anyone, including you.':
     'Il file viene cifrato con questa password, che non si salva da nessuna parte. Se la dimentichi, il backup non può aprirlo più nessuno, nemmeno tu.',

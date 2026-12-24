@@ -7,31 +7,46 @@
    file is unrecoverable, which the UI says plainly before exporting. */
 
 const ENC_MAGIC = 'expense-tracker-encrypted';
-const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const ENC_ITERATIONS = 600000;             // what new files use; each file says its own
+
+/** Base64 of any amount of bytes. In blocks: passing them all to one call overflows the
+    stack on a backup of a few hundred transactions. */
+function b64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-async function deriveKey(password, salt) {
+async function deriveKey(password, salt, iterations) {
   const base = await crypto.subtle.importKey(
     'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
     base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
 async function encryptPayload(text, password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveKey(password, salt);
+  const key = await deriveKey(password, salt, ENC_ITERATIONS);
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key,
     new TextEncoder().encode(text));
   return JSON.stringify({
-    app: ENC_MAGIC, v: 1, kdf: 'PBKDF2-SHA256', iterations: 250000,
+    app: ENC_MAGIC, v: 1, kdf: 'PBKDF2-SHA256', iterations: ENC_ITERATIONS,
     salt: b64(salt), iv: b64(iv), data: b64(ct)
   }, null, 2);
 }
 
 async function decryptPayload(obj, password) {
-  const key = await deriveKey(password, unb64(obj.salt));
+  // Up to version 77 every file used 250,000. The limits keep a made-up file from
+  // freezing the phone, or from passing off a weak key as a real backup.
+  const rounds = obj.iterations === undefined ? 250000 : obj.iterations;
+  if (!(rounds >= 100000 && rounds <= 5000000)) throw new Error('unexpected iterations');
+  const key = await deriveKey(password, unb64(obj.salt), rounds);
   const plain = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: unb64(obj.iv) }, key, unb64(obj.data));
   return new TextDecoder().decode(plain);
@@ -52,7 +67,7 @@ function askPassword(title, message, confirmLabel, needsTwice) {
         el('button', { class: 'btn block primary', text: confirmLabel, onclick: () => {
           if (!p1.value) return toast(tr('Enter a password'));
           if (needsTwice && p1.value !== p2.value) return toast(tr('Passwords don’t match'));
-          if (needsTwice && p1.value.length < 6) return toast(tr('Use at least 6 characters'));
+          if (needsTwice && p1.value.length < 8) return toast(tr('Use at least 8 characters'));
           done = true; const v = p1.value; api.close(); resolve(v);
         } })
       );
