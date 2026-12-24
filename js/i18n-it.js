@@ -755,10 +755,10 @@ I18N.IT = {
   'Reconcile balance': 'Allinea il saldo',
   'Merge into another account': 'Unisci a un altro conto',
   'Delete account': 'Elimina conto',
-  'Delete "{name}" and its {n} transaction? This cannot be undone.':
-    'Eliminare "{name}" e il suo movimento? Non si può annullare.',
-  'Delete "{name}" and its {n} transactions? This cannot be undone.':
-    'Eliminare "{name}" e i suoi {n} movimenti? Non si può annullare.',
+  'Delete "{name}" and its {n} transaction? The other accounts keep their balance.':
+    'Eliminare "{name}" e {n} movimento? Gli altri conti mantengono il loro saldo.',
+  'Delete "{name}" and its {n} transactions? The other accounts keep their balance.':
+    'Eliminare "{name}" e {n} movimenti? Gli altri conti mantengono il loro saldo.',
   'Account deleted': 'Conto eliminato',
   'You need two accounts to merge': 'Per unire servono due conti',
   'Merge accounts': 'Unisci conti',

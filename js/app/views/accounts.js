@@ -88,21 +88,20 @@ function openAccountSheet(existing) {
             onclick: () => { api.close(); openMergeAccountsSheet(existing.id); } })
         );
       }
-      const n = DB.state.transactions.filter((t) => t.accountId === existing.id).length;
+      const n = accountTxs(existing.id).length;
       body.append(
         el('div', { class: 'spacer' }),
         el('button', {
           class: 'btn block danger', text: tr('Delete account'),
           onclick: async () => {
             const msg = n > 0
-              ? trn(n, 'Delete "{name}" and its {n} transaction? This cannot be undone.',
-                'Delete "{name}" and its {n} transactions? This cannot be undone.', { name: existing.name })
+              ? trn(n, 'Delete "{name}" and its {n} transaction? The other accounts keep their balance.',
+                'Delete "{name}" and its {n} transactions? The other accounts keep their balance.', { name: existing.name })
               : tr('Delete "{name}"?', { name: existing.name });
             if (!(await confirmSheet(msg, tr('Delete'), true))) return;
-            await deleteTransactions(DB.state.transactions.filter((t) => t.accountId === existing.id));
-            await DB.del('accounts', existing.id);
-            await bumpChanges(Math.max(1, n));
-            api.close(); toast(tr('Account deleted')); render();
+            const undo = await deleteAccount(existing.id);
+            api.close(); render();
+            if (undo) toastUndo(tr('Account deleted'), async () => { await undo(); render(); });
           }
         })
       );
@@ -110,12 +109,52 @@ function openAccountSheet(existing) {
   });
 }
 
+/** What moves money in or out of an account: its own rows, and transfers into it. */
+const accountTxs = (id) => DB.state.transactions.filter((t) => t.accountId === id || t.toAccountId === id);
+
+/** Delete an account with its transactions. A transfer with another account goes too, but
+    that money did leave or reach the other one, so it moves into its starting balance: every
+    other account shows the same balance as before. One step, all or nothing. Returns an undo. */
+async function deleteAccount(id) {
+  const acct = DB.account(id);
+  if (!acct) return null;
+  const mine = accountTxs(id), cents = (n) => Math.round((Number(n) || 0) * 100);
+  const moves = new Map();                  // other account → cents its transfers brought it
+  for (const t of mine) {
+    if (t.type !== 'transfer' || t.accountId === t.toAccountId) continue;
+    const other = t.accountId === id ? t.toAccountId : t.accountId;
+    moves.set(other, (moves.get(other) || 0) + (other === t.toAccountId ? cents(t.amount) : -cents(t.amount)));
+  }
+  const shifted = (sign) => [...moves].filter(([to]) => DB.account(to)).map(([to, by]) => ({
+    ...DB.account(to), startingBalance: (cents(DB.account(to).startingBalance) + sign * by) / 100 }));
+  const all = Object.entries(DB.state.meta.bankAccountMap || {});
+  const cash = DB.state.meta.withdrawalSettings, meta = { deletedImports: withDeleted(mine) };
+  if (all.some(([, to]) => to === id)) meta.bankAccountMap = Object.fromEntries(all.filter(([, to]) => to !== id));
+  if (cash && cash.toAccountId === id) {
+    meta.withdrawalSettings = { ...cash };
+    delete meta.withdrawalSettings.toAccountId;       // back to the first cash account
+  }
+
+  await DB.saveAll({ del: { transactions: mine.map((t) => t.id), accounts: [id] }, put: { accounts: shifted(1) }, meta });
+  if (ui.tx.accountId === id) ui.tx.accountId = '';
+  await bumpChanges(Math.max(1, mine.length));
+  return async () => {
+    const back = { deletedImports: withoutDeleted(mine.flatMap(importIdsOf)) };
+    if (meta.bankAccountMap) {
+      back.bankAccountMap = { ...DB.state.meta.bankAccountMap, ...Object.fromEntries(all.filter(([, to]) => to === id)) };
+    }
+    if (meta.withdrawalSettings) back.withdrawalSettings = cash;
+    await DB.saveAll({ put: { accounts: [acct, ...shifted(-1)], transactions: mine }, meta: back });
+    await bumpChanges(Math.max(1, mine.length));
+  };
+}
+
 /** Move everything from one account into another and remove the first. What's imported for
     it from now on follows, whichever app or card it comes from. Returns an undo. */
 async function mergeAccounts(fromId, toId) {
   const from = DB.account(fromId), to = DB.account(toId);
   if (!from || !to || from === to) return null;
-  const mine = DB.state.transactions.filter((t) => t.accountId === fromId || t.toAccountId === fromId);
+  const mine = accountTxs(fromId);
   const swap = (id) => (id === fromId ? toId : id);
   const moved = [], inside = [];
   for (const t of mine) {
@@ -174,7 +213,7 @@ function openMergeAccountsSheet(fromId) {
       const a = DB.account(from.value), b = DB.account(to.value);
       go.disabled = a === b;
       if (a === b) { what.textContent = tr('Pick two different accounts.'); return; }
-      const txs = DB.state.transactions.filter((t) => t.accountId === a.id || t.toAccountId === a.id);
+      const txs = accountTxs(a.id);
       const inside = txs.filter((t) => t.type === 'transfer' && [t.accountId, t.toAccountId].includes(b.id)).length;
       const names = { from: a.name, to: b.name };
       what.textContent = [

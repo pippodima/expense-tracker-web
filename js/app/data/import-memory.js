@@ -15,29 +15,32 @@ const wasDeleted = (ids) => {
   return ids.some((id) => gone[id]);
 };
 
+/** meta.deletedImports once these transactions are deleted… */
+const withDeleted = (txs) => Object.assign({}, DB.state.meta.deletedImports,
+  Object.fromEntries(txs.flatMap(importIdsOf).map((id) => [id, 1])));
+
+/** …and once these import ids may come in again. */
+const withoutDeleted = (ids) => {
+  const gone = Object.assign({}, DB.state.meta.deletedImports);
+  ids.forEach((id) => { delete gone[id]; });
+  return gone;
+};
+
 /** Delete transactions the user asked to delete. Always use this for that, not DB.del:
     it remembers where they came from, so importing the same file won't bring them back. */
 async function deleteTransactions(txs) {
-  const ids = txs.flatMap(importIdsOf);
-  if (ids.length) {
-    const gone = Object.assign({}, DB.state.meta.deletedImports || {});
-    ids.forEach((id) => { gone[id] = 1; });
-    await DB.setMeta('deletedImports', gone);
-  }
-  await DB.bulkDel('transactions', txs.map((t) => t.id));
+  await DB.saveAll({ del: { transactions: txs.map((t) => t.id) },
+    meta: txs.some((t) => importIdsOf(t).length) ? { deletedImports: withDeleted(txs) } : {} });
 }
 
 /** Let these import ids come in again. */
 async function forgetDeleted(ids) {
-  const gone = Object.assign({}, DB.state.meta.deletedImports || {});
-  ids.forEach((id) => { delete gone[id]; });
-  await DB.setMeta('deletedImports', gone);
+  await DB.setMeta('deletedImports', withoutDeleted(ids));
 }
 
 /** Undo of deleteTransactions: the rows are back, and so is what imports know. */
 async function restoreTransactions(txs) {
-  await forgetDeleted(txs.flatMap(importIdsOf));
-  await DB.bulkPut('transactions', txs);
+  await DB.saveAll({ put: { transactions: txs }, meta: { deletedImports: withoutDeleted(txs.flatMap(importIdsOf)) } });
 }
 
 /* ---- Edited ----

@@ -54,7 +54,7 @@ const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetW
   'handleWalletText', 'walletAccountMap', 'applyBankSync', 'handleNotifyText', 'finishNotifyImport',
   'matchSourcesByName', 'sourceOptions', 'knownApps', 'placeSource', 'openSourcesSheet',
   'deleteTransactions', 'forgetDeleted', 'restoreTransactions', 'markEdits', 'foldTx',
-  'mergeAccounts', 'openMergeAccountsSheet', 'importSources', 'openImportSourcesSheet', 'openAccountSheet',
+  'mergeAccounts', 'deleteAccount', 'openMergeAccountsSheet', 'importSources', 'openImportSourcesSheet', 'openAccountSheet',
   'notifQuestions', 'reviewCount', 'mergeNotifPair', 'foldNotifPair', 'notifQuestionRows', 'notifPayer',
   'enableDragClose', 'typingIn', 'lowerKeyboard', 'openAssignSheet',
   'importAnyFile', 'importKind', 'routeImportFile', 'handleBackupText', 'openGridWizard', 'openGridMapping', 'planGridLines', 'gridCreations',

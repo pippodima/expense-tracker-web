@@ -155,59 +155,71 @@ const DB = (() => {
     }
   }
 
+  const drop = (store, ids) => {
+    const gone = new Set(ids);
+    state[store] = state[store].filter((o) => !gone.has(o.id));
+  };
+
   async function put(store, obj) {
     await bulkPut(store, [obj]);
     return obj;
   }
 
-  async function bulkPut(store, objs) {
+  const bulkPut = (store, objs) => saveAll({ put: { [store]: objs } });
+  const del = (store, id) => bulkDel(store, [id]);
+  const bulkDel = (store, ids) => saveAll({ del: { [store]: ids } });
+
+  /** Several changes that only make sense together: all saved, or none.
+      `del`: { store: ids }, then `put`: { store: rows }, and `meta`: { setting: value }. */
+  async function saveAll({ del: gone = {}, put: rows = {}, meta = {} }) {
     // The id is given before saving: a second tap on Save writes the same row again
-    for (const o of objs) if (!o.id) o.id = U.uid();
-    await save([store], (on) => objs.forEach((o) => on(store).put(o)));
-    keep(store, objs);
-    notifyWrite();
-  }
-
-  async function del(store, id) {
-    await bulkDel(store, [id]);
-  }
-
-  async function bulkDel(store, ids) {
-    await save([store], (on) => ids.forEach((id) => on(store).delete(id)));
-    const gone = new Set(ids);
-    state[store] = state[store].filter((o) => !gone.has(o.id));
+    for (const list of Object.values(rows)) for (const o of list) if (!o.id) o.id = U.uid();
+    await putMeta(save, meta, Object.keys(gone).concat(Object.keys(rows)), (on) => {
+      for (const [s, ids] of Object.entries(gone)) ids.forEach((id) => on(s).delete(id));
+      for (const [s, list] of Object.entries(rows)) list.forEach((o) => on(s).put(o));
+    });
+    for (const [s, ids] of Object.entries(gone)) drop(s, ids);
+    for (const [s, list] of Object.entries(rows)) keep(s, list);
     notifyWrite();
   }
 
   const settling = new Map();   // key → { saved, n }: settings on their way to the disk
 
-  async function putMeta(via, key, value) {
-    const s = settling.get(key) || { saved: state.meta[key], n: 0 };
-    settling.set(key, s);
-    s.n++;
-    state.meta[key] = value;
+  /** Save `values` ({ setting: value }) in one step, with the rows `fn` writes to `stores`. */
+  async function putMeta(via, values, stores = [], fn = () => {}) {
+    const going = Object.entries(values).map(([key, value]) => {
+      const s = settling.get(key) || { saved: state.meta[key], n: 0 };
+      settling.set(key, s);
+      s.n++;
+      state.meta[key] = value;
+      return { key, value, s };
+    });
     try {
-      await via(['meta'], (on) => on('meta').put({ id: key, value }));
-      s.saved = value;
+      await via([...new Set(['meta', ...stores])], (on) => {
+        going.forEach(({ key, value }) => on('meta').put({ id: key, value }));
+        fn(on);
+      });
+      going.forEach(({ s, value }) => { s.saved = value; });
     } catch (e) {
-      // Unless it has been changed again since: then that write has the last word
-      if (state.meta[key] === value) {
+      for (const { key, value, s } of going) {
+        // Unless it has been changed again since: then that write has the last word
+        if (state.meta[key] !== value) continue;
         if (s.saved === undefined) delete state.meta[key]; else state.meta[key] = s.saved;
       }
       throw e;
     } finally {
-      if (!--s.n) settling.delete(key);
+      going.forEach(({ key, s }) => { if (!--s.n) settling.delete(key); });
     }
   }
 
   /** Save a setting. Settings are read, changed and written back whole, so two changes in a
       row must see each other: the new value is in DB.state at once, and goes back to the
       saved one if the write fails. */
-  const setMeta = (key, value) => putMeta(save, key, value);
+  const setMeta = (key, value) => putMeta(save, { [key]: value });
 
   /** The same for what the app notes down for itself (when the last backup was, how many
       changes since). Losing one is not worth a message, or stopping what you asked for. */
-  const setNote = (key, value) => putMeta(write, key, value).catch(() => {});
+  const setNote = (key, value) => putMeta(write, { [key]: value }).catch(() => {});
 
   /* ---- Snapshots (local auto-backups, kept out of DB.state) ---- */
 
@@ -374,7 +386,7 @@ const DB = (() => {
   }
 
   return {
-    state, init, put, bulkPut, del, bulkDel, setMeta, setNote, wipeAll, replaceAll,
+    state, init, put, bulkPut, del, bulkDel, saveAll, setMeta, setNote, wipeAll, replaceAll,
     accountBalance, totalBalance, category, account, suggestCategory,
     dupKey, existingDupKeys,
     saveSnapshot, listSnapshots, deleteSnapshot, pruneSnapshots,
