@@ -88,6 +88,7 @@ async function app({ idb, now } = {}) {
 function fakeIDB() {
   const dbs = new Map();
   const fail = { abort: 0, lost: 0, request: 0 };
+  let spare = 0;               // writes that still work before the failing ones
   const later = (fn) => setTimeout(fn, 0);
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const error = (name, message) => Object.assign(new Error(message), { name });
@@ -123,6 +124,7 @@ function fakeIDB() {
             };
             tx.abort = () => { tx.aborted = true; };
             later(() => {
+              if (mode === 'readwrite' && spare > 0) { spare--; writes.forEach((w) => w()); return tx.oncomplete && tx.oncomplete(); }
               if (mode === 'readwrite' && fail.request > 0) {
                 fail.request--;          // tx.error is still empty when `error` fires, as in a browser
                 return tx.onerror && tx.onerror({ target: { error: error('UnknownError', 'Connection to Indexed Database server lost') } });
@@ -144,8 +146,9 @@ function fakeIDB() {
     /** Make the next `times` writes fail as on a phone:
         'abort' — the disk is full: found out at the end, so only `abort` fires;
         'lost'  — Safari dropped the connection while the app was in the background;
-        'request' — the same, noticed only once the write has started. */
-    failNext(kind, times = 1) { fail[kind] = times; },
+        'request' — the same, noticed only once the write has started.
+        `after`: how many writes still go through first. */
+    failNext(kind, times = 1, after = 0) { fail[kind] = times; spare = after; },
     /** Write rows straight to disk, as a months-old install would have them. */
     load(name, data) {
       const stores = storesOf(name);

@@ -11,7 +11,8 @@ const DB = (() => {
   const STORES = ['transactions', 'accounts', 'categories', 'rules', 'presets', 'meta',
     'snapshots'];
   // Loaded into DB.state at startup; 'snapshots' stays on disk (read on demand).
-  const STATE_STORES = ['transactions', 'accounts', 'categories', 'rules', 'presets', 'meta'];
+  const LISTS = ['transactions', 'accounts', 'categories', 'rules', 'presets'];
+  const STATE_STORES = [...LISTS, 'meta'];
 
   let idb = null;            // IDBDatabase, or null when using the memory fallback
   let memory = null;         // Map<store, Map<id, obj>> fallback
@@ -203,31 +204,34 @@ const DB = (() => {
     for (const s of all.slice(keep)) await deleteSnapshot(s.id);
   }
 
-  async function wipeAll(keepSnapshots) {
-    for (const s of STORES) {
-      if (keepSnapshots && s === 'snapshots') continue;
-      await save([s], (on) => on(s).clear());
-    }
-    state.transactions = [];
-    state.accounts = [];
-    state.categories = [];
-    state.rules = [];
-    state.presets = [];
+  /** Erase everything, snapshots included. */
+  async function wipeAll() {
+    await save(STORES, (on) => STORES.forEach((s) => on(s).clear()));
+    for (const s of LISTS) state[s] = [];
     state.meta = {};
   }
 
-  /** Replace the entire database with imported backup data.
-      Snapshots are kept — restoring a backup shouldn't destroy the safety net. */
+  /* About this device, not about your data: a restore leaves them alone, or the file
+     linked for automatic backups would quietly stop being written. */
+  const KEEP_ON_RESTORE = ['autosave', 'autosaveFile', 'autosaveFileHandle'];
+
+  /** Replace the entire database with imported backup data, or change nothing if it can't
+      all be saved. Snapshots are kept — restoring shouldn't destroy the safety net. */
   async function replaceAll(data) {
-    await wipeAll(true);
-    if (Array.isArray(data.accounts)) await bulkPut('accounts', data.accounts);
-    if (Array.isArray(data.categories)) await bulkPut('categories', data.categories);
-    if (Array.isArray(data.transactions)) await bulkPut('transactions', data.transactions);
-    if (Array.isArray(data.rules)) await bulkPut('rules', data.rules);
-    if (Array.isArray(data.presets)) await bulkPut('presets', data.presets);
-    if (data.meta && typeof data.meta === 'object') {
-      for (const [k, v] of Object.entries(data.meta)) await setMeta(k, v);
+    const next = {};
+    for (const s of LISTS) {
+      next[s] = Array.isArray(data[s]) ? data[s] : [];
+      next[s].forEach((o) => { if (!o.id) o.id = U.uid(); });
     }
+    const meta = { ...(data.meta && typeof data.meta === 'object' ? data.meta : {}) };
+    KEEP_ON_RESTORE.forEach((k) => { if (state.meta[k] !== undefined) meta[k] = state.meta[k]; });
+    await save(STATE_STORES, (on) => {
+      STATE_STORES.forEach((s) => on(s).clear());
+      for (const s of LISTS) next[s].forEach((o) => on(s).put(o));
+      for (const [id, value] of Object.entries(meta)) on('meta').put({ id, value });
+    });
+    Object.assign(state, next, { meta });
+    notifyWrite();
   }
 
   async function seed() {

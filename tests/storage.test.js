@@ -107,6 +107,50 @@ const outcome = (p) => Promise.race([p.then(() => 'saved', () => 'failed'),
   ok('a full phone still opens what is there', !/Nothing has been deleted/.test(c.document.querySelector('#view-dashboard').text) &&
     c.txs().length === a.txs().length, c.document.querySelector('#view-dashboard').text);
 
+  console.log('restoring a backup');
+  const disk = fakeIDB(), d = await app({ idb: disk });
+  const row = (id, note) => ({ id, date: '2026-12-01', type: 'expense', amount: 5, note, categoryId: 'c', accountId: 'a' });
+  await d.DB.bulkPut('transactions', ['m1', 'm2', 'm3'].map((id) => row(id, 'mine')));
+  await d.DB.setMeta('budget', { amount: 600 });
+  await d.DB.setMeta('autosaveFile', { name: 'mine.json' });
+  await d.DB.saveSnapshot({ id: 'snap', at: 1 });
+  const other = { transactions: [row('o1', 'other'), { ...row('x', 'no id'), id: undefined }],
+    accounts: [{ id: 'a', name: 'Bank', type: 'checking', startingBalance: 0 }],
+    categories: [{ id: 'c', name: 'Food' }], rules: [], presets: [], meta: { language: 'it' } };
+  const look = (w) => [w.txs().map((t) => t.note).sort().join(), JSON.stringify(w.DB.state.meta.budget || null), w.DB.state.accounts.length].join(' ');
+  const mine = look(d);
+  disk.failNext('abort');
+  const half = await outcome(d.DB.replaceAll(JSON.parse(JSON.stringify(other))));
+  ok('a restore that fails leaves your data on screen', half === 'failed' && look(d) === mine, [half, look(d), mine]);
+  ok('and on disk', look(await app({ idb: disk })) === mine, look(await app({ idb: disk })));
+  const torn = [];
+  for (let after = 1; after <= 8; after++) {
+    const w = await app({ idb: fakeIDB() }), idb2 = w.ctx.indexedDB;
+    await w.DB.replaceAll({ transactions: ['m1', 'm2'].map((id) => row(id, 'mine')), accounts: d.DB.state.accounts,
+      categories: d.DB.state.categories, rules: [], presets: [], meta: { budget: { amount: 600 } } });
+    const was = look(w);
+    idb2.failNext('abort', 1, after);
+    const end = await outcome(w.DB.replaceAll(JSON.parse(JSON.stringify(other))));
+    idb2.failNext('abort', 0);
+    const saw = look(w), kept = look(await app({ idb: idb2 }));
+    if (saw !== kept || (end === 'failed') !== (saw === was)) torn.push([after, end, saw, kept]);
+  }
+  ok('wherever it stops, never half of each', !torn.length, torn[0]);
+  await d.DB.replaceAll(JSON.parse(JSON.stringify(other)));
+  const wanted = 'no id,other null 1';
+  ok('one that works leaves only the backup', look(d) === wanted && look(await app({ idb: disk })) === wanted, [look(d), look(await app({ idb: disk }))]);
+  ok('every row has an id', d.txs().every((t) => t.id), d.txs());
+  ok('the linked file is this device’s, and stays', d.DB.state.meta.autosaveFile && d.DB.state.meta.autosaveFile.name === 'mine.json' &&
+    d.DB.state.meta.language === 'it', d.DB.state.meta);
+  ok('so do the snapshots', (await d.DB.listSnapshots()).length === 1);
+  disk.failNext('abort', 1, 1);
+  const wiped = await outcome(d.DB.wipeAll());
+  ok('erasing everything is all or nothing too', ['failed', 'saved'].includes(wiped) && look(d) === (wiped === 'failed' ? wanted : ' null 0') &&
+    disk.dump('expense-tracker').transactions.length === d.txs().length, [wiped, look(d)]);
+  disk.failNext('abort', 0);
+  await d.DB.wipeAll();
+  ok('and erases the snapshots', !d.txs().length && !(await d.DB.listSnapshots()).length);
+
   if (fails) { console.log('\n' + fails + ' failing'); process.exit(1); }
   console.log('\nall checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });
