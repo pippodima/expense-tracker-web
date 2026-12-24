@@ -336,56 +336,54 @@ function tripBookedAhead(trip) {
   return tripTagged(trip, ledger()).filter((t) => !countsAsTripSpending(trip, t));
 }
 
+/** Runs of days spent mostly in places not seen in the 120 days before: what a trip looks
+    like. [{ id, from, to, spent, count, places }], the latest first.
+    Goes through the days once, remembering when each place was last seen: Trips calls it at
+    every redraw, over all your expenses. */
 function detectTrips() {
   const expenses = DB.state.transactions
     .filter((t) => t.type === 'expense' && !isMonthlyTotal(t)).sort((a, b) => a.date.localeCompare(b.date));
   if (expenses.length < 5) return [];
   const existing = DB.state.meta.trips || [];
   const dismissed = DB.state.meta.tripsDismissed || [];
-  const seenBefore = (key, date) => expenses.some((t) => {
-    if (t.date >= date) return false;
-    const age = (new Date(date) - new Date(t.date)) / 86400000;
-    return age <= 120 && merchantKey(t.note) === key;
+  const daysFrom = (a, b) => (new Date(b) - new Date(a)) / 86400000;
+
+  const days = [];                    // { date, txs, places }, oldest first
+  for (const t of expenses) {
+    let day = days[days.length - 1];
+    if (!day || day.date !== t.date) days.push(day = { date: t.date, txs: [], places: new Set() });
+    day.txs.push(t);
+    day.places.add(merchantKey(t.note));
+  }
+
+  // Days mostly in unfamiliar places, in runs that allow one ordinary day in between
+  const runs = [];                    // [first, last], as positions in `days`
+  const lastSeen = new Map();
+  days.forEach((day, i) => {
+    let unfamiliar = 0;
+    for (const place of day.places) {
+      if (!lastSeen.has(place) || daysFrom(lastSeen.get(place), day.date) > 120) unfamiliar++;
+      lastSeen.set(place, day.date);
+    }
+    if (unfamiliar / day.places.size < 0.6) return;
+    const run = runs[runs.length - 1];
+    if (run && daysFrom(days[run[1]].date, day.date) <= 2) run[1] = i;
+    else runs.push([i, i]);
   });
 
-  // Mark days dominated by unfamiliar places
-  const byDay = new Map();
-  expenses.forEach((t) => {
-    if (!byDay.has(t.date)) byDay.set(t.date, []);
-    byDay.get(t.date).push(t);
-  });
-  const oddDays = [...byDay.entries()].filter(([date, txs]) => {
-    const keys = [...new Set(txs.map((t) => merchantKey(t.note)))];
-    const unfamiliar = keys.filter((k) => !seenBefore(k, date));
-    return keys.length > 0 && unfamiliar.length / keys.length >= 0.6;
-  }).map(([date]) => date).sort();
-
-  // Group consecutive-ish odd days (allowing a 1-day gap) into runs
-  const runs = [];
-  let cur = null;
-  oddDays.forEach((d) => {
-    if (cur && (new Date(d) - new Date(cur.to)) / 86400000 <= 2) cur.to = d;
-    else { cur = { from: d, to: d }; runs.push(cur); }
-  });
-
-  return runs.filter((run) => {
-    const span = (new Date(run.to) - new Date(run.from)) / 86400000 + 1;
-    if (span < 2 || span > 14) return false;
-    const txs = expenses.filter((t) => t.date >= run.from && t.date <= run.to);
-    if (txs.length < 3) return false;
-    const id = run.from + '_' + run.to;
-    if (dismissed.includes(id)) return false;
-    // Skip anything already covered by a saved trip
-    if (existing.some((x) => run.from <= x.to && run.to >= x.from)) return false;
-    return true;
-  }).map((run) => {
-    const txs = expenses.filter((t) => t.date >= run.from && t.date <= run.to);
+  return runs.map(([first, last]) => {
+    const inRun = days.slice(first, last + 1), from = days[first].date, to = days[last].date;
+    const txs = inRun.flatMap((d) => d.txs);
     return {
-      id: run.from + '_' + run.to, from: run.from, to: run.to,
+      id: from + '_' + to, from, to,
       spent: txs.reduce((s, t) => s + t.amount, 0), count: txs.length,
-      places: [...new Set(txs.map((t) => merchantKey(t.note)))].slice(0, 3)
+      places: [...new Set(inRun.flatMap((d) => [...d.places]))].slice(0, 3)
     };
-  }).sort((a, b) => b.from.localeCompare(a.from));
+  }).filter((run) => {
+    const span = daysFrom(run.from, run.to) + 1;
+    return span >= 2 && span <= 14 && run.count >= 3 && !dismissed.includes(run.id) &&
+      !existing.some((x) => run.from <= x.to && run.to >= x.from);       // already a saved trip
+  }).reverse();
 }
 
 function statsTrips(root) {
