@@ -59,7 +59,6 @@ function askPassword(title, message, confirmLabel, needsTwice) {
         autocomplete: 'new-password' });
       const p2 = el('input', { type: 'password', placeholder: tr('Repeat password'),
         autocomplete: 'new-password' });
-      let done = false;
       body.append(
         el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text: message }),
         el('div', { class: 'field' }, [el('label', { text: tr('Password') }), p1]),
@@ -68,11 +67,10 @@ function askPassword(title, message, confirmLabel, needsTwice) {
           if (!p1.value) return toast(tr('Enter a password'));
           if (needsTwice && p1.value !== p2.value) return toast(tr('Passwords don’t match'));
           if (needsTwice && p1.value.length < 8) return toast(tr('Use at least 8 characters'));
-          done = true; const v = p1.value; api.close(); resolve(v);
+          resolve(p1.value); api.close();
         } })
       );
-      const origClose = api.close;
-      api.close = () => { origClose(); if (!done) resolve(null); };
+      api.onClose = () => resolve(null);      // however it's left; after a password it does nothing
       setTimeout(() => p1.focus(), 320);
     });
   });

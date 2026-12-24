@@ -72,6 +72,7 @@ async function start() {
   // Home/Lock Screen Shortcut). Clear the param so a refresh doesn't re-open it.
   const launched = handleLaunchAction();
   if (!launched) maybeRemindBackup();
+  document.addEventListener('keydown', escCloses);
   window.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       if (refreshToday()) render();      // a new day started while suspended

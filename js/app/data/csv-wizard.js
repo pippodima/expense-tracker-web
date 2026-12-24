@@ -421,7 +421,6 @@ function openMappingSheet(rows, filename) {
 
       const presetName = el('input', { type: 'text', placeholder: tr('e.g. Intesa, Fineco (optional)') });
 
-      const fmtRow = el('div', { class: 'field' }, [el('label', { text: tr('Date format') })]);
       const dfSel = el('select', {}, [
         el('option', { value: 'dmy', text: tr('Day/Month/Year (31/12/2026)') }),
         el('option', { value: 'mdy', text: tr('Month/Day/Year (12/31/2026)') }),
@@ -433,7 +432,7 @@ function openMappingSheet(rows, filename) {
         st.dateFmt = { format: dfSel.value, ambiguous: false, confidence: 1 };
         draw();
       });
-      fmtRow.append(dfSel);
+      const fmtRow = el('div', { class: 'field' }, [el('label', { text: tr('Date format') }), dfSel]);
       if (st.dateFmt && st.dateFmt.ambiguous) {
         fmtRow.append(el('div', { class: 'note-suggest', text:
           tr('Every date fits both readings (no day above 12), so check this is right.') }));

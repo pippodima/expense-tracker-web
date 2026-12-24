@@ -101,7 +101,7 @@ function openTxSheet(existing, preset) {
 
     // Amount
     const amount = el('input', {
-      type: 'text', inputmode: 'decimal', placeholder: '0,00', autocomplete: 'off',
+      type: 'text', inputmode: 'decimal', placeholder: '0,00', autocomplete: 'off', 'aria-label': tr('Amount'),
       value: existing ? existing.amount.toFixed(2).replace('.', ',')
         : preset && preset.amount ? preset.amount.toFixed(2).replace('.', ',') : ''
     });
@@ -140,7 +140,7 @@ function openTxSheet(existing, preset) {
 
     // Date. A month's total from a yearly sheet shows its month instead, with a
     // switch to turn it into an ordinary dated transaction.
-    const date = el('input', { type: 'date', value: draft.date });
+    const date = el('input', { type: 'date', value: draft.date, 'aria-label': tr('Date') });
     date.addEventListener('change', () => { draft.date = date.value; });
     const dateField = el('div', { class: 'field' });
     const drawDate = () => {

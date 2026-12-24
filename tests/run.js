@@ -67,7 +67,7 @@ const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetW
   'incomeFor', 'savePlanIncome', 'hasPlanFor', 'tripBudgetsByMonth', 'yearPlan', 'yearCompleteMonths',
   'planHeadline', 'yearCard', 'spentInBudget', 'planImportDefaults', 'planMatchCategory', 'planFromTable', 'withImportedPlan',
   'importPlanFile', 'openPlanImportSheet', 'routeImportFile',
-  'tagBuiltinCategories', 'ensureUncategorized', 'restoreAll', 'languageChoice', 'setLanguage', 'boot', 'start', 'watchForUpdates', 'whenIdle', 'bootFailed', 'saveFailed', 'b64', 'deriveKey', 'encryptPayload', 'decryptPayload',
+  'tagBuiltinCategories', 'ensureUncategorized', 'restoreAll', 'languageChoice', 'setLanguage', 'onlyTopSheet', 'focusFrom', 'focusBack', 'escCloses', 'boot', 'start', 'watchForUpdates', 'whenIdle', 'bootFailed', 'saveFailed', 'b64', 'deriveKey', 'encryptPayload', 'decryptPayload',
   'backupHash', 'snapshotsToKeep', 'runAutosave', 'writeLinkedFile', 'buildBackupPayload', 'checkBackup', 'numberIn', 'openSnapshotsSheet',
   'takeSnapshot', 'repairAfterwards', 'openSourcesSheet', 'maybeRemindBackup'];
 /* Not guardable here: regex literals (catEmojiFor, dayIn) read as identifiers because the

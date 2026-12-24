@@ -164,7 +164,7 @@ const FINE = [
   /^(translate[XY]\(.*|px\)|px|transform .*|background:|color-mix\(.*|%, transparent\)|var\(--.*)$/,
   /^(https?:|\.\/|\?action=|\.json|data:|image\/|application\/|0 auto)/,
   /^ ?(active( exp| inc)?|pos|neutral|refund|struck)$/,    // class names
-  /^(csv|cat|new|expense|income|id|grid|year|expense-tracker)[:-]$/,
+  /^(csv|cat|new|expense|income|id|grid|year|sheet|expense-tracker)[:-]$/,
   /^(it-IT|English|Italiano|EUR|XXX| KB|regex|buddybank)$/
 ];
 const NOT_SHOWN = {

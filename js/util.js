@@ -125,7 +125,20 @@ const U = (() => {
       }
     }
     (children || []).forEach((c) => c && node.appendChild(c));
+    if (attrs && attrs.class === 'field') nameField(children || []);
     return node;
+  }
+
+  /* In a field the label sits above its input, not around it: say which one it names, or a
+     screen reader only says "date" or "menu". */
+  let labels = 0;
+  function nameField(parts) {
+    const label = parts.find((c) => c && c.tagName === 'LABEL');
+    const input = parts.find((c) => c && ['INPUT', 'SELECT', 'TEXTAREA'].includes(c.tagName));
+    if (!label || !input || input.getAttribute('aria-label')) return;
+    const id = 'label-' + (++labels);
+    label.setAttribute('id', id);
+    input.setAttribute('aria-labelledby', id);
   }
 
   /** A tap handler that ignores taps while it's still working: the second of two quick taps
@@ -149,7 +162,7 @@ const U = (() => {
   function toast(msg, ms) {
     let t = $('#toast');
     if (!t) {
-      t = el('div', { id: 'toast', class: 'toast' });
+      t = el('div', { id: 'toast', class: 'toast', role: 'status' });
       document.body.appendChild(t);
     }
     t.textContent = msg;
@@ -163,11 +176,11 @@ const U = (() => {
     const old = $('#toast-action');
     if (old) old.remove();
     const btn = el('button', { class: 'ta-btn', text: actionLabel });
-    const t = el('div', { id: 'toast-action', class: 'toast toast-action' }, [
-      el('span', { text: msg }), btn
-    ]);
+    const words = el('span');
+    const t = el('div', { id: 'toast-action', class: 'toast toast-action', role: 'status' }, [words, btn]);
     document.body.appendChild(t);
-    requestAnimationFrame(() => t.classList.add('show'));
+    // The words come a frame later: a screen reader reads what changes in there, not what's born with it
+    requestAnimationFrame(() => { words.textContent = msg; t.classList.add('show'); });
     const dismiss = () => { t.classList.remove('show'); setTimeout(() => t.remove(), 250); };
     const timer = setTimeout(dismiss, ms || 6000);
     btn.addEventListener('click', () => { clearTimeout(timer); dismiss(); onAction(); });

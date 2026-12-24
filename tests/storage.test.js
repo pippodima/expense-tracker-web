@@ -69,6 +69,7 @@ const outcome = (p) => Promise.race([p.then(() => 'saved', () => 'failed'),
   const said = () => a.document.querySelector('#toast').textContent || '';
   const alert = () => a.document.body.all('div').filter((d) => d.id === 'toast-action').pop();
   a.DB.onFail = a.ctx.saveFailed;
+  a.ctx.requestAnimationFrame = (f) => f();          // a message's words come a frame after it
   a.ctx.openTxSheet(null);
   const sheet = a.last(), amount = sheet.body.all('input')[0];
   amount.value = '7,77';

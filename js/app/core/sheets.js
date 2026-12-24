@@ -17,11 +17,49 @@ function refreshSheets() {
   }
 }
 
+/** Only the sheet in front can be reached: without this, a keyboard or a screen reader
+    walks out of it into the page underneath. */
+function onlyTopSheet() {
+  const all = [...openSheets], top = all.pop();
+  document.querySelectorAll('main, nav, #fab').forEach((n) => { n.inert = !!top; });
+  all.forEach((api) => { api.sheet.inert = true; });
+  if (top) top.sheet.inert = false;
+}
+
+/** What to give the focus back to when a sheet closes: the button just tapped (Safari
+    doesn't focus it), or what has the focus. Never a field: the keyboard would jump up. */
+function focusFrom() {
+  const e = window.event, a = document.activeElement;
+  return (e && e.type === 'click' && e.target && e.target.closest && e.target.closest('button, a')) ||
+    (a && a !== document.body && !typingIn(document.body) ? a : null);
+}
+
+function focusBack(node) {
+  const below = [...openSheets].pop();
+  const to = node && node.isConnected ? node : below && below.sheet;
+  if (!to) return;
+  // The ring around it is for who uses a keyboard, not for who has just tapped
+  const e = window.event;
+  if (!e || (e.type !== 'keydown' && !(e.type === 'click' && !e.detail))) {
+    to.classList.add('no-ring');
+    to.addEventListener('blur', () => to.classList.remove('no-ring'), { once: true });
+  }
+  to.focus({ preventScroll: true });
+}
+
+/** Esc closes the sheet in front, and only that one. */
+function escCloses(e) {
+  if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return;
+  const top = [...openSheets].pop();
+  if (top) top.close();
+}
+
 function openSheet(title, build, opts) {
   const z = ++ui.sheetZ;
+  const from = focusFrom(), titleId = 'sheet-' + z;
   const backdrop = el('div', { class: 'sheet-backdrop', style: `z-index:${z}` });
   const head = el('div', { class: 'sheet-head' }, [
-    el('h2', { text: title }),
+    el('h2', { id: titleId, text: title }),
     el('button', { class: 'btn small ghost', text: tr('Close') })
   ]);
   const body = el('div', { class: 'sheet-body' });
@@ -30,16 +68,20 @@ function openSheet(title, build, opts) {
      floating over the content. Out here nothing can scroll past it. */
   const foot = el('div', { class: 'sheet-foot', hidden: true });
   const grip = el('div', { class: 'sheet-grip' });
-  const sheet = el('div', { class: 'sheet' + (opts && opts.tall ? ' tall' : ''), style: `z-index:${z + 1}` },
+  const sheet = el('div', { class: 'sheet' + (opts && opts.tall ? ' tall' : ''), style: `z-index:${z + 1}`,
+    role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
     [grip, head, body, foot]);
   document.body.append(backdrop, sheet);
   requestAnimationFrame(() => { backdrop.classList.add('show'); sheet.classList.add('show'); });
 
   const api = {
-    body,
+    body, sheet,
     close() {
       if (!openSheets.delete(api)) return;
+      const a = document.activeElement, mine = !a || a === document.body || sheet.contains(a);
       sheet.inert = true;          // it still takes a moment to slide away: no more taps
+      onlyTopSheet();
+      if (mine) focusBack(from);
       backdrop.classList.remove('show');
       sheet.classList.remove('show');
       setTimeout(() => { backdrop.remove(); sheet.remove(); }, 260);
@@ -66,6 +108,8 @@ function openSheet(title, build, opts) {
   });
   enableDragClose(sheet, backdrop, body, [grip, head], api.close);
   openSheets.add(api);
+  onlyTopSheet();
+  sheet.focus({ preventScroll: true });
   build(body, api);
   return api;
 }

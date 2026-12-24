@@ -35,6 +35,19 @@ const code = page + scripts.map((s) => fs.readFileSync(path.join(ROOT, s), 'utf8
 const blocked = (code.match(/<script(?![^>]*\bsrc=)[^>]*>|<[a-z][^>]*\son[a-z]+\s*=|\beval\(|new Function\(|javascript:/g) || []);
 ok('and nothing here needs what it forbids', !blocked.length, blocked);
 
+console.log('everyone can use it');
+ok('the page can be enlarged', !/user-scalable|maximum-scale/.test(page));
+ok('there’s a place where messages are read out', /<div id="toast"[^>]*role="status"/.test(page));
+const css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
+const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+  .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+const themes = css.split('@media (prefers-color-scheme: dark)').slice(0, 2).map((t) => (n) => t.match(new RegExp('--' + n + ': (#[0-9a-f]{6})'))[1]);
+for (const [name, theme] of [['light', themes[0]], ['dark', themes[1]]]) {
+  const worst = Math.min(...['page', 'surface', 'surface-2'].map((bg) => contrast(theme('muted'), theme(bg))));
+  ok('small gray text can be read, ' + name, worst >= 4.5, worst.toFixed(2));
+}
+
 console.log('sw.js');
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 const assets = [...sw.matchAll(/'\.\/([^']+)'/g)].map((m) => m[1]);
