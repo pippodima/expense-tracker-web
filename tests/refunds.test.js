@@ -46,6 +46,10 @@ function world(txs, opts = {}) {
       meta: Object.assign({ trips: [] }, opts.meta || {}) },
     category: () => null, account: () => null,
     dupKey: (d, s, n) => d + '|' + s.toFixed(2) + '|' + String(n || '').trim().toLowerCase(),
+    dupMatcher() {
+      const left = this.state.transactions.map((t) => [this.dupKey(t.date, t.type === 'income' ? t.amount : -t.amount, t.note), t.id]);
+      return { use() {}, take(key) { const i = left.findIndex(([k]) => k === key); return i < 0 ? null : left.splice(i, 1)[0][1]; } };
+    },
     async put(store, o) { if (!o.id) o.id = U.uid(); this.state[store].push(o); return o; },
     async bulkPut(store, list) {
       for (const o of list) { if (!o.id) o.id = U.uid(); this.state[store].push(o); }
@@ -67,7 +71,7 @@ function world(txs, opts = {}) {
     extract('countsInStats'), extract('countsInBudget'), extract('budgetAmountFor'), extract('budgetStatus'),
     extract('countsAsTripSpending'), extract('tripTagged'), extract('tripBookedAhead'),
     extract('tripTotals'),
-    'async ' + extract('mergeBackup'),
+    extract('mergeTrips'), 'async ' + extract('mergeBackup'),
     'globalThis.api = { ledger, rawTx, refundRemaining, refundLine, budgetStatus, tripTotals, mergeBackup };'
   ].join('\n'), ctx);
   return { api: ctx.api, DB };

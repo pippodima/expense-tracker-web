@@ -385,10 +385,33 @@ const DB = (() => {
     return set;
   }
 
+  /** Pairs the rows of a file with the transactions already saved, one to one: with one
+      coffee saved, a file with two equal ones has one to add. take(key) returns the id of a
+      saved transaction with that dupKey, as it is now or as its file had it, and won't give
+      it again; or null. use(id): this one has already been paired some other way. */
+  function dupMatcher() {
+    const byKey = new Map(), used = new Set();
+    const add = (key, id) => { if (byKey.has(key)) byKey.get(key).push(id); else byKey.set(key, [id]); };
+    const keyOf = (t) => dupKey(t.date, t.type === 'income' ? t.amount : -t.amount, t.note);
+    // Rows you've edited answer to two keys: they go last, so others don't lose their only match
+    const edited = (t) => !!t.importKey && t.importKey !== keyOf(t);
+    for (const t of state.transactions) if (!edited(t)) add(keyOf(t), t.id);
+    for (const t of state.transactions) if (edited(t)) { add(keyOf(t), t.id); add(t.importKey, t.id); }
+    return {
+      take(key) {
+        const id = (byKey.get(key) || []).find((x) => !used.has(x));
+        if (id === undefined) return null;
+        used.add(id);
+        return id;
+      },
+      use(id) { used.add(id); }
+    };
+  }
+
   return {
     state, init, put, bulkPut, del, bulkDel, saveAll, setMeta, setNote, wipeAll, replaceAll,
     accountBalance, totalBalance, category, account, suggestCategory,
-    dupKey, existingDupKeys,
+    dupKey, dupMatcher, existingDupKeys,
     saveSnapshot, listSnapshots, deleteSnapshot, pruneSnapshots,
     connectionLost,
     set onWrite(fn) { onWrite = fn; },

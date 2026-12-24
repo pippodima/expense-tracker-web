@@ -109,6 +109,55 @@ const backup = (transactions, extra) => ({ app: 'expense-tracker', version: 1,
   await restoring;
   ok('and leaves the row out', a.txs().map((t) => t.id).join() === 't1', a.txs().map((t) => t.id));
 
+  console.log('merging: identical payments');
+  const merged = async (here, theirs, meta = {}, theirMeta = {}) => {
+    const w = await app();
+    const [bank] = w.DB.state.accounts;
+    await w.DB.bulkPut('transactions', here.map((t) => ({ ...t, accountId: bank.id, categoryId: w.DB.state.categories[0].id })));
+    for (const [k, v] of Object.entries(meta)) await w.DB.setMeta(k, v);
+    w.theirs = check(backup(theirs, { meta: theirMeta })).data;
+    w.res = await w.ctx.mergeBackup(w.theirs);
+    return w;
+  };
+  const coffee = (id, extra) => row(id, { note: 'Bar Sport', amount: 1.2, ...extra });
+  let m = await merged([], [coffee('x1', { externalId: 'bank-1' }), coffee('x2', { externalId: 'bank-2' })]);
+  ok('two equal coffees the bank tells apart are two', m.res.added === 2 && m.txs().length === 2, m.res);
+  m = await merged([], [coffee('x1'), coffee('x2'), coffee('x3')]);
+  ok('so are three typed by hand', m.res.added === 3, m.res);
+  const twice = await m.ctx.mergeBackup(m.theirs);
+  ok('merging the same file again adds nothing', twice.added === 0 && twice.skipped === 3 && m.txs().length === 3, twice);
+  m = await merged([coffee('h1', { externalId: 'bank-1' })], [coffee('x2', { externalId: 'bank-2' }), coffee('x1', { externalId: 'bank-1' })]);
+  ok('the one already here is found by its bank id, whatever the order', m.res.added === 1 &&
+    m.txs().map((t) => t.externalId).sort().join() === 'bank-1,bank-2', [m.res, m.txs().map((t) => t.externalId)]);
+  m = await merged([coffee('h1')], [coffee('x1'), coffee('x2')]);
+  ok('one here and two there: one is added', m.res.added === 1 && m.txs().length === 2, m.res);
+  m = await merged([coffee('h1', { note: 'Caffè', importKey: '2026-12-01|-1.20|bar sport' })], [coffee('x1')]);
+  ok('one you renamed here is still the same', m.res.added === 0 && m.txs()[0].note === 'Caffè', m.res);
+  m = await merged([coffee('h1', { externalId: 'bank-1', altIds: ['ntf-9'] })], [coffee('x1', { externalId: 'ntf-9', note: 'SumUp Bar' })]);
+  ok('and so is one you joined with its twin', m.res.added === 0, m.res);
+  m = await merged([coffee('h1')], [coffee('x1'), coffee('x2'), { ...coffee('r'), type: 'income', note: 'Back', refundOf: 'x2' }]);
+  const back = m.txs().find((t) => t.refundOf);
+  ok('a refund follows its own coffee', back && back.refundOf !== 'h1' && m.txs().some((t) => t.id === back.refundOf), back);
+
+  console.log('merging: trips and accounts');
+  const trip = (id, name, from, to) => ({ id, name, emoji: '✈️', from, to, budget: null });
+  const ist = trip('v1', 'Istanbul', '2026-05-01', '2026-05-08'), lis = trip('v2', 'Lisbona', '2026-07-01', '2026-07-05');
+  m = await merged([], [coffee('x1', { tripId: 'v2' })], { trips: [ist] }, { trips: [lis] });
+  ok('a phone that already has a trip gets the others too', m.DB.state.meta.trips.map((t) => t.name).join() === 'Istanbul,Lisbona', m.DB.state.meta.trips);
+  ok('and what was attached to them', m.txs()[0].tripId === 'v2', m.txs()[0]);
+  m = await merged([], [coffee('x1', { tripId: 'v2' }), coffee('x3', { tripId: 'gone', note: 'Taxi' })], { trips: [ist] },
+    { trips: [{ ...ist, id: 'v2', name: ' istanbul' }] });
+  ok('the same trip under another id isn’t doubled', m.DB.state.meta.trips.length === 1 && m.DB.state.meta.trips[0].id === 'v1', m.DB.state.meta.trips);
+  ok('its bookings move to the one here', m.txs().find((t) => t.note === 'Bar Sport').tripId === 'v1', m.txs());
+  ok('a trip nobody has is dropped', !m.txs().find((t) => t.note === 'Taxi').tripId, m.txs());
+  await m.ctx.mergeBackup(m.theirs);
+  ok('again: nothing changes', m.DB.state.meta.trips.length === 1 && m.txs().length === 2);
+  m = await merged([], [], { trips: [ist], tripsDismissed: ['a_b'] }, { trips: [{ ...ist, name: 'Turkey', to: '2026-05-09' }], tripsDismissed: ['c_d'] });
+  ok('the same id: this phone’s version stays', m.DB.state.meta.trips.length === 1 && m.DB.state.meta.trips[0].name === 'Istanbul', m.DB.state.meta.trips);
+  ok('suggestions dismissed on either stay dismissed', m.DB.state.meta.tripsDismissed.join() === 'a_b,c_d', m.DB.state.meta.tripsDismissed);
+  m = await merged([], [], {}, { withdrawalSettings: { mode: 'transfer', toAccountId: 'a1' } });
+  ok('cash withdrawals go to the account as it is called here', m.DB.state.meta.withdrawalSettings.toAccountId === m.acct('Bank').id, m.DB.state.meta.withdrawalSettings);
+
   if (fails) { console.log('\n' + fails + ' failing'); process.exit(1); }
   console.log('\nall checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

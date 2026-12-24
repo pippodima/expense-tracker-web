@@ -114,8 +114,23 @@ async function restoreAll(data, notes) {
   applyLanguage(DB.state.meta.language);
 }
 
-/** Combine a backup into the current data: categories/accounts matched by name,
-    rules deduped, transactions deduped by externalId then date+amount+description. */
+/** Two lists of trips in one. The same trip has the same id, or the same name and dates, and
+    stays as it is here. `remap`: trip id in the backup → trip id here. */
+function mergeTrips(here, theirs) {
+  const list = [...here], remap = new Map();
+  const same = (a, b) => a.from === b.from && a.to === b.to &&
+    String(a.name || '').trim().toLowerCase() === String(b.name || '').trim().toLowerCase();
+  for (const t of theirs) {
+    const hit = list.find((x) => x.id === t.id) || list.find((x) => same(x, t));
+    if (!hit) list.push(t);
+    remap.set(t.id, (hit || t).id);
+  }
+  return { list, remap };
+}
+
+/** Combine a backup into the current data: categories/accounts matched by name, rules
+    deduped, trips joined, and each transaction paired with at most one already here: by
+    externalId, then by date+amount+description. What has no pair is added. */
 async function mergeBackup(data) {
   const catRemap = new Map();
   const acctRemap = new Map();
@@ -175,20 +190,30 @@ async function mergeBackup(data) {
   /* Every merged transaction gets a new id, so a refund's `refundOf` must follow
      its expense: to the expense's new id, or to the row already here when the
      expense was skipped as a duplicate. txRemap is backup id → id on this device. */
-  const byExt = new Map(DB.state.transactions.filter((t) => t.externalId)
-    .map((t) => [t.externalId, t.id]));
-  const byKey = new Map(DB.state.transactions.map((t) =>
-    [DB.dupKey(t.date, t.type === 'income' ? t.amount : -t.amount, t.note), t.id]));
+  const byExt = new Map(DB.state.transactions
+    .flatMap((t) => [t.externalId, ...(t.altIds || [])].filter(Boolean).map((x) => [x, t.id])));
+  const match = DB.dupMatcher();
   const txRemap = new Map();
+  const theirs = data.transactions || [];
+  // The sure pairs first, so a look-alike can't take their place
+  for (const t of theirs) {
+    const id = t.externalId && byExt.get(t.externalId);
+    if (id) { txRemap.set(t.id, id); match.use(id); }
+  }
+  // Before the transactions that belong to them, or an import stopped halfway would leave
+  // them attached to a trip that isn't there
+  const tripsHere = DB.state.meta.trips || [], trips = mergeTrips(tripsHere, (data.meta || {}).trips || []);
+  if (trips.list.length > tripsHere.length) await DB.setMeta('trips', trips.list);
+
   const toAdd = [];
   let added = 0, skipped = 0;
-  for (const t of (data.transactions || [])) {
-    if (t.externalId && byExt.has(t.externalId)) {
+  for (const t of theirs) {
+    if (txRemap.has(t.id)) { skipped++; continue; }
+    if (t.externalId && byExt.has(t.externalId)) {       // twice in the backup itself
       txRemap.set(t.id, byExt.get(t.externalId)); skipped++; continue;
     }
-    const signed = t.type === 'income' ? t.amount : -t.amount;
-    const key = DB.dupKey(t.date, signed, t.note);
-    if (byKey.has(key)) { txRemap.set(t.id, byKey.get(key)); skipped++; continue; }
+    const twin = match.take(DB.dupKey(t.date, t.type === 'income' ? t.amount : -t.amount, t.note));
+    if (twin) { txRemap.set(t.id, twin); skipped++; continue; }
     const id = U.uid();
     txRemap.set(t.id, id);
     toAdd.push({
@@ -198,7 +223,7 @@ async function mergeBackup(data) {
       accountId: acctRemap.get(t.accountId) || t.accountId,
       toAccountId: acctRemap.get(t.toAccountId) || t.toAccountId,
       note: t.note || '', needsReview: t.needsReview,
-      excludeFromBudget: t.excludeFromBudget, tripId: t.tripId,
+      excludeFromBudget: t.excludeFromBudget, tripId: trips.remap.get(t.tripId),
       // Rebuilt field by field, so anything omitted here is dropped on merge:
       // without these a merged trip loses the amounts as they were actually paid.
       origAmount: t.origAmount, origCurrency: t.origCurrency, rate: t.rate,
@@ -207,7 +232,7 @@ async function mergeBackup(data) {
       userEdited: t.userEdited, userFields: t.userFields
     });
     if (t.externalId) byExt.set(t.externalId, id);
-    byKey.set(key, id); added++;
+    added++;
   }
   // A refund whose expense can't be found is merged as plain income, not left
   // pointing at nothing.
@@ -239,9 +264,16 @@ async function mergeBackup(data) {
       keywords: m.budgetSkip.keywords || []
     });
   }
-  for (const k of ['trips', 'tripSettings', 'subscriptions', 'blocks', 'withdrawalSettings',
-    'exportNaming', 'language']) {
+  for (const k of ['tripSettings', 'subscriptions', 'blocks', 'exportNaming', 'language']) {
     if (m[k] && !DB.state.meta[k]) await DB.setMeta(k, m[k]);
+  }
+  if (m.withdrawalSettings && !DB.state.meta.withdrawalSettings) {
+    const cash = { ...m.withdrawalSettings };
+    if (cash.toAccountId) cash.toAccountId = acctRemap.get(cash.toAccountId) || cash.toAccountId;
+    await DB.setMeta('withdrawalSettings', cash);
+  }
+  if (m.tripsDismissed) {
+    await DB.setMeta('tripsDismissed', [...new Set((DB.state.meta.tripsDismissed || []).concat(m.tripsDismissed))]);
   }
   applyLanguage(DB.state.meta.language);
   if (m.bankAccountMap) {

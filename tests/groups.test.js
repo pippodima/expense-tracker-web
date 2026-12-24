@@ -33,6 +33,7 @@ function world(cats, groups, txs) {
     state: { categories: cats, accounts: [], rules: [], presets: [], transactions: txs || [],
       meta: groups ? { categoryGroups: groups } : {} },
     dupKey: (d, s, n) => d + '|' + s.toFixed(2) + '|' + String(n || '').toLowerCase(),
+    dupMatcher: () => ({ take: () => null, use() {} }),
     async put(store, o) {
       if (!o.id) o.id = 'n' + (++seq);
       const list = this.state[store];
@@ -49,7 +50,7 @@ function world(cats, groups, txs) {
     line('const categoryGroups ='), extract('groupById'), line('const groupOf ='),
     extract('hasGroups'), extract('groupSections'),
     src.slice(src.indexOf('const BACKUP_VERSION ='), src.indexOf('/* About this device.')),
-    extract('buildBackupPayload'), 'async ' + extract('mergeBackup'),
+    extract('buildBackupPayload'), extract('mergeTrips'), 'async ' + extract('mergeBackup'),
     'globalThis.api = { hasGroups, groupOf, groupSections, buildBackupPayload, mergeBackup };'
   ].join('\n'), ctx);
   return { api: ctx.api, DB };

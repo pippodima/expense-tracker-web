@@ -63,7 +63,7 @@ const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetW
   'settingsSection', 'settingsGroup', 'openRulesSheet', 'openBackupOptionsSheet', 'reminderSettingsBody',
   'statsPeriodBar', 'statsMonthStepper', 'splitOther', 'txSections', 'renderTransactions',
   'catLimitFor', 'catBudgetStatus', 'budgetSummary', 'planMonthOf', 'plannedMonthsAhead', 'cleanPlanMonth',
-  'savePlanMonth', 'mergePlans', 'budgetedTripsIn', 'openPlanSheet', 'openPlanMonthSheet', 'mergeBackup',
+  'savePlanMonth', 'mergePlans', 'budgetedTripsIn', 'openPlanSheet', 'openPlanMonthSheet', 'mergeBackup', 'mergeTrips',
   'incomeFor', 'savePlanIncome', 'hasPlanFor', 'tripBudgetsByMonth', 'yearPlan', 'yearCompleteMonths',
   'planHeadline', 'yearCard', 'spentInBudget', 'planImportDefaults', 'planMatchCategory', 'planFromTable', 'withImportedPlan',
   'importPlanFile', 'openPlanImportSheet', 'routeImportFile',

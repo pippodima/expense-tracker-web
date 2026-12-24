@@ -251,7 +251,7 @@ const world = (categories, language) => {
   const synonyms = src.slice(src.indexOf('const GRID_SYNONYMS ='), src.indexOf('/** URL-ish form'));
   const backupMeta = src.slice(src.indexOf('const BACKUP_VERSION ='), src.indexOf('/* About this device.'));
   vm.runInContext([roleSrc, backupMeta, block('ensureUncategorized'), block('buildBackupPayload'), block('restoreAll'),
-    block('mergeBackup'), block('catKey'), block('catEmojiFor'), block('planImportCategories'), synonyms,
+    block('mergeTrips'), block('mergeBackup'), block('catKey'), block('catEmojiFor'), block('planImportCategories'), synonyms,
     block('gridMatchCategory'),
     'globalThis.api = { roleCat, builtinRole, tagBuiltinCategories, ensureUncategorized, buildBackupPayload,' +
     ' restoreAll, mergeBackup, planImportCategories, gridMatchCategory };'].join('\n'), ctx);
@@ -311,7 +311,7 @@ const C = (id, name, role) => ({ id, name, icon: '📦', color: 'blue', ...(role
     const payload = { accounts: [], transactions: [{ id: 't', date: '2026-01-02', amount: 3, type: 'expense', categoryId: 'o', note: 'x' }],
       rules: [], presets: [], categories: [C('o', 'Other'), C('u', 'Uncategorized')], meta: { language: 'en' } };
     const w = world([C('b', 'Altro', 'other')], 'it-IT');
-    w.DB.dupKey = () => 'k'; w.DB.existingDupKeys = () => new Set();
+    w.DB.dupKey = () => 'k'; w.DB.dupMatcher = () => ({ take: () => null, use() {} });
     w.DB.state.meta.language = 'it';
     let err = null;
     try { await w.api.mergeBackup(payload); } catch (e) { err = e.message; }
