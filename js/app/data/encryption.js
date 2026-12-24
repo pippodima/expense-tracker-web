@@ -88,9 +88,9 @@ async function exportEncrypted() {
     const how = await U.saveFile(exportName('expense-tracker-encrypted', 'json'),
       enc, 'application/json');
     if (how === 'cancelled') return;
-    await DB.setMeta('lastBackup', Date.now());
-    await DB.setMeta('changesSinceBackup', 0);
-    await DB.setMeta('backupSnoozeUntil', 0);
+    await DB.setNote('lastBackup', Date.now());
+    await DB.setNote('changesSinceBackup', 0);
+    await DB.setNote('backupSnoozeUntil', 0);
     toast(tr('Encrypted backup exported ✓'));
     render();
   } catch (e) {

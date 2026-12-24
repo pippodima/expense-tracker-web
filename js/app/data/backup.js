@@ -15,9 +15,9 @@ async function exportJSON() {
   const how = await U.saveFile(exportName('expense-tracker-backup', 'json'),
     JSON.stringify(buildBackupPayload(), null, 2), 'application/json');
   if (how === 'cancelled') return;
-  await DB.setMeta('lastBackup', Date.now());
-  await DB.setMeta('changesSinceBackup', 0);
-  await DB.setMeta('backupSnoozeUntil', 0);
+  await DB.setNote('lastBackup', Date.now());
+  await DB.setNote('changesSinceBackup', 0);
+  await DB.setNote('backupSnoozeUntil', 0);
   toast(tr('Backup exported ✓'));
   render();
 }
@@ -67,8 +67,9 @@ async function handleBackupText(text) {
         class: 'btn block primary', text: tr('Merge with current data'),
         onclick: async () => {
           api.close();
-          const res = await mergeBackup(data);
-          await repairData();
+          // If it stops halfway, show what went in; merging again adds only the rest
+          const res = await mergeBackup(data).catch((e) => { render(); throw e; });
+          await repairAfterwards();
           focusLatestData();
           openSheet(tr('Backup merged'), (b2, a2) => {
             b2.append(el('div', { class: 'import-summary card', html:
@@ -93,9 +94,7 @@ async function handleBackupText(text) {
           if (!(await confirmSheet(
             tr('Replace ALL data on this device with the backup? Your current data here is lost.'),
             tr('Replace all data'), true))) return;
-          await restoreAll(data);
-          await DB.setMeta('changesSinceBackup', 0);
-          await DB.setMeta('installedAt', Date.now());
+          await restoreAll(data, { changesSinceBackup: 0, installedAt: Date.now() });
           focusLatestData();
           toast(tr('Backup restored')); render();
         }
@@ -105,12 +104,13 @@ async function handleBackupText(text) {
 }
 
 /** Replace everything with a backup or a snapshot. One from before the app had a
-    language, or with none chosen, leaves this device's choice alone. */
-async function restoreAll(data) {
-  const language = DB.state.meta.language;
-  await DB.replaceAll(data);
-  if (!DB.state.meta.language && language) await DB.setMeta('language', language);
-  await repairData();
+    language, or with none chosen, leaves this device's choice alone. `notes`: settings about
+    this device to set in the same step, so there is nothing left that can fail. */
+async function restoreAll(data, notes) {
+  const meta = { ...data.meta, ...notes };
+  if (!meta.language && DB.state.meta.language) meta.language = DB.state.meta.language;
+  await DB.replaceAll({ ...data, meta });
+  await repairAfterwards();
   applyLanguage(DB.state.meta.language);
 }
 
@@ -322,6 +322,12 @@ function pickFile(accept, onText) {
     reader.readAsArrayBuffer(f);
   });
   input.click();
+}
+
+/** repairData() when the data is already in: if the repair can't be saved (a full phone), it
+    is still there to see and to export, and the next launch tries again. */
+async function repairAfterwards() {
+  try { await repairData(); } catch (e) { console.warn('repair not saved', e); }
 }
 
 /** Repair transactions/accounts that got stored in a raw shape — e.g. a bank-sync

@@ -189,6 +189,7 @@ const syncDB = () => {
       if (i >= 0) DB.state.transactions[i] = t; else DB.state.transactions.push(t);
     }),
     setMeta: async (k, v) => { DB.state.meta[k] = v; },
+    setNote: async (k, v) => { DB.state.meta[k] = v; },
     suggestCategory: () => ({ id: 'c1' })
   };
   const ctx = vm.createContext({ ...lang, DB, U: { uid: () => 't' + (++n) }, ui: { stats: {} }, ensureUncategorized: async () => ({ id: 'uc' }),

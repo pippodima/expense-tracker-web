@@ -25,13 +25,14 @@ function bootFailed() {
 }
 
 /** A write that didn't reach the disk (DB.onFail). The sheet that asked for it stays open,
-    because the error also stops its handler. */
+    because the error also stops its handler. An action of several steps may have saved the
+    first ones, so the message only speaks of this one. */
 function saveFailed(e) {
   if (DB.connectionLost(e)) {
-    U.toastAction(tr('The connection to your data was lost. Nothing was changed.'), tr('Reload'),
+    U.toastAction(tr('Not saved: the connection to your data was lost.'), tr('Reload'),
       () => location.reload(), 20000);
   } else {
-    toast(tr('Not saved: this phone may be out of space. Nothing was changed.'), 6000);
+    toast(tr('Not saved: this phone may be out of space.'), 6000);
   }
 }
 
@@ -40,9 +41,7 @@ async function start() {
   applyLanguage();                    // the phone's language, so a new install starts in it
   await DB.init();
   applyLanguage(DB.state.meta.language);
-  // Heal any raw/mis-imported records before first render. If the repair can't be saved
-  // (a full phone), the data is still there to see and to export.
-  try { await repairData(); } catch (e) { console.warn('repair not saved', e); }
+  await repairAfterwards();  // heal any raw/mis-imported records before first render
   focusLatestData();   // don't open onto an empty current month when data is elsewhere
 
   // Autosave: snapshot after changes and whenever the app is backgrounded/closed.

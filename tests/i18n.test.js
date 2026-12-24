@@ -246,7 +246,7 @@ const world = (categories, language) => {
     async replaceAll(d) { Object.assign(DB.state, JSON.parse(JSON.stringify(d))); }
   };
   const U = { uid: () => 'u' + (++n), PALETTE_ORDER: ['blue', 'green'] };
-  const ctx = vm.createContext({ DB, U, tr, trn, console, applyLanguage: (l) => applied.push(l), repairData: async () => {},
+  const ctx = vm.createContext({ DB, U, tr, trn, console, applyLanguage: (l) => applied.push(l), repairAfterwards: async () => {},
     bumpChanges: async () => {}, categoryGroups: () => DB.state.meta.categoryGroups || [] });
   const synonyms = src.slice(src.indexOf('const GRID_SYNONYMS ='), src.indexOf('/** URL-ish form'));
   const backupMeta = src.slice(src.indexOf('const BACKUP_VERSION ='), src.indexOf('/* About this device.'));

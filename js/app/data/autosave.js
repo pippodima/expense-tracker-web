@@ -15,7 +15,7 @@
 const SNAPSHOT_RECENT = 5, SNAPSHOT_DAYS = 7, SNAPSHOT_WEEKS = 4;
 const SNAPSHOT_DEBOUNCE_MS = 15000;
 let snapshotTimer = null;
-let savingHash = null;          // of the snapshot being saved now; the last one's is in meta
+let saving = null;              // { hash, done } of the snapshot being saved now
 let lastFileHash = null;        // what the linked file holds, since this launch
 let fileHandle = null;          // FileSystemFileHandle when a file is linked
 
@@ -79,43 +79,49 @@ function scheduleAutosave() {
   snapshotTimer = setTimeout(() => runAutosave('change'), SNAPSHOT_DEBOUNCE_MS);
 }
 
-/** Write a snapshot (and the linked file) if the data actually changed. */
+/** Save one snapshot. Returns whether it's on the disk. */
+async function takeSnapshot(reason, json, hash) {
+  const now = Date.now(), { transactions, accounts, categories, rules } = DB.state;
+  try {
+    await DB.saveSnapshot({
+      id: 'snap-' + now.toString(36), at: now, reason, hash, size: json.length,
+      counts: { transactions: transactions.length, accounts: accounts.length,
+        categories: categories.length, rules: rules.length },
+      data: json
+    }, { snapshotHash: hash, lastSnapshotAt: now });
+  } catch (e) {
+    console.warn('snapshot failed', e);              // tried again at the next change or close
+    return false;
+  }
+  try {
+    await DB.pruneSnapshots(snapshotsToKeep(await DB.listSnapshots()));
+  } catch (e) { console.warn('old snapshots not removed', e); }
+  return true;
+}
+
+/** Take a snapshot now, and refresh the linked file, unless nothing has changed since the
+    last one. Returns whether the data as it is now has a snapshot. */
 async function runAutosave(reason) {
   clearTimeout(snapshotTimer);
-  if (!DB.state.transactions.length && !DB.state.accounts.length) return;
+  if (!DB.state.transactions.length && !DB.state.accounts.length) return true;
   let json, h;
   try {
     const payload = buildBackupPayload();
     json = JSON.stringify(payload);
     h = backupHash(payload);
-  } catch { return; }
+  } catch { return false; }
 
-  if (autosaveCfg().snapshots && h !== savingHash && h !== DB.state.meta.snapshotHash) {
-    savingHash = h;            // closing the app gets here twice in a row
-    try {
-      await DB.saveSnapshot({
-        id: 'snap-' + Date.now().toString(36),
-        at: Date.now(),
-        reason,
-        hash: h,
-        size: json.length,
-        counts: {
-          transactions: DB.state.transactions.length,
-          accounts: DB.state.accounts.length,
-          categories: DB.state.categories.length,
-          rules: DB.state.rules.length
-        },
-        data: json
-      });
-      await DB.pruneSnapshots(snapshotsToKeep(await DB.listSnapshots()));
-      await DB.setMeta('snapshotHash', h);
-      await DB.setMeta('lastSnapshotAt', Date.now());
-    } catch (e) {
-      console.warn('snapshot failed', e);            // tried again at the next change or close
-    }
-    savingHash = null;
+  let safe = h === DB.state.meta.snapshotHash;
+  // Before a restore it's taken even with automatic snapshots off: the sheet says so
+  if (!safe && (autosaveCfg().snapshots || reason === 'pre-restore')) {
+    // Closing the app gets here twice in a row: the second waits for the first
+    if (!saving || saving.hash !== h) saving = { hash: h, done: takeSnapshot(reason, json, h) };
+    const mine = saving;
+    safe = await mine.done;
+    if (saving === mine) saving = null;
   }
   if (h !== lastFileHash && await writeLinkedFile(json)) lastFileHash = h;
+  return safe;
 }
 
 /* ---- Linked file (File System Access API — desktop Chromium only) ---- */
@@ -129,8 +135,8 @@ async function writeLinkedFile(json) {
     const w = await fileHandle.createWritable();
     await w.write(json);
     await w.close();
-    await DB.setMeta('lastBackup', Date.now());
-    await DB.setMeta('changesSinceBackup', 0);
+    await DB.setNote('lastBackup', Date.now());
+    await DB.setNote('changesSinceBackup', 0);
     return true;
   } catch (e) {
     console.warn('linked-file write failed', e);
@@ -236,7 +242,10 @@ function openSnapshotsSheet() {
                   then: checked.data.transactions.length }) +
                 (checked.dropped ? ' ' + droppedText(checked.dropped) : ''),
               tr('Restore'), true))) return;
-            await runAutosave('pre-restore');     // safety net before overwriting
+            // The safety net before overwriting. Without it, going on is your choice
+            if (!(await runAutosave('pre-restore')) && !(await confirmSheet(
+              tr('A copy of the current data couldn’t be saved. If you go on, what’s on this device now is lost.'),
+              tr('Restore anyway'), true))) return;
             await restoreAll(checked.data);
             focusLatestData();
             api.close();

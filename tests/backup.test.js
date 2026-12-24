@@ -23,7 +23,7 @@ const backup = (transactions, extra) => ({ app: 'expense-tracker', version: 1,
   const { BACKUP_META, LOCAL_META } = require('vm').runInContext('({ BACKUP_META, LOCAL_META })', a.ctx);
 
   console.log('every setting is either in the backup or this device’s');
-  const written = [...new Set([...src.matchAll(/setMeta\('(\w+)'/g)].map((m) => m[1]))];
+  const written = [...new Set([...src.matchAll(/set(?:Meta|Note)\('(\w+)'/g)].map((m) => m[1]))];
   const lost = written.filter((k) => (k in BACKUP_META) === LOCAL_META.includes(k));
   ok('each one is in exactly one list', written.length > 25 && !lost.length, lost);
   a.DB.state.meta.tripsDismissed = ['2026-05-01_2026-05-04'];

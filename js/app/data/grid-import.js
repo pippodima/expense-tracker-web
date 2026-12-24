@@ -632,10 +632,12 @@ function openGridMapping(st, grid, skip, closeWizard) {
         });
         const adopt = made.adopt.map((a) => ({ ...DB.category(a.id), groupId: groupId(a.group) }));
         if (catObjs.length || adopt.length) await DB.bulkPut('categories', [...catObjs, ...adopt]);
+        // From here on they're yours: if a later step fails, trying again must find them
         const newId = new Map(catObjs.map((c) => [catKey(c.name), c.id]));
+        lines.forEach((l) => { if (!l.ownCatId) l.ownCatId = newId.get(catKey(l.ownName)) || null; });
 
         const fresh = gridTransactions(lines, { year: st.year, accountId: st.accountId, mode: st.mode,
-          day: st.day, skip, catFor: (l) => l.target || l.ownCatId || newId.get(catKey(l.ownName)) });
+          day: st.day, skip, catFor: (l) => l.target || l.ownCatId });
         const diff = gridDiff(fresh, DB.state.transactions,
           { year: st.year, types: [...new Set(chosen.map((s) => s.type))], skip, gone: gone() });
         const put = gridLinkRefunds([...diff.add, ...diff.update], DB.state.transactions);
@@ -646,7 +648,7 @@ function openGridMapping(st, grid, skip, closeWizard) {
           await DB.put('accounts', { ...DB.account(st.accountId), startingBalance: grid.startingBalance });
         }
         await bumpChanges(put.length + diff.remove.length || 1);
-        await DB.setMeta('everImported', true);
+        await DB.setNote('everImported', true);
         api.close(); closeWizard();
         toast(st.year + ': ' + [
           tr('{n} added', { n: diff.add.length }),

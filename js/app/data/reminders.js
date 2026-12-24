@@ -12,7 +12,7 @@ function reminderCfg() {
 
 async function bumpChanges(n) {
   if (!n) return;
-  await DB.setMeta('changesSinceBackup', (DB.state.meta.changesSinceBackup || 0) + n);
+  await DB.setNote('changesSinceBackup', (DB.state.meta.changesSinceBackup || 0) + n);
 }
 
 /** Is a backup overdue by the user's time or change-count thresholds? */
@@ -42,7 +42,7 @@ async function maybeRemindBackup() {
   if (document.querySelector('.sheet')) return;
   remindedThisSession = true;
   // Soft-snooze one day so dismissing doesn't re-pop on the next open today.
-  await DB.setMeta('backupSnoozeUntil', Date.now() + 86400000);
+  await DB.setNote('backupSnoozeUntil', Date.now() + 86400000);
   setTimeout(openBackupReminder, 500);
 }
 
@@ -76,7 +76,7 @@ function openBackupReminder() {
       el('button', {
         class: 'btn block', text: tr('Remind me later'),
         onclick: async () => {
-          await DB.setMeta('backupSnoozeUntil', Date.now() + 3 * 86400000);
+          await DB.setNote('backupSnoozeUntil', Date.now() + 3 * 86400000);
           api.close(); toast(tr('Okay — I’ll remind you in 3 days'));
         }
       }),

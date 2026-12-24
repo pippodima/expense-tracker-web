@@ -2554,9 +2554,18 @@ you choose. A file from a newer version is refused. `BACKUP_META` is the one lis
 backup carries, `LOCAL_META` the ones that belong to the device, and a test fails if a new setting
 is in neither. That's how the dismissed trip suggestions turned out to be missing from backups.
 
+**When a step in the middle fails.** Now that a failed save says so, people will press the button
+again, and a second reviewer checked what happens then. Importing a CSV or a yearly sheet again
+used to create the new categories twice; merging two accounts could add a starting balance twice.
+Both now pick up where they stopped. The copy taken before restoring a snapshot could fail in
+silence: the restore now stops and asks. Settings are the exception to "disk first": they are read,
+changed and written back whole, so `DB.setMeta` shows the new value at once and takes it back if the
+write fails. `DB.setNote` is for what the app notes for itself (last backup, changes since): losing
+one never stops, or contradicts, what you asked for.
+
 `tests/app-world.js` now holds what the whole-app tests share: all the real scripts in one context,
 and a fake IndexedDB that can fill up or lose its connection. On it: `storage`, `encryption`,
-`snapshots` and `backup.test.js`. In the app at 375 px, in Italian: 1,500 transactions went out
+`snapshots`, `backup` and `interrupted.test.js`. In the app at 375 px, in Italian: 1,500 transactions went out
 encrypted and came back identical, fifteen relaunches left the old snapshots alone, and a backup
 with two broken rows said so. Still to try on a real iPhone: an encrypted backup of real data.
 Cache `v78`.

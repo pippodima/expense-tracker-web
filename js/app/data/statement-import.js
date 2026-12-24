@@ -37,7 +37,7 @@ async function handleWalletText(text) {
       '{n} repeat notification for a payment already counted (Wallet + bank app) merged into one.',
       '{n} repeat notifications for a payment already counted (Wallet + bank app) merged into one.'));
   }
-  await DB.setMeta('walletImportedAt', Date.now());
+  await DB.setNote('walletImportedAt', Date.now());
   await applyBankSync({ kind: 'bank-sync', title: tr('Wallet payments imported'),
     transactions: rows, summaryNotes: notes, again: () => handleWalletText(text) }, map);
 }
@@ -103,7 +103,7 @@ async function finishNotifyImport(parsed, again) {
       "{n} notification that wasn't a payment skipped (requests, codes, pending, shared group expenses…).",
       "{n} notifications that weren't payments skipped (requests, codes, pending, shared group expenses…)."));
   }
-  await DB.setMeta('walletImportedAt', Date.now());
+  await DB.setNote('walletImportedAt', Date.now());
   const map = Object.assign({}, DB.state.meta.bankAccountMap || {});
   // Wallet apps used to get an account of their own. Rows still there move to the card's
   // account (applyBankSync), once; an account left empty is pointed out.
@@ -225,7 +225,9 @@ function openSourcesSheet(unknown, hints, onDone) {
     body.append(el('button', { class: 'btn block primary', text: tr('Continue'), onclick: async () => {
       if (busy) return;
       busy = true;
-      for (const { key, name, sel } of picks) await placeSource(key, name, sel.value);
+      try {
+        for (const { key, name, sel } of picks) await placeSource(key, name, sel.value);
+      } finally { busy = false; }
       api.close();
       await onDone();
     } }));
@@ -446,7 +448,7 @@ async function applyBankSync(data, map) {
   if (toPut.size) await DB.bulkPut('transactions', [...toPut.values()]);
   if (toDrop.length) await DB.bulkDel('transactions', toDrop);     // their ids live on in altIds
   await bumpChanges(added + updated + merged + folded);
-  await DB.setMeta('everImported', true);       // ticks the setup checklist
+  await DB.setNote('everImported', true);       // ticks the setup checklist
 
   if (data.afterwards) data.afterwards();
 

@@ -90,7 +90,7 @@ function openCategoryPickSheet(currentId, onPick) {
 
 async function rememberCategoryPick(catId) {
   const prev = (DB.state.meta.recentCategories || []).filter((id) => id !== catId);
-  await DB.setMeta('recentCategories', [catId, ...prev].slice(0, 4));
+  await DB.setNote('recentCategories', [catId, ...prev].slice(0, 4));
 }
 
 /** A palette color's name, read out by screen readers. */

@@ -44,11 +44,9 @@ I18N.IT = {
   'The app couldn’t open your data. Nothing has been deleted.':
     'L’app non è riuscita ad aprire i tuoi dati. Non è stato cancellato nulla.',
   'Try again': 'Riprova',
-  'The connection to your data was lost. Nothing was changed.':
-    'Connessione ai dati persa. Non è cambiato nulla.',
+  'Not saved: the connection to your data was lost.': 'Non salvato: connessione ai dati persa.',
   'Reload': 'Ricarica',
-  'Not saved: this phone may be out of space. Nothing was changed.':
-    'Non salvato: il telefono potrebbe essere pieno. Non è cambiato nulla.',
+  'Not saved: this phone may be out of space.': 'Non salvato: il telefono potrebbe essere pieno.',
 
   /* ---- core/icons.js ---- */
   'Icon': 'Icona',
@@ -1044,6 +1042,9 @@ I18N.IT = {
   'Snapshot unreadable': 'Copia illeggibile',
   'Restore the snapshot from {date}? It replaces the current data ({now} transactions) with {then}. A new snapshot of the current state is taken first.':
     'Ripristinare la copia del {date}? Sostituisce i dati attuali (movimenti: {now}) con quelli della copia ({then}). Prima si salva una copia di come sono adesso.',
+  'A copy of the current data couldn’t be saved. If you go on, what’s on this device now is lost.':
+    'Non è stato possibile salvare una copia dei dati attuali. Se vai avanti, quelli che hai adesso su questo dispositivo andranno persi.',
+  'Restore anyway': 'Ripristina lo stesso',
   'Snapshot restored': 'Copia ripristinata',
 
   /* ---- data/encryption.js ---- */

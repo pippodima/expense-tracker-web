@@ -2,7 +2,8 @@
    All data is loaded into DB.state at startup; writes go through put/del.
 
    Disk first, then DB.state: what the app shows is what is saved. A write that fails
-   changes nothing, calls DB.onFail and rejects, so the caller stops there too. */
+   changes nothing, calls DB.onFail and rejects, so the caller stops there too.
+   Settings differ in one point: see setMeta. */
 'use strict';
 
 const DB = (() => {
@@ -129,7 +130,7 @@ const DB = (() => {
       await seed();
     }
     // Baseline for the "it's been N days" backup reminder.
-    if (!state.meta.installedAt) await setMeta('installedAt', Date.now()).catch(() => {});
+    if (!state.meta.installedAt) await setNote('installedAt', Date.now());
     /* Defaults belong in seed() alone, never in a "one-time" block keyed on a meta flag:
        restoring a backup wipes meta, so such a block runs again on the next launch and
        brings back categories and rules the user had deleted. The old `regexRulesSeeded` /
@@ -178,15 +179,45 @@ const DB = (() => {
     notifyWrite();
   }
 
-  async function setMeta(key, value) {
-    await save(['meta'], (on) => on('meta').put({ id: key, value }));
+  const settling = new Map();   // key → { saved, n }: settings on their way to the disk
+
+  async function putMeta(via, key, value) {
+    const s = settling.get(key) || { saved: state.meta[key], n: 0 };
+    settling.set(key, s);
+    s.n++;
     state.meta[key] = value;
+    try {
+      await via(['meta'], (on) => on('meta').put({ id: key, value }));
+      s.saved = value;
+    } catch (e) {
+      // Unless it has been changed again since: then that write has the last word
+      if (state.meta[key] === value) {
+        if (s.saved === undefined) delete state.meta[key]; else state.meta[key] = s.saved;
+      }
+      throw e;
+    } finally {
+      if (!--s.n) settling.delete(key);
+    }
   }
+
+  /** Save a setting. Settings are read, changed and written back whole, so two changes in a
+      row must see each other: the new value is in DB.state at once, and goes back to the
+      saved one if the write fails. */
+  const setMeta = (key, value) => putMeta(save, key, value);
+
+  /** The same for what the app notes down for itself (when the last backup was, how many
+      changes since). Losing one is not worth a message, or stopping what you asked for. */
+  const setNote = (key, value) => putMeta(write, key, value).catch(() => {});
 
   /* ---- Snapshots (local auto-backups, kept out of DB.state) ---- */
 
-  async function saveSnapshot(snap) {
-    await write(['snapshots'], (on) => on('snapshots').put(snap));
+  /** Save a snapshot and, in the same step, the settings in `meta` that say it was taken. */
+  async function saveSnapshot(snap, meta = {}) {
+    await write(['snapshots', 'meta'], (on) => {
+      on('snapshots').put(snap);
+      for (const [id, value] of Object.entries(meta)) on('meta').put({ id, value });
+    });
+    Object.assign(state.meta, meta);
   }
 
   async function listSnapshots() {
@@ -343,7 +374,7 @@ const DB = (() => {
   }
 
   return {
-    state, init, put, bulkPut, del, bulkDel, setMeta, wipeAll, replaceAll,
+    state, init, put, bulkPut, del, bulkDel, setMeta, setNote, wipeAll, replaceAll,
     accountBalance, totalBalance, category, account, suggestCategory,
     dupKey, existingDupKeys,
     saveSnapshot, listSnapshots, deleteSnapshot, pruneSnapshots,

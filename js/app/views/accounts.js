@@ -129,8 +129,10 @@ async function mergeAccounts(fromId, toId) {
   const cents = (n) => Math.round((Number(n) || 0) * 100);
   if (moved.length) await DB.bulkPut('transactions', moved);
   if (inside.length) await deleteTransactions(inside);
-  await DB.put('accounts', { ...to,
-    startingBalance: (cents(to.startingBalance) + cents(from.startingBalance)) / 100 });
+  // Together, so that stopping after this and trying again doesn't add the balance twice
+  await DB.bulkPut('accounts', [
+    { ...to, startingBalance: (cents(to.startingBalance) + cents(from.startingBalance)) / 100 },
+    { ...from, startingBalance: 0 }]);
   await DB.setMeta('bankAccountMap', Object.fromEntries(
     Object.entries(before.map).map(([k, id]) => [k, swap(id)])));
   if (before.cash && before.cash.toAccountId === fromId) {

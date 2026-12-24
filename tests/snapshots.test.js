@@ -100,6 +100,49 @@ const DAY = 86400000;
   ok('still open and restore', a.txs().length === 1 && a.txs()[0].id === 'then', a.txs());
   ok('with a copy of what they replaced', (await a.DB.listSnapshots()).some((s) => s.reason === 'pre-restore' && s.counts.transactions === 0));
 
+  console.log('the copy taken before a restore');
+  const idb4 = fakeIDB();
+  a = await app({ idb: idb4, now: '2026-12-24T09:00:00' });
+  await tx(a, 'one', '2026-12-20');
+  await a.ctx.runAutosave('change');
+  for (const id of ['two', 'three', 'four']) await tx(a, id, '2026-12-21');
+  const openRestore = async () => {
+    a.ctx.openSnapshotsSheet();
+    await new Promise((r) => setTimeout(r, 30));
+    const rows = a.last().body.all('button').filter((b) => b.text === 'Restore');
+    const done = rows[rows.length - 1].on.click();           // the oldest
+    return { done };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  const inApp = () => a.txs().map((t) => t.id).join();
+  let r = await openRestore();
+  idb4.failNext('abort');
+  await a.press(a.last(), 'Restore');
+  await settle();
+  ok('if it can’t be saved, the restore stops and asks', inApp() === 'one,two,three,four' && a.last().open &&
+    /couldn’t be saved/.test(a.last().body.text), [inApp(), a.last().body.text]);
+  if (/couldn’t be saved/.test(a.last().body.text)) await a.press(a.last(), 'Cancel');
+  await r.done;
+  ok('and saying no leaves everything as it was', inApp() === 'one,two,three,four', inApp());
+  await a.DB.setMeta('autosave', { snapshots: false });
+  const were = await count(a);
+  a.setNow('2026-12-24T10:00:00');
+  r = await openRestore();
+  await a.press(a.last(), 'Restore');
+  await r.done;
+  ok('it is taken even with automatic snapshots off, as the sheet says', inApp() === 'one' && await count(a) === were + 1,
+    [inApp(), were, await count(a)]);
+
+  await a.DB.setMeta('autosave', { snapshots: true });
+  await tx(a, 'five', '2026-12-22');
+  const had = await count(a), said = [];
+  a.DB.onFail = (e) => said.push(e.message);
+  idb4.failNext('abort', 99, 1);                             // room for the snapshot and nothing else
+  for (let i = 0; i < 4; i++) { a.setNow('2026-12-24T11:0' + i + ':00'); await a.ctx.runAutosave('hidden'); }
+  idb4.failNext('abort', 0);
+  ok('a snapshot and the note that it was taken are saved together', await count(a) === had + 1 && !said.length,
+    [had, await count(a), said]);
+
   if (fails) { console.log('\n' + fails + ' failing'); process.exit(1); }
   console.log('\nall checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

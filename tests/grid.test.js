@@ -414,7 +414,8 @@ function wizardWorld(seedTxs) {
     },
     async put(store, o) { return DB.bulkPut(store, [o]); },
     async bulkDel(store, ids) { state[store] = state[store].filter((x) => !ids.includes(x.id)); },
-    async setMeta(k, v) { state.meta[k] = v; } };
+    async setMeta(k, v) { state.meta[k] = v; },
+    async setNote(k, v) { state.meta[k] = v; } };
   const log = { toasts: [], shown: [] };
   const ctx = vm.createContext({ ...lang, Date, Math, Number, String, Array, Object, Map, Set, JSON, DB,
     U: Object.assign(Object.create(null), U, { todayISO: () => '2026-04-15', uid: () => 'u' + (++n) }),

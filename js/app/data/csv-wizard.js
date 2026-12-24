@@ -735,35 +735,40 @@ function openImportPreview(rows, st, withDeleted) {
           if (!good.length) return;
           /* Create first, then re-resolve: the withdrawal pass below clears the
              category on rows it turns into transfers, so it has to run after this. */
-          const creating = plan.fresh.filter((f) => toCreate.has(f.key));
+          const creating = plan.fresh.filter((f) => toCreate.has(f.key) && !plan.existing.has(f.key));
           if (creating.length) {
             const objs = creating.map((f) => ({ id: null, name: f.name, icon: f.icon, color: f.color }));
             await DB.bulkPut('categories', objs);        // bulkPut fills in each id
             creating.forEach((f, i) => plan.existing.set(f.key, objs[i].id));
             assignCategories();
           }
+          /* Saved from copies, with ids given here: if a step below fails, the rows on
+             screen are still whole, and importing again writes the same ones. */
+          const put = good.map((g) => {
+            if (!g.id) g.id = U.uid();
+            const t = { ...g };
+            delete t._withdrawal; delete t._rawCat; delete t._catSource;
+            return t;
+          });
           const wcfg = st._wset;
           if (wcfg && wcfg.mode === 'transfer' && wcfg.toAccountId) {
-            good.forEach((g) => {
-              if (!g._withdrawal || g.type !== 'expense') return;
-              if (wcfg.toAccountId === g.accountId) return;   // can't transfer to itself
-              g.type = 'transfer';
-              g.toAccountId = wcfg.toAccountId;
-              g.categoryId = null;
-              delete g.needsReview;
+            put.forEach((t, i) => {
+              if (!good[i]._withdrawal || t.type !== 'expense') return;
+              if (wcfg.toAccountId === t.accountId) return;   // can't transfer to itself
+              t.type = 'transfer';
+              t.toAccountId = wcfg.toAccountId;
+              t.categoryId = null;
+              delete t.needsReview;
             });
             await DB.setMeta('withdrawalSettings',
               { mode: wcfg.mode, toAccountId: wcfg.toAccountId });
           } else if (wcfg) {
             await DB.setMeta('withdrawalSettings', { mode: 'expense' });
           }
-          good.forEach((g) => {
-            delete g._withdrawal; delete g._rawCat; delete g._catSource;
-          });
           if (withDeleted) await forgetDeleted(good.map((g) => 'csv:' + g.importKey));
-          await DB.bulkPut('transactions', good);
+          await DB.bulkPut('transactions', put);
           await bumpChanges(good.length);
-          await DB.setMeta('everImported', true);   // ticks the setup checklist
+          await DB.setNote('everImported', true);   // ticks the setup checklist
           api.close();
           toast(trn(good.length, '{n} transaction imported', '{n} transactions imported'));
           show('transactions');
