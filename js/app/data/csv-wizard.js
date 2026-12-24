@@ -370,7 +370,7 @@ function openMappingSheet(rows, filename) {
         );
         // Map each distinct label to a direction — works for any wording
         const labels = [...new Set(rows.slice(1)
-          .map((r) => Detect.norm(r[st.typeCol]))
+          .map((r) => Detect.directionLabel(r[st.typeCol]))
           .filter((v) => v))].slice(0, 8);
         if (!st.typeMap) st.typeMap = {};
         labels.forEach((v) => {
@@ -513,7 +513,7 @@ function openImportPreview(rows, st, withDeleted) {
     if (st.mode === 'typed') {
       const val = money(r[st.amountCol]);
       if (val != null) {
-        const dir = st.typeMap[Detect.norm(r[st.typeCol])] ||
+        const dir = st.typeMap[Detect.directionLabel(r[st.typeCol])] ||
           Detect.classifyDirection(r[st.typeCol]) || 'expense';
         signed = dir === 'income' ? Math.abs(val) : -Math.abs(val);
       }

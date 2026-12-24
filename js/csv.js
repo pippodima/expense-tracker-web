@@ -43,38 +43,42 @@ const CSV = (() => {
     return { rows, delimiter: delim };
   }
 
+  /** A date as text without the time some banks put after it: "03/07/2026 14:32",
+      "3.7.2026, 9:05:10", "7/3/2026 2:32 PM", "2026-07-03T14:32:00Z". */
+  const withoutTime = (v) => String(v == null ? '' : v).trim().replace(
+    /(?:\s*,\s*|\s+|T)\d{1,2}[:.]\d{2}(?:[:.]\d{2}(?:[.,]\d+)?)?\s*(?:[ap]\.?m\.?)?\s*(?:Z|UTC|GMT)?(?:[+-]\d{2}:?\d{2})?$/i, '');
+
+  /** 'YYYY-MM-DD', or null for a day that doesn't exist. */
+  function isoDay(y, mo, d) {
+    if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(y, mo, 0).getDate() && y >= 1900 && y <= 2100)) return null;
+    return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+
   /**
    * Parse a bank date to 'YYYY-MM-DD'. Supports DD/MM/YYYY (also - and . as
    * separators, 2-digit years) and ISO YYYY-MM-DD. Returns null when invalid.
    */
   function parseDate(s) {
     if (!s) return null;
-    const str = String(s).trim();
+    const str = withoutTime(s);
     let m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) {
       const [, y, mo, d] = m;
-      return valid(+y, +mo, +d);
+      return isoDay(+y, +mo, +d);
     }
     m = str.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
     if (m) {
       let [, d, mo, y] = m;
       let year = +y;
       if (y.length === 2) year += year >= 70 ? 1900 : 2000;
-      return valid(year, +mo, +d);
+      return isoDay(year, +mo, +d);
     }
     return null;
-
-    function valid(y, mo, d) {
-      if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1900 || y > 2100) return null;
-      const dt = new Date(y, mo - 1, d);
-      if (dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
-      return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-    }
   }
 
   /**
    * Parse a bank amount string: "1.234,56", "-1,234.56", "12,34", "€ 12.34",
-   * "(12,34)". Returns a signed Number, or null when not a number.
+   * "(12,34)", "12,34-". Returns a signed Number, or null when not a number.
    */
   function parseAmount(s) {
     if (s == null) return null;
@@ -86,6 +90,7 @@ const CSV = (() => {
     str = str.replace(/[€$£\s]/g, '');
     if (str.startsWith('+')) str = str.slice(1);
     if (str.startsWith('-')) { negative = !negative; str = str.slice(1); }
+    else if (/[-+]$/.test(str)) { if (str.endsWith('-')) negative = !negative; str = str.slice(0, -1); }
     if (!str) return null;
 
     const lastComma = str.lastIndexOf(',');
@@ -103,6 +108,7 @@ const CSV = (() => {
       const parts = str.split('.');
       // "1.234" (3-digit group) reads as Italian thousands; "12.34" as decimal.
       if (parts.length === 2 && parts[1].length === 3 && parts[0].length <= 3) str = parts.join('');
+      else if (parts.length > 2 && parts.slice(1).every((p) => p.length === 3)) str = parts.join('');
       else if (parts.length > 2) str = parts.slice(0, -1).join('') + '.' + parts.at(-1);
     }
     const n = Number(str);
@@ -120,5 +126,5 @@ const CSV = (() => {
     }).join(d)).join('\r\n');
   }
 
-  return { parse, detectDelimiter, parseDate, parseAmount, serialize };
+  return { parse, detectDelimiter, withoutTime, isoDay, parseDate, parseAmount, serialize };
 })();

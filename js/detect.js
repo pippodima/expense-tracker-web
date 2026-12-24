@@ -59,7 +59,7 @@ const Detect = (() => {
   ];
 
   const looksDate = (v) => {
-    const s = String(v == null ? '' : v).trim();
+    const s = CSV.withoutTime(v);
     if (!s) return false;
     return DATE_PATTERNS.some((re) => re.test(s));
   };
@@ -70,7 +70,7 @@ const Detect = (() => {
     if (!s) return false;
     if (!/\d/.test(s)) return false;
     if (/[a-z]{3,}/i.test(s.replace(/eur|usd|gbp|chf/gi, ''))) return false;
-    return /^[-+(]?\s*[€$£]?\s*[\d.,\s]+\s*[€$£]?\s*(eur|usd|gbp|chf)?\s*\)?$/i.test(s);
+    return /^[-+(\u2212]?\s*[€$£]?\s*[\d.,\s]+\s*[€$£]?\s*(eur|usd|gbp|chf)?\s*[-+)\u2212]?$/i.test(s);
   }
 
   const ratio = (rows, col, fn) => {
@@ -173,9 +173,16 @@ const Detect = (() => {
     'accredito', 'avere', 'deposit', 'in', 'paid in', 'refund', 'rimborso', 'ingreso',
     'eingang', 'haben', 'c', '+'];
 
+  /** The label of a direction cell, to compare and to show: norm() would turn both
+      "+" and "-" into nothing. */
+  function directionLabel(value) {
+    const s = String(value == null ? '' : value).trim();
+    return s === '+' ? '+' : /^[-\u2212]$/.test(s) ? '-' : norm(s);
+  }
+
   /** 'expense' | 'income' | null for a single cell value. */
   function classifyDirection(value) {
-    const v = norm(value);
+    const v = directionLabel(value);
     if (!v) return null;
     if (EXPENSE_WORDS.includes(v)) return 'expense';
     if (INCOME_WORDS.includes(v)) return 'income';
@@ -197,7 +204,7 @@ const Detect = (() => {
       const key = Array.isArray(sample[0]) ? i : name;
       const values = sample.map((r) => r[key]).filter((v) => String(v == null ? '' : v).trim());
       if (!values.length) return;
-      const uniq = new Set(values.map((v) => norm(v)));
+      const uniq = new Set(values.map(directionLabel));
       if (uniq.size < 1 || uniq.size > 6) return;          // must be a small label set
       const known = values.filter((v) => classifyDirection(v)).length / values.length;
       if (known < 0.8) return;
@@ -234,7 +241,7 @@ const Detect = (() => {
   function detectDateFormat(values) {
     let iso = 0, dmyOnly = 0, mdyOnly = 0, both = 0, text = 0, n = 0;
     for (const raw of values) {
-      const s = String(raw == null ? '' : raw).trim();
+      const s = CSV.withoutTime(raw);
       if (!s) continue;
       n++;
       if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s)) { iso++; continue; }
@@ -269,40 +276,28 @@ const Detect = (() => {
     nov: 11, dic: 12, dec: 12, dez: 12
   };
 
+  const monthNo = (word) => MONTHS[word.slice(0, 3).toLowerCase()];
+  const yearOf = (y) => (y.length > 2 ? +y : +y + (+y >= 70 ? 1900 : 2000));
+
   function parseDateSmart(value, format) {
-    const s = String(value == null ? '' : value).trim();
+    const s = CSV.withoutTime(value);
     if (!s) return null;
-    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (m) return iso(+m[1], +m[2], +m[3]);
+    let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (m) return CSV.isoDay(+m[1], +m[2], +m[3]);
     m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
     if (m) {
-      let [, a, b, y] = m;
-      let year = +y; if (y.length === 2) year += year >= 70 ? 1900 : 2000;
-      const day = format === 'mdy' ? +b : +a;
-      const mon = format === 'mdy' ? +a : +b;
-      return iso(year, mon, day);
+      const [day, mon] = format === 'mdy' ? [+m[2], +m[1]] : [+m[1], +m[2]];
+      return CSV.isoDay(yearOf(m[3]), mon, day);
     }
     m = s.match(/^(\d{1,2})\s+([a-zà-ú]{3,})\.?\s+(\d{2,4})$/i);
-    if (m) {
-      const mon = MONTHS[m[2].slice(0, 3).toLowerCase()];
-      if (mon) return iso(+m[3] < 100 ? +m[3] + 2000 : +m[3], mon, +m[1]);
-    }
+    if (m && monthNo(m[2])) return CSV.isoDay(yearOf(m[3]), monthNo(m[2]), +m[1]);
     m = s.match(/^([a-zà-ú]{3,})\.?\s+(\d{1,2}),?\s+(\d{2,4})$/i);
-    if (m) {
-      const mon = MONTHS[m[1].slice(0, 3).toLowerCase()];
-      if (mon) return iso(+m[3] < 100 ? +m[3] + 2000 : +m[3], mon, +m[2]);
-    }
-    const t = Date.parse(s);
-    if (!isNaN(t)) {
-      const d = new Date(t);
-      return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
-    }
-    return null;
-
-    function iso(y, mo, d) {
-      if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 1900 && y <= 2100)) return null;
-      return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-    }
+    if (m && monthNo(m[1])) return CSV.isoDay(yearOf(m[3]), monthNo(m[1]), +m[2]);
+    /* The browser's own parser only for a month in words and a full year ("Fri Jul 03 2026").
+       It reads plain numbers as month/day, and makes a date out of "Bar 12". */
+    if (!/\b\d{4}\b/.test(s) || !(s.match(/[a-zà-ú]{3,}/gi) || []).some(monthNo)) return null;
+    const t = new Date(Date.parse(s));
+    return isNaN(t) ? null : CSV.isoDay(t.getFullYear(), t.getMonth() + 1, t.getDate());
   }
 
   /**
@@ -336,6 +331,7 @@ const Detect = (() => {
     s = s.replace(/[€$£]|eur|usd|gbp|chf/gi, '').replace(/\s/g, '');
     if (s.startsWith('+')) s = s.slice(1);
     if (s.startsWith('-')) { neg = !neg; s = s.slice(1); }
+    else if (/[-+]$/.test(s)) { if (s.endsWith('-')) neg = !neg; s = s.slice(0, -1); }
     if (!s) return null;
     s = format === 'us' ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
     const n = Number(s);
@@ -751,7 +747,7 @@ const Detect = (() => {
 
   return {
     detectColumns, detectDateFormat, parseDateSmart, detectAmountFormat, parseAmountSmart,
-    findHeaderRow, findRecordArray, detectDirectionColumn, classifyDirection, looksWithdrawal,
+    findHeaderRow, findRecordArray, detectDirectionColumn, directionLabel, classifyDirection, looksWithdrawal,
     looksDate, looksAmount, headerScore, norm, monthCandidates, monthHeader, detectGrid,
     detectWorkbookGrid, findStartingBalance, detectPlanTable, detectWorkbookPlan
   };

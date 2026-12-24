@@ -18,10 +18,12 @@ const { ROOT, scripts, lang } = require('./app-source');
 /* Just enough DOM for el(), append and select values */
 class Node {
   constructor(tag) { this.tag = tag; this.kids = []; this.on = {}; this.style = {}; this.className = '';
-    this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; }
+    this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
+    if (tag === 'input') this.value = ''; }          // an empty field is '', not undefined
   // As in a browser, append(null) writes the word "null"
   append(...k) { this.kids.push(...k.map((x) => { if (x instanceof Node) return x;
     const n = new Node('#'); n.textContent = String(x); return n; })); }
+  prepend(...k) { this.kids.unshift(...k); }
   appendChild(k) { this.kids.push(k); return k; }
   remove() {} focus() {} setAttribute(k, v) { this[k] = v; } getAttribute(k) { return this[k]; }
   addEventListener(t, f) { this.on[t] = f; }

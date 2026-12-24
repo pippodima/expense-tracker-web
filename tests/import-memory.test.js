@@ -3,6 +3,7 @@
      · the first-time question about an app or a Wallet card;
      · edits and deletions surviving the next import of the same file;
      · merging accounts, and sending two cards to one. */
+const vm = require('vm');
 const { app } = require('./app-world');
 
 let fails = 0;
@@ -202,6 +203,21 @@ const LOG = [PP, REV, REVW, INT, INTW].join('\n');
   toggle(view, false);
   await a.press(view, 'Import 1');
   ok('no category is made for a row left out', a.DB.state.categories.length === cats && a.txs().length === 2, a.DB.state.categories.slice(cats));
+
+  console.log('a CSV with times and signs, from the file to the list');
+  const wizard = async (text) => {
+    a = await app();
+    a.ctx.openMappingSheet(vm.runInContext('CSV', a.ctx).parse(text).rows);
+    await a.press(a.last(), 'Preview');
+    await a.press(a.last(), 'Import');
+    return a.txs().map((t) => [t.date, t.type, t.amount].join(' ')).sort();
+  };
+  let got = await wizard('Data;Descrizione;Importo\n03/07/2026 14:32;Bar;-1,20\n25/07/2026;Taxi;-9,00\n26/07/2026 08:10;Bar;-1,20\n');
+  ok('every row on its own day', got.join() === '2026-07-03 expense 1.2,2026-07-25 expense 9,2026-07-26 expense 1.2', got);
+  got = await wizard('Data;Descrizione;Importo;Segno\n01/12/2026;Bar;1,20;-\n02/12/2026;Stipendio;900,00;+\n03/12/2026;Taxi;9,00;-\n');
+  ok('+ comes in as income, - as an expense', got.join() === '2026-12-01 expense 1.2,2026-12-02 income 900,2026-12-03 expense 9', got);
+  got = await wizard('Data;Descrizione;Importo\n01/12/2026;Bar;1,20-\n02/12/2026;Stipendio;900,00\n');
+  ok('a minus after the amount counts', got.join() === '2026-12-01 expense 1.2,2026-12-02 income 900', got);
 
   console.log('a yearly sheet');
   const G = { year: 2026, types: ['expense'], skip: new Set() };
