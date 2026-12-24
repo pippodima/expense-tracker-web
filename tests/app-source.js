@@ -20,7 +20,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const scripts = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map((m) => m[1]);
+const scripts = [...html.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);
 const files = scripts.filter((s) => s.startsWith('js/app/'));
 if (!files.length) throw new Error('no js/app/ scripts found in index.html');
 

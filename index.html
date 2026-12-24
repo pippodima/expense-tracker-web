@@ -69,56 +69,57 @@
   <!-- Here from the start: a screen reader only reads out what changes in a place it knows -->
   <div id="toast" class="toast" role="status"></div>
 
-  <!-- The language comes first: everything below may call tr() -->
-  <script src="js/i18n.js"></script>
-  <script src="js/i18n-it.js"></script>
-  <script src="js/util.js"></script>
-  <script src="js/db.js"></script>
-  <script src="js/csv.js"></script>
-  <script src="js/detect.js"></script>
-  <script src="js/xlsx.js"></script>
-  <script src="js/wallet.js"></script>
-  <script src="js/notify.js"></script>
-  <script src="js/charts.js"></script>
+  <!-- `defer`: all fetched at once, run in this order. Without it the policy above makes the
+       browser fetch them one by one. The language comes first: everything below may call tr() -->
+  <script defer src="js/i18n.js"></script>
+  <script defer src="js/i18n-it.js"></script>
+  <script defer src="js/util.js"></script>
+  <script defer src="js/db.js"></script>
+  <script defer src="js/csv.js"></script>
+  <script defer src="js/detect.js"></script>
+  <script defer src="js/xlsx.js"></script>
+  <script defer src="js/wallet.js"></script>
+  <script defer src="js/notify.js"></script>
+  <script defer src="js/charts.js"></script>
 
   <!-- The app, one feature per file. Plain scripts sharing one global scope: order only
        matters for boot.js, which must come last. New files go here AND in sw.js. -->
-  <script src="js/app/core/state.js"></script>
-  <script src="js/app/core/navigation.js"></script>
-  <script src="js/app/core/sheets.js"></script>
-  <script src="js/app/core/icons.js"></script>
-  <script src="js/app/core/blocks.js"></script>
-  <script src="js/app/privacy.js"></script>
-  <script src="js/app/onboarding.js"></script>
-  <script src="js/app/budget.js"></script>
-  <script src="js/app/plan.js"></script>
-  <script src="js/app/refunds.js"></script>
-  <script src="js/app/trips.js"></script>
-  <script src="js/app/categories.js"></script>
-  <script src="js/app/groups.js"></script>
-  <script src="js/app/merchants.js"></script>
-  <script src="js/app/subscriptions.js"></script>
-  <script src="js/app/views/dashboard.js"></script>
-  <script src="js/app/views/search.js"></script>
-  <script src="js/app/views/stats.js"></script>
-  <script src="js/app/views/stats-trends.js"></script>
-  <script src="js/app/views/stats-year.js"></script>
-  <script src="js/app/views/stats-calendar.js"></script>
-  <script src="js/app/views/stats-places.js"></script>
-  <script src="js/app/views/transactions.js"></script>
-  <script src="js/app/views/tx-sheet.js"></script>
-  <script src="js/app/views/accounts.js"></script>
-  <script src="js/app/views/settings.js"></script>
-  <script src="js/app/data/reminders.js"></script>
-  <script src="js/app/data/backup-check.js"></script>
-  <script src="js/app/data/autosave.js"></script>
-  <script src="js/app/data/encryption.js"></script>
-  <script src="js/app/data/backup.js"></script>
-  <script src="js/app/data/import-memory.js"></script>
-<script src="js/app/data/statement-import.js"></script>
-  <script src="js/app/data/review.js"></script>
-  <script src="js/app/data/csv-wizard.js"></script>
-  <script src="js/app/data/grid-import.js"></script>
-  <script src="js/app/boot.js"></script>
+  <script defer src="js/app/core/state.js"></script>
+  <script defer src="js/app/core/navigation.js"></script>
+  <script defer src="js/app/core/sheets.js"></script>
+  <script defer src="js/app/core/icons.js"></script>
+  <script defer src="js/app/core/blocks.js"></script>
+  <script defer src="js/app/privacy.js"></script>
+  <script defer src="js/app/onboarding.js"></script>
+  <script defer src="js/app/budget.js"></script>
+  <script defer src="js/app/plan.js"></script>
+  <script defer src="js/app/refunds.js"></script>
+  <script defer src="js/app/trips.js"></script>
+  <script defer src="js/app/categories.js"></script>
+  <script defer src="js/app/groups.js"></script>
+  <script defer src="js/app/merchants.js"></script>
+  <script defer src="js/app/subscriptions.js"></script>
+  <script defer src="js/app/views/dashboard.js"></script>
+  <script defer src="js/app/views/search.js"></script>
+  <script defer src="js/app/views/stats.js"></script>
+  <script defer src="js/app/views/stats-trends.js"></script>
+  <script defer src="js/app/views/stats-year.js"></script>
+  <script defer src="js/app/views/stats-calendar.js"></script>
+  <script defer src="js/app/views/stats-places.js"></script>
+  <script defer src="js/app/views/transactions.js"></script>
+  <script defer src="js/app/views/tx-sheet.js"></script>
+  <script defer src="js/app/views/accounts.js"></script>
+  <script defer src="js/app/views/settings.js"></script>
+  <script defer src="js/app/data/reminders.js"></script>
+  <script defer src="js/app/data/backup-check.js"></script>
+  <script defer src="js/app/data/autosave.js"></script>
+  <script defer src="js/app/data/encryption.js"></script>
+  <script defer src="js/app/data/backup.js"></script>
+  <script defer src="js/app/data/import-memory.js"></script>
+<script defer src="js/app/data/statement-import.js"></script>
+  <script defer src="js/app/data/review.js"></script>
+  <script defer src="js/app/data/csv-wizard.js"></script>
+  <script defer src="js/app/data/grid-import.js"></script>
+  <script defer src="js/app/boot.js"></script>
 </body>
 </html>

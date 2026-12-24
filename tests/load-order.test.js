@@ -31,6 +31,11 @@ const cspAt = page.indexOf('Content-Security-Policy');
 ok('before anything it could apply to', cspAt > 0 && cspAt < page.search(/<(link|script|style|body)\b/), cspAt);
 ok('scripts only from here, never inline', csp['script-src'] === "'self'", csp['script-src']);
 ok('data can’t be sent anywhere', csp['connect-src'] === "'self'" && csp['form-action'] === "'none'" && !/https?:|\*/.test(JSON.stringify(csp)), csp);
+/* After a policy the browser stops looking ahead in the page: plain scripts are fetched one
+   at a time, each waiting for the one before. `defer` asks for all of them at once, and
+   still runs them in order. */
+const waiting = (page.match(/<script\b[^>]*>/g) || []).filter((t) => !/\sdefer\b/.test(t));
+ok('all scripts are fetched together', !waiting.length, waiting.length + ' one at a time');
 const code = page + scripts.map((s) => fs.readFileSync(path.join(ROOT, s), 'utf8')).join('\n');
 const blocked = (code.match(/<script(?![^>]*\bsrc=)[^>]*>|<[a-z][^>]*\son[a-z]+\s*=|\beval\(|new Function\(|javascript:/g) || []);
 ok('and nothing here needs what it forbids', !blocked.length, blocked);

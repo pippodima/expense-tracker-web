@@ -2659,3 +2659,14 @@ languages, with made-up data: every tab, an Excel import, both exports, the keyb
 a server taking 9 seconds a file (the app opens in 3), answering 503, switched off, and publishing a
 new version while an expense was half-written (it stayed; the new version came after closing it).
 Still to try on a real iPhone: VoiceOver on a sheet, enlarging the page, and an update. Cache `v80`.
+
+### Chapter 77 — All the files at once (2026-12-25)
+Version 80 opened slowly online. After a Content-Security-Policy in the page the browser stops looking
+ahead for files to fetch, so the 47 scripts came one at a time, each waiting for the one before: with
+150 ms per file, 7.9 seconds instead of 1.9. It went unnoticed because the local server answers at once;
+the check of the live site, right after publishing, found it.
+
+Every `<script>` in `index.html` now has `defer`: all fetched together, still run in order, before
+`DOMContentLoaded`. The policy stays. `load-order.test.js` fails if a script loses it. When a change
+touches how the page loads, try it with some latency per file, not only against a local server.
+Cache `v81`.

@@ -1,6 +1,6 @@
 /* Service worker: network-first for our own files (so updates always reach the
    device when online), and the saved copy when the network is missing or slow. */
-const CACHE = 'expense-tracker-v80';
+const CACHE = 'expense-tracker-v81';
 const ASSETS = [
   './',
   './index.html',
