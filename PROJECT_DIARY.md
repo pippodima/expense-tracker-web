@@ -2569,3 +2569,45 @@ and a fake IndexedDB that can fill up or lose its connection. On it: `storage`, 
 encrypted and came back identical, fifteen relaunches left the old snapshots alone, and a backup
 with two broken rows said so. Still to try on a real iPhone: an encrypted backup of real data.
 Cache `v78`.
+
+### Chapter 75 — The right numbers (2026-12-24)
+Second of the three phases that follow the December 2026 analysis: cases where the app lost, doubled
+or changed money without saying so.
+
+**Deleting an account leaves the others alone.** It took away the transfers too, and with them the
+money those had moved: the other accounts' balances jumped. That amount now goes into their starting
+balance, in the same write (`DB.saveAll`: several stores and settings, all or nothing), and there's
+an Undo.
+
+**Two equal payments are two payments.** Two coffees on the same day, same price, were one when
+merging a backup or importing a CSV. `DB.dupMatcher()` pairs a file's rows with the saved ones one
+to one, so the second coffee comes in and importing the same file again still adds nothing. The CSV
+preview has a switch for those rows. Merging a backup also joins the trips of the two phones, instead
+of ignoring the second phone's when the first had any.
+
+**Dates with a time.** `03/07/2026 14:32` fell through to the browser's own parser, which reads it as
+March 7. The time is now cut before anything looks at the date, and the browser's parser is asked only
+about months written in words. February 31 is refused. Also read: amounts with the minus at the end.
+
+**A foreign amount you didn't touch stays as it is.** Changing the note of a hotel the bank had
+converted at its own rate recalculated it at the trip's, and with no trip on that day the original
+amount was lost. `moneyFields` recalculates only when the amount or its currency changed.
+
+**Sheets that follow your edits.** A day, category, place, subscription, search or trip sheet kept
+the rows it opened with: edit one from it, open it again, and the old amount was back in the form,
+ready to be saved. Each now sets `api.refresh`, and `render()` calls it on every open sheet. The
+transaction sheet always starts from the saved row and writes only the fields you changed. `U.oneTap`
+ignores a second tap while the first is still saving; a closing sheet takes no more taps; a question
+swiped away counts as no.
+
+**Trips.** Deleting one frees the bookings attached to it, and has an Undo. The total across trips
+counts an expense once even when two trips share the day. `repairData()` clears what older versions
+left tied to trips that are gone.
+
+**A new day.** An installed app sleeps for days: Home used to notice only a new month, and showed
+yesterday's allowance in the morning. Filtering by account also shows the transfers coming in.
+
+New suites: `accounts`, `detect`, `tx-sheet` and `day-change.test.js`. In the app at 375 px, in
+Italian, with made-up data: the main case of each section was tried and survived a relaunch, with a
+clean console (the category and subscription sheets only in the tests). These fixes don't repair numbers that were already wrong. Still to try on a real
+iPhone: an edit made from a day's sheet, and Home the next morning. Cache `v79`.
