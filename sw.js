@@ -1,6 +1,6 @@
 /* Service worker: network-first for our own files (so updates always reach the
    device when online), and the saved copy when the network is missing or slow. */
-const CACHE = 'expense-tracker-v79';
+const CACHE = 'expense-tracker-v80';
 const ASSETS = [
   './',
   './index.html',
@@ -110,9 +110,8 @@ async function answer(request, fresh) {
   const late = new Promise((done) =>
     setTimeout(done, Date.now() < slowUntil ? 0 : NETWORK_WAIT_MS, null));
   const res = await Promise.race([fresh, late]).catch(() => saved);
-  if (res) return res;
-  slowUntil = Date.now() + SLOW_FOR_MS;
-  return saved;
+  if (!res) slowUntil = Date.now() + SLOW_FOR_MS;
+  return res && res.ok ? res : saved;            // an error page (the site is down) isn't the app
 }
 
 async function savedCopy(request) {

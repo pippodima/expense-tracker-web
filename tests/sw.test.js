@@ -108,6 +108,10 @@ function worker(files = {}) {
   got = await w.get('js/db.js'); w.asked[4].arrive('Not found', 404); await settle();
   ok('an error page isn’t kept', await w.saved('js/db.js') === 'old', await w.saved('js/db.js'));
 
+  ok('and isn’t shown either: the site is down, the app opens', got.text === 'old', got.text);
+  got = await w.get('js/none.js'); w.asked[5].arrive('Not found', 404); await settle();
+  ok('unless there’s nothing else', got.text === 'Not found', got.text);
+
   console.log('moving to a new version');
   /** An app whose worker can be replaced. `first`: nothing had been installed before. */
   const running = async (first) => {

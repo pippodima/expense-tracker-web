@@ -2619,3 +2619,43 @@ New suites: `accounts`, `detect`, `tx-sheet` and `day-change.test.js`. In the ap
 Italian, with made-up data: the main case of each section was tried and survived a relaunch, with a
 clean console (the category and subscription sheets only in the tests). These fixes don't repair numbers that were already wrong. Still to try on a real
 iPhone: an edit made from a day's sheet, and Home the next morning. Cache `v79`.
+
+### Chapter 76 — The finishing touches (2026-12-25)
+Last of the three phases that follow the December 2026 analysis: nothing here was losing money, but
+each of these got in the way.
+
+**Updates wait for you.** A new version used to reload the page the moment it was ready, with whatever
+you were typing. `whenIdle()` now waits until no sheet is open, no Undo is on screen, no field has the
+focus and nothing has been written for two seconds. The very first installation no longer reloads.
+An app that can't start still looks for an update: it may be the cure.
+
+**A slow network counts as none.** The service worker still asks the network first, but after three
+seconds it shows the saved copy, and keeps the late answer for next time. The files after the first
+don't wait again. A site that answers with an error page counts as down. A new version is installed
+from the network, never from the browser's own old copies.
+
+**The page runs its own files and nothing else.** A Content-Security-Policy in `index.html` forbids
+inline scripts, scripts from elsewhere and sending data to any other address. `load-order.test.js`
+fails if some code needs what the policy forbids.
+
+**Screen readers and keyboards.** A sheet is a dialog named by its title. What's under it is `inert`,
+Esc closes the one in front, and the focus goes back to the button that opened it (never into a field:
+the keyboard would jump up). Fields are tied to the label above them by `el()` itself. Messages are
+read out. The page can be enlarged, and the small gray text is darker in light mode and lighter in
+dark. Closing the password question with Close now counts as an answer too.
+
+**Trips.** Looking for unfamiliar places compared every expense with every other: 7 seconds with
+10,000 of them. One pass that remembers when each place was last seen takes 24 ms, and gave the same
+answer on 800 made-up histories.
+
+**English dates.** In English the months and weekdays were still Italian. `U.locale()` decides, for
+dates only: amounts stay `1.234,56 €` in both.
+
+**CSV.** Exports start with the mark that makes Excel read the accents. The app's own CSV, read back,
+used to turn transfers into expenses: they stay out, and the summary says how many.
+
+New suites: `sw` and `trip-detect.test.js`. Tried in a clean browser at 375 px, light and dark, in both
+languages, with made-up data: every tab, an Excel import, both exports, the keyboard, touch; then with
+a server taking 9 seconds a file (the app opens in 3), answering 503, switched off, and publishing a
+new version while an expense was half-written (it stayed; the new version came after closing it).
+Still to try on a real iPhone: VoiceOver on a sheet, enlarging the page, and an update. Cache `v80`.
