@@ -205,130 +205,135 @@ function openCategoryDetail(cat, range, rangeLabel) {
   const r = range || periodRange();
   const label = rangeLabel || periodLabel();
   const catId = cat ? cat.id : null;
-  const txs = ledger();                 // net of linked refunds
-  const all = txs.filter((t) => t.categoryId === catId && inRange(t, r));
-  const expenses = all.filter((t) => t.type === 'expense');
-  const spent = expenses.reduce((s, t) => s + t.amount, 0);
-  const income = all.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-  const monthExp = txs
-    .filter((t) => t.type === 'expense' && inRange(t, r))
-    .reduce((s, t) => s + t.amount, 0);
-  const pct = monthExp > 0 ? Math.round((spent / monthExp) * 100) : 0;
-  const avg = expenses.length ? spent / expenses.length : 0;
-  const biggest = expenses.reduce((mx, t) => (!mx || t.amount > mx.amount ? t : mx), null);
   let sort = 'date';
+  const openPlaces = new Set();
 
   openSheet((cat ? cat.icon + ' ' + cat.name : tr('Uncategorized')), (body, api) => {
-    body.append(el('div', { class: 'cat-detail-head' }, [
-      el('div', { class: 'cat-detail-total' + (spent === 0 && income > 0 ? ' pos' : ''),
-        text: fmtEUR(spent > 0 || income === 0 ? spent : income) }),
-      el('div', { class: 'muted', text:
-        label + ' · ' + trn(all.length, '{n} transaction', '{n} transactions') +
-        (pct ? ' · ' + tr('{pct}% of spending', { pct }) : '') })
-    ]));
-
-    // Per-category limit, if one is set for this category
-    const cb = catId ? catBudgetStatus(catId, r) : null;
-    if (cb) {
-      body.append(el('div', { class: 'catbudget' }, [
-        el('div', { class: 'budget-line' }, [
-          el('span', { text: tr('Monthly limit') }),
-          el('span', { class: cb.over ? 'neg' : 'pos',
-            text: fmtEUR(cb.spent) + ' / ' + fmtEUR(cb.limit) })
-        ]),
-        meter(cb.spent, cb.limit),
-        el('div', { class: 'muted', style: 'margin-top:6px', text: cb.over
-          ? tr('{amount} over the limit', { amount: fmtEUR(-cb.remaining) })
-          : tr('{amount} left this month', { amount: fmtEUR(cb.remaining) }) })
+    api.refresh = () => {
+      const txs = ledger();                 // net of linked refunds
+      const all = txs.filter((t) => t.categoryId === catId && inRange(t, r));
+      const expenses = all.filter((t) => t.type === 'expense');
+      const spent = expenses.reduce((s, t) => s + t.amount, 0);
+      const income = all.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+      const monthExp = txs
+        .filter((t) => t.type === 'expense' && inRange(t, r))
+        .reduce((s, t) => s + t.amount, 0);
+      const pct = monthExp > 0 ? Math.round((spent / monthExp) * 100) : 0;
+      const avg = expenses.length ? spent / expenses.length : 0;
+      const biggest = expenses.reduce((mx, t) => (!mx || t.amount > mx.amount ? t : mx), null);
+      body.innerHTML = '';
+      body.append(el('div', { class: 'cat-detail-head' }, [
+        el('div', { class: 'cat-detail-total' + (spent === 0 && income > 0 ? ' pos' : ''),
+          text: fmtEUR(spent > 0 || income === 0 ? spent : income) }),
+        el('div', { class: 'muted', text:
+          label + ' · ' + trn(all.length, '{n} transaction', '{n} transactions') +
+          (pct ? ' · ' + tr('{pct}% of spending', { pct }) : '') })
       ]));
-    }
 
-    if (all.length > 1 && biggest) {
-      body.append(el('div', { class: 'cat-detail-stats' }, [
-        el('div', { class: 'tile' }, [
-          el('div', { class: 't-label', text: tr('Average') }),
-          el('div', { class: 't-value', style: 'font-size:1.1rem', text: fmtEUR(avg) })
-        ]),
-        // Biggest is tappable — jumps to that specific transaction.
-        el('button', { class: 'tile tile-btn', onclick: () => openTxSheet(biggest) }, [
-          el('div', { class: 't-label', text: tr('Biggest ›') }),
-          el('div', { class: 't-value', style: 'font-size:1.1rem', text: fmtEUR(biggest.amount) })
-        ])
-      ]));
-    }
-
-    const seg = el('div', { class: 'seg seg-4', style: 'margin:14px 0 10px' });
-    const bDate = el('button', { text: tr('Date') });
-    const bAmt = el('button', { text: tr('Amount') });
-    const bPlace = el('button', { text: tr('By place') });
-    const listWrap = el('div');
-    const syncSeg = () => {
-      bDate.className = sort === 'date' ? 'active' : '';
-      bAmt.className = sort === 'amount' ? 'active' : '';
-      bPlace.className = sort === 'place' ? 'active' : '';
-    };
-
-    const txRowEl = (t) => {
-      const acct = DB.account(t.accountId);
-      return el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
-        el('div', { class: 'cat-tx-main' }, [
-          el('div', { class: 'cat-tx-note', text: t.note || (cat ? cat.name : tr('Transaction')) }),
-          el('div', { class: 'cat-tx-sub', text: txWhen(t) + (acct ? ' · ' + acct.name : '') }),
-          refundTag(t)
-        ]),
-        // The amount as charged; the totals above are net of refunds
-        el('div', { class: 'cat-tx-amt' + (t.type === 'income' ? ' pos' : ''),
-          text: (t.type === 'income' ? '+ ' : '− ') + fmtEUR(rawTx(t).amount) })
-      ]);
-    };
-
-    const drawList = () => {
-      listWrap.innerHTML = '';
-      if (sort === 'place') {
-        const groups = groupByMerchant(all);
-        groups.forEach((g) => {
-          const sub = el('div', { class: 'place-sub' });
-          let open = false;
-          const row = el('button', { class: 'place-row', onclick: () => {
-            open = !open;
-            sub.classList.toggle('show', open);
-            row.querySelector('.place-chev').textContent = open ? '⌄' : '›';
-          } }, [
-            el('div', { class: 'place-main' }, [
-              el('div', { class: 'place-name', text: g.label }),
-              el('div', { class: 'place-count', text:
-                trn(g.count, '{n} transaction', '{n} transactions') })
-            ]),
-            el('div', { class: 'place-total', text: fmtEUR(Math.abs(g.total)) }),
-            el('span', { class: 'place-chev', text: '›' })
-          ]);
-          g.txs.forEach((t) => sub.append(txRowEl(t)));
-          listWrap.append(el('div', { class: 'place-group' }, [row, sub]));
-        });
-        return;
+      // Per-category limit, if one is set for this category
+      const cb = catId ? catBudgetStatus(catId, r) : null;
+      if (cb) {
+        body.append(el('div', { class: 'catbudget' }, [
+          el('div', { class: 'budget-line' }, [
+            el('span', { text: tr('Monthly limit') }),
+            el('span', { class: cb.over ? 'neg' : 'pos',
+              text: fmtEUR(cb.spent) + ' / ' + fmtEUR(cb.limit) })
+          ]),
+          meter(cb.spent, cb.limit),
+          el('div', { class: 'muted', style: 'margin-top:6px', text: cb.over
+            ? tr('{amount} over the limit', { amount: fmtEUR(-cb.remaining) })
+            : tr('{amount} left this month', { amount: fmtEUR(cb.remaining) }) })
+        ]));
       }
-      const sorted = [...all].sort(sort === 'amount'
-        ? (a, b) => b.amount - a.amount
-        : (a, b) => b.date.localeCompare(a.date));
-      sorted.forEach((t) => listWrap.append(txRowEl(t)));
-    };
 
-    bDate.addEventListener('click', () => { sort = 'date'; syncSeg(); drawList(); });
-    bAmt.addEventListener('click', () => { sort = 'amount'; syncSeg(); drawList(); });
-    bPlace.addEventListener('click', () => { sort = 'place'; syncSeg(); drawList(); });
-    syncSeg(); seg.append(bDate, bAmt, bPlace);
-    body.append(seg, listWrap);
-    drawList();
-
-    body.append(el('button', {
-      class: 'btn block ghost', style: 'margin-top:14px', text: tr('Open in Activity ›'),
-      onclick: () => {
-        api.close();
-        ui.tx.q = ''; ui.tx.accountId = ''; ui.tx.categoryId = catId || '';
-        ui.tx.from = r.from; ui.tx.to = r.to; ui.tx.limit = 100;
-        show('transactions');
+      if (all.length > 1 && biggest) {
+        body.append(el('div', { class: 'cat-detail-stats' }, [
+          el('div', { class: 'tile' }, [
+            el('div', { class: 't-label', text: tr('Average') }),
+            el('div', { class: 't-value', style: 'font-size:1.1rem', text: fmtEUR(avg) })
+          ]),
+          // Biggest is tappable — jumps to that specific transaction.
+          el('button', { class: 'tile tile-btn', onclick: () => openTxSheet(biggest) }, [
+            el('div', { class: 't-label', text: tr('Biggest ›') }),
+            el('div', { class: 't-value', style: 'font-size:1.1rem', text: fmtEUR(biggest.amount) })
+          ])
+        ]));
       }
-    }));
+
+      const seg = el('div', { class: 'seg seg-4', style: 'margin:14px 0 10px' });
+      const bDate = el('button', { text: tr('Date') });
+      const bAmt = el('button', { text: tr('Amount') });
+      const bPlace = el('button', { text: tr('By place') });
+      const listWrap = el('div');
+      const syncSeg = () => {
+        bDate.className = sort === 'date' ? 'active' : '';
+        bAmt.className = sort === 'amount' ? 'active' : '';
+        bPlace.className = sort === 'place' ? 'active' : '';
+      };
+
+      const txRowEl = (t) => {
+        const acct = DB.account(t.accountId);
+        return el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
+          el('div', { class: 'cat-tx-main' }, [
+            el('div', { class: 'cat-tx-note', text: t.note || (cat ? cat.name : tr('Transaction')) }),
+            el('div', { class: 'cat-tx-sub', text: txWhen(t) + (acct ? ' · ' + acct.name : '') }),
+            refundTag(t)
+          ]),
+          // The amount as charged; the totals above are net of refunds
+          el('div', { class: 'cat-tx-amt' + (t.type === 'income' ? ' pos' : ''),
+            text: (t.type === 'income' ? '+ ' : '− ') + fmtEUR(rawTx(t).amount) })
+        ]);
+      };
+
+      const drawList = () => {
+        listWrap.innerHTML = '';
+        if (sort === 'place') {
+          const groups = groupByMerchant(all);
+          groups.forEach((g) => {
+            const sub = el('div', { class: 'place-sub' });
+            let open = false;
+            const row = el('button', { class: 'place-row', onclick: () => {
+              open = !open;
+              sub.classList.toggle('show', open);
+              row.querySelector('.place-chev').textContent = open ? '⌄' : '›';
+            } }, [
+              el('div', { class: 'place-main' }, [
+                el('div', { class: 'place-name', text: g.label }),
+                el('div', { class: 'place-count', text:
+                  trn(g.count, '{n} transaction', '{n} transactions') })
+              ]),
+              el('div', { class: 'place-total', text: fmtEUR(Math.abs(g.total)) }),
+              el('span', { class: 'place-chev', text: '›' })
+            ]);
+            g.txs.forEach((t) => sub.append(txRowEl(t)));
+            listWrap.append(el('div', { class: 'place-group' }, [row, sub]));
+          });
+          return;
+        }
+        const sorted = [...all].sort(sort === 'amount'
+          ? (a, b) => b.amount - a.amount
+          : (a, b) => b.date.localeCompare(a.date));
+        sorted.forEach((t) => listWrap.append(txRowEl(t)));
+      };
+
+      bDate.addEventListener('click', () => { sort = 'date'; syncSeg(); drawList(); });
+      bAmt.addEventListener('click', () => { sort = 'amount'; syncSeg(); drawList(); });
+      bPlace.addEventListener('click', () => { sort = 'place'; syncSeg(); drawList(); });
+      syncSeg(); seg.append(bDate, bAmt, bPlace);
+      body.append(seg, listWrap);
+      drawList();
+
+      body.append(el('button', {
+        class: 'btn block ghost', style: 'margin-top:14px', text: tr('Open in Activity ›'),
+        onclick: () => {
+          api.close();
+          ui.tx.q = ''; ui.tx.accountId = ''; ui.tx.categoryId = catId || '';
+          ui.tx.from = r.from; ui.tx.to = r.to; ui.tx.limit = 100;
+          show('transactions');
+        }
+      }));
+    };
+    api.refresh();
   }, { tall: true });
 }
 

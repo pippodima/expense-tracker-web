@@ -36,10 +36,27 @@ function moneyFields(existing, typed) {
     : { amount: cents(value), origAmount: undefined, origCurrency: undefined, rate: undefined };
 }
 
+/** `now` with what changed from `before` to `after`, field by field. */
+function withChanges(now, before, after) {
+  const out = { ...now };
+  for (const k of new Set(Object.keys(before).concat(Object.keys(after)))) {
+    if (after[k] === before[k]) continue;
+    if (after[k] === undefined) delete out[k]; else out[k] = after[k];
+  }
+  return out;
+}
+
 /** `preset` prefills a new transaction (Record a refund uses it). */
 function openTxSheet(existing, preset) {
   if (DB.state.accounts.length === 0) return toast(tr('Create an account first'));
-  existing = rawTx(existing);   // stats hand over ledger() copies; edit the stored row
+  /* Always the stored row: stats hand over ledger() copies, and a list can be a step behind.
+     `stored` also tells, at the end, what a sheet opened over this one has done to it. */
+  const stored = () => DB.state.transactions.find((t) => t.id === existing.id);
+  const gone = () => toast(tr('This transaction was deleted'));
+  if (existing) {
+    existing = stored() || null;
+    if (!existing) return gone();
+  }
   const draft = existing ? { ...existing } : Object.assign({
     id: null, type: 'expense', amount: 0, date: U.todayISO(),
     categoryId: '', accountId: DB.state.accounts[0].id, note: ''
@@ -229,7 +246,7 @@ function openTxSheet(existing, preset) {
 
     const save = el('button', {
       class: 'btn block primary', text: existing ? tr('Save changes') : tr('Add transaction'),
-      onclick: async () => {
+      onclick: U.oneTap(async () => {
         const val = CSV.parseAmount(amount.value);
         if (val == null || val <= 0) return toast(tr('Enter an amount'));
         if (!draft.accountId) return toast(tr('Pick an account'));
@@ -265,16 +282,22 @@ function openTxSheet(existing, preset) {
         } else {
           delete draft.refundOf;
         }
-        // What you changed on an imported row stays yours on every later import
-        markEdits(existing, draft);
-        await DB.put('transactions', draft);
+        let next = draft;
+        if (existing) {
+          const row = stored();
+          if (!row) { api.close(); return gone(); }
+          if (row !== existing) next = withChanges(row, existing, draft);
+          // What you changed on an imported row stays yours on every later import
+          markEdits(row, next);
+        }
+        await DB.put('transactions', next);
         if (draft.categoryId) await rememberCategoryPick(draft.categoryId);
         await bumpChanges(1);
         api.close();
         toast(existing ? tr('Saved') : linkedTo ? tr('Refund of {amount} linked', { amount: fmtEUR(draft.amount) })
           : tr('Added {amount}', { amount: fmtEUR(draft.amount) }));
         render();
-      }
+      })
     });
 
     const acctLabel = el('label', { text: tr('Account') });
@@ -408,23 +431,24 @@ function openTxSheet(existing, preset) {
       const freq = frequentTransactions(5);
       if (freq.length) {
         const chips = el('div', { class: 'chips scroll' });
+        const repeat = U.oneTap(async (tx) => {
+          const copy = {
+            id: null, type: 'expense', amount: tx.amount, date: U.todayISO(),
+            categoryId: tx.categoryId, accountId: tx.accountId, note: tx.note
+          };
+          await DB.put('transactions', copy);
+          await bumpChanges(1);
+          api.close();
+          toastUndo(tr('Added {amount}', { amount: fmtEUR(copy.amount) }), async () => {
+            await DB.del('transactions', copy.id);
+            await bumpChanges(1);
+            render();
+          });
+          render();
+        });
         freq.forEach(({ tx, count }) => {
           const c = DB.category(tx.categoryId);
-          chips.append(el('button', { class: 'chip repeat-chip', onclick: async () => {
-            const copy = {
-              id: null, type: 'expense', amount: tx.amount, date: U.todayISO(),
-              categoryId: tx.categoryId, accountId: tx.accountId, note: tx.note
-            };
-            await DB.put('transactions', copy);
-            await bumpChanges(1);
-            api.close();
-            toastUndo(tr('Added {amount}', { amount: fmtEUR(copy.amount) }), async () => {
-              await DB.del('transactions', copy.id);
-              await bumpChanges(1);
-              render();
-            });
-            render();
-          } }, [
+          chips.append(el('button', { class: 'chip repeat-chip', onclick: () => repeat(tx) }, [
             el('span', { text: c ? c.icon : '•' }),
             // A note-less charge still deserves a name: fall back to its category
             el('span', { text: (tx.note || (c ? c.name : '')).slice(0, 14) }),
@@ -457,9 +481,10 @@ function openTxSheet(existing, preset) {
         el('div', { class: 'spacer' }),
         el('button', {
           class: 'btn block danger', text: tr('Delete transaction'),
-          onclick: async () => {
-            const snapshot = { ...existing };
-            await deleteTransactions([existing]);
+          onclick: U.oneTap(async () => {
+            const snapshot = stored();
+            if (!snapshot) { api.close(); return gone(); }
+            await deleteTransactions([snapshot]);
             await bumpChanges(1);
             api.close();
             toastUndo(tr('Deleted'), async () => {
@@ -468,7 +493,7 @@ function openTxSheet(existing, preset) {
               render();
             });
             render();
-          }
+          })
         })
       );
     } else {

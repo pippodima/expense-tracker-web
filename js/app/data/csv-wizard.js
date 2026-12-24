@@ -749,7 +749,7 @@ function openImportPreview(rows, st, withDeleted) {
     drawPreview();
     body.append(previewWrap);
 
-    const go = el('button', { class: 'btn block primary', onclick: async () => {
+    const go = el('button', { class: 'btn block primary', onclick: U.oneTap(async () => {
       const list = taken();
       if (!list.length) return;
       /* Create first, then re-resolve: the withdrawal pass below clears the
@@ -792,7 +792,7 @@ function openImportPreview(rows, st, withDeleted) {
       api.close();
       toast(trn(list.length, '{n} transaction imported', '{n} transactions imported'));
       show('transactions');
-    } });
+    }) });
     const syncGo = () => {
       const n = taken().length;
       go.textContent = n ? trn(n, 'Import {n} transaction', 'Import {n} transactions') : tr('Nothing to import');

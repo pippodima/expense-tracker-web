@@ -3,7 +3,7 @@
 
 /* ---- Global search: everything, from anywhere ---- */
 function openGlobalSearch() {
-  openSheet(tr('Search'), (body) => {
+  openSheet(tr('Search'), (body, api) => {
     const input = el('input', { class: 'searchbox', type: 'search', autocomplete: 'off',
       placeholder: tr('Note, place, category, account or amount…') });
     const results = el('div');
@@ -92,6 +92,7 @@ function openGlobalSearch() {
     input.addEventListener('input', () => {
       clearTimeout(deb); deb = setTimeout(draw, 130);
     });
+    api.refresh = draw;
     draw();
     setTimeout(() => input.focus(), 320);
   }, { tall: true });

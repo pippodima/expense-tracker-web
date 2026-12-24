@@ -61,10 +61,12 @@ async function app({ idb, now } = {}) {
   const sheets = [];
   ctx.openSheet = (title, build) => {
     const body = new Node('div'), s = { title, body, open: true };
-    const api = { body, close() { s.open = false; }, setTitle() {}, setFooter(n) { s.footer = n; } };
+    const api = { body, close() { s.open = false; openSheets.delete(api); }, setTitle(t) { s.title = t; }, setFooter(n) { s.footer = n; } };
+    openSheets.add(api);
     sheets.push(s); build(body, api); return api;
   };
-  ctx.render = () => {}; ctx.show = () => {};
+  const openSheets = vm.runInContext('openSheets', ctx);
+  ctx.render = () => ctx.refreshSheets(); ctx.show = () => {};       // the tabs aren't drawn, open sheets are
   ctx.toastUndo = undefined;
   const DB = vm.runInContext('DB', ctx);
   await DB.init();

@@ -65,14 +65,14 @@ function openAccountSheet(existing) {
       el('div', { class: 'field' }, [el('label', { text: tr('Starting balance (€)') }), start]),
       el('button', {
         class: 'btn block primary', text: existing ? tr('Save changes') : tr('Add account'),
-        onclick: async () => {
+        onclick: U.oneTap(async () => {
           if (!name.value.trim()) return toast(tr('Enter a name'));
           draft.name = name.value.trim();
           draft.type = type.value;
           draft.startingBalance = CSV.parseAmount(start.value) || 0;
           await DB.put('accounts', draft);
           api.close(); render();
-        }
+        })
       })
     );
     if (existing) {
@@ -93,7 +93,7 @@ function openAccountSheet(existing) {
         el('div', { class: 'spacer' }),
         el('button', {
           class: 'btn block danger', text: tr('Delete account'),
-          onclick: async () => {
+          onclick: U.oneTap(async () => {
             const msg = n > 0
               ? trn(n, 'Delete "{name}" and its {n} transaction? The other accounts keep their balance.',
                 'Delete "{name}" and its {n} transactions? The other accounts keep their balance.', { name: existing.name })
@@ -102,7 +102,7 @@ function openAccountSheet(existing) {
             const undo = await deleteAccount(existing.id);
             api.close(); render();
             if (undo) toastUndo(tr('Account deleted'), async () => { await undo(); render(); });
-          }
+          })
         })
       );
     }
@@ -202,13 +202,13 @@ function openMergeAccountsSheet(fromId) {
     const what = el('p', { class: 'muted', style: 'line-height:1.5;margin:4px 0 14px' });
     const from = pick(fromId || DB.state.accounts[1].id);
     const to = pick((DB.state.accounts.find((a) => a.id !== from.value) || {}).id);
-    const go = el('button', { class: 'btn block primary', text: tr('Merge'), onclick: async () => {
+    const go = el('button', { class: 'btn block primary', text: tr('Merge'), onclick: U.oneTap(async () => {
       const a = DB.account(from.value), b = DB.account(to.value);
       if (a === b) return toast(tr('Pick two different accounts'));
       const undo = await mergeAccounts(a.id, b.id);
       api.close(); render();
       toastUndo(tr('Merged into {name}', { name: b.name }), async () => { await undo(); render(); });
-    } });
+    }) });
     function sync() {
       const a = DB.account(from.value), b = DB.account(to.value);
       go.disabled = a === b;
@@ -314,7 +314,7 @@ function openReconcileSheet(acct) {
         'the gap (untracked spending) is recorded in one go.', { amount: fmtEUR(current) }) }),
       el('div', { class: 'field' }, [el('label', { text: tr('Actual balance (€)') }), actual]),
       diffLine, catField,
-      el('button', { class: 'btn block primary', text: tr('Adjust'), onclick: async () => {
+      el('button', { class: 'btn block primary', text: tr('Adjust'), onclick: U.oneTap(async () => {
         const v = CSV.parseAmount(actual.value);
         if (v == null) return toast(tr('Enter the actual balance'));
         const diff = Math.round((current - v) * 100) / 100;
@@ -329,7 +329,7 @@ function openReconcileSheet(acct) {
         });
         await bumpChanges(1);
         api.close(); toast(tr('Balance reconciled')); render();
-      } })
+      }) })
     );
     update();
     setTimeout(() => actual.focus(), 320);

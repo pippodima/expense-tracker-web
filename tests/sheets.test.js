@@ -29,6 +29,7 @@ const line = (prefix) => {
 /* ---------- fake DOM: just enough tree, focus and events ---------- */
 function makeWorld() {
   const doc = { activeElement: null };
+  let timers = 0;
   function node(tag, attrs = {}, children = []) {
     const n = {
       tagName: tag.toUpperCase(), type: attrs.type || '', value: attrs.value, text: attrs.text,
@@ -60,11 +61,12 @@ function makeWorld() {
   doc.body = node('body');
   doc.activeElement = doc.body;
   const ctx = vm.createContext({ ...lang,
-    document: doc, ui: { sheetZ: 50 }, Math, String, Object,
-    el: node, requestAnimationFrame: (f) => f(), setTimeout: (f) => f()
+    document: doc, ui: { sheetZ: 50 }, Math, String, Object, Set,
+    el: node, requestAnimationFrame: (f) => f(), setTimeout: (f) => { timers++; f(); }
   });
-  vm.runInContext([line('const NO_KEYBOARD = '), fn('typingIn'), fn('lowerKeyboard'),
-    fn('enableDragClose'), fn('openSheet')].join('\n') + '\nglobalThis.openSheet = openSheet;', ctx);
+  vm.runInContext([line('const openSheets = '), line('const NO_KEYBOARD = '), fn('typingIn'), fn('lowerKeyboard'),
+    fn('enableDragClose'), fn('openSheet'), fn('confirmSheet')].join('\n') +
+    '\nObject.assign(globalThis, { openSheet, confirmSheet });', ctx);
 
   /* A "New transaction"-like sheet: a text field, a number field, a checkbox. */
   let note, amount, check;
@@ -84,7 +86,21 @@ function makeWorld() {
     sheet.fire('touchend', { target });
   };
   const tapBackdrop = () => { backdrop.fire('pointerdown'); backdrop.fire('click'); };
-  return { doc, api, note, amount, check, sheet, backdrop, open, swipe, tapBackdrop,
+  /* What a question answers when it's left in one of the ways a sheet can be left */
+  const ask = async (leave) => {
+    let answer = 'none';
+    ctx.confirmSheet('Sure?', 'Yes', true).then((v) => { answer = v; });
+    const [back, sh] = doc.body.children.slice(-2);
+    const press = (text) => sh.all().find((c) => c.tagName === 'BUTTON' && c.text === text).fire('click');
+    leave({ press, back, swipe: () => {
+      sh.fire('touchstart', { touches: [{ clientX: 100, clientY: 300 }] });
+      for (let i = 1; i <= 5; i++) sh.fire('touchmove', { touches: [{ clientX: 100, clientY: 300 + 40 * i }] });
+      sh.fire('touchend');
+    } });
+    await new Promise((r) => setImmediate(r));
+    return answer;
+  };
+  return { ask, closed: () => timers, doc, api, note, amount, check, sheet, backdrop, open, swipe, tapBackdrop,
     closeBtn: sheet.all().find((c) => c.tagName === 'BUTTON' && c.text === 'Close') };
 }
 
@@ -93,6 +109,16 @@ const ok = (n, c, extra) => {
   if (c) console.log('  ✓ ' + n);
   else { fails++; console.log('  ✗ ' + n + (extra !== undefined ? ' — ' + JSON.stringify(extra) : '')); }
 };
+
+console.log('closing');
+{
+  const w = makeWorld();
+  ok('open: it takes taps', !w.sheet.inert);
+  w.api.close();
+  ok('closed: from the first moment it takes no more', w.sheet.inert === true && !w.open());
+  w.api.close();
+  ok('closing twice is closing once', w.closed() === 1, w.closed());
+}
 
 console.log('swipe down');
 {
@@ -190,4 +216,15 @@ console.log('rule suggestion in the review queue');
   ok('no description: empty suggestion, toggle off', b.value === '' && b.on === false, b);
 }
 
-if (fails) { console.log(fails + ' failed'); process.exit(1); }
+(async () => {
+  console.log('a question always gets an answer');
+  const ask = (leave) => makeWorld().ask(leave);
+  ok('the button: yes', await ask((q) => q.press('Yes')) === true);
+  ok('Cancel: no', await ask((q) => q.press('Cancel')) === false);
+  for (const [how, leave] of [['Close', (q) => q.press('Close')], ['a swipe', (q) => q.swipe()],
+    ['a tap outside', (q) => { q.back.fire('pointerdown'); q.back.fire('click'); }]]) {
+    const got = await ask(leave);
+    ok(how + ': no, so what was waiting isn’t stuck', got === false, got);
+  }
+  if (fails) { console.log(fails + ' failed'); process.exit(1); }
+})().catch((e) => { console.error(e); process.exit(1); });

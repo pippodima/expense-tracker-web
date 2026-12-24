@@ -1,5 +1,6 @@
 /* The transaction sheet (js/app/views/tx-sheet.js), pressing its real buttons: what you
    didn't touch is saved as it was, above all an amount in a foreign currency. */
+const vm = require('vm');
 const { app } = require('./app-world');
 
 let fails = 0;
@@ -62,6 +63,95 @@ const TRIP = { id: 'v', name: 'New York', emoji: '✈️', from: '2026-12-10', t
   await a.press(a.last(), 'Add transaction');
   const back = a.txs().find((t) => t.refundOf === 'euro');
   ok('a refund of 20 € is 20 €, not 20 dollars', back && back.amount === 20 && !back.origCurrency, back);
+
+  console.log('a detail sheet under the one you edit in');
+  const D = '2026-11-20';
+  const b = await app({ now: '2026-12-15T12:00:00' });
+  const undo = [];
+  vm.runInContext('U', b.ctx).toastAction = (msg, label, fn) => undo.push(fn);
+  b.ctx.confirmSheet = async () => true;
+  b.ctx.renderStats = () => {};
+  const said = () => b.document.querySelector('#toast').textContent || '';
+  const c2 = b.DB.state.categories.find((c) => c.name === 'Dining');
+  const put = (id, extra) => b.DB.put('transactions', { id, date: D, type: 'expense', amount: 10, note: 'Pizzeria Sole', categoryId: c2.id, accountId: b.acct('Checking').id, ...extra });
+  const amountIn = (sheet) => field(sheet, 'amount');
+  const tap = (sheet, text) => sheet.body.all('button').find((x) => x.className === 'cat-tx' && x.text.includes(text)).on.click();
+  const RANGE = { from: '2026-11-01', to: '2026-11-30', label: 'November' };
+  const NOV = (x) => x.ctx.ledger().filter((t) => t.date.startsWith('2026-11'));
+  const kinds = {
+    day: () => b.ctx.openDayDetail(D),
+    category: () => b.ctx.openCategoryDetail(c2, RANGE, 'November'),
+    place: () => b.ctx.openMerchantDetail(b.ctx.groupByMerchant(NOV(b)).find((g) => g.key === 'PIZZERIA SOLE'), RANGE),
+    search: () => {
+      b.ctx.openGlobalSearch();
+      const q = b.last().body.all('input')[0];
+      q.value = 'sole'; b.ctx.setTimeout = (f) => { f(); return 0; }; q.on.input(); b.ctx.setTimeout = () => 0;
+    },
+    subscription: () => b.ctx.openSubscriptionSheet(b.ctx.detectSubscriptions().find((x) => x.key === 'PIZZERIA SOLE'))
+  };
+  for (const [name, show] of Object.entries(kinds)) {
+    await b.DB.bulkDel('transactions', b.txs().map((t) => t.id));
+    await put('p0', { date: '2026-09-20' }); await put('p1', { date: '2026-10-20' }); await put('p2');
+    show();
+    const under = b.last();
+    tap(under, name === 'day' ? 'Pizzeria' : '20 nov');
+    let edit = b.last();
+    amountIn(edit).value = '12,50'; amountIn(edit).on.input();
+    await b.press(edit, 'Save changes');
+    ok(name + ': shows the new amount', under.open && /12,50/.test(under.body.text), under.body.text);
+    if (name === 'search') ok('search: keeps what you were looking for', under.body.all('input')[0].value === 'sole');
+    tap(under, '12,50');
+    edit = b.last();
+    ok(name + ': so does the row when you open it again', amountIn(edit).value === '12,50', amountIn(edit).value);
+    await b.press(edit, 'Delete transaction');
+    ok(name + ': a deleted one goes away', !/12,50/.test(under.body.text), under.body.text);
+    await undo.pop()();
+    ok(name + ': and Undo brings it back', /12,50/.test(under.body.text), under.body.text);
+  }
+  const count = b.sheets.length, stale = { ...b.txs().find((t) => t.id === 'p2') };
+  await b.ctx.deleteTransactions([stale]);
+  b.ctx.openTxSheet(stale);
+  ok('one deleted meanwhile doesn’t open', b.sheets.length === count && said() === 'This transaction was deleted', [b.sheets.length - count, said()]);
+
+  console.log('the same expense open twice, one over the other');
+  await put('e', { amount: 30, note: 'Shoes' }); await put('r', { type: 'income', amount: 5, note: 'Back', refundOf: 'e' });
+  const openB = (id) => { b.ctx.openTxSheet(b.txs().find((t) => t.id === id)); return b.last(); };
+  const low = openB('e'), top = openB('e');
+  amountIn(top).value = '28'; amountIn(top).on.input();
+  await b.press(top, 'Save changes');
+  type(low, 'note', 'Shoes, red');
+  await b.press(low, 'Save changes');
+  const shoes = b.txs().find((t) => t.id === 'e');
+  ok('the one below keeps the change made above', shoes.amount === 28 && shoes.note === 'Shoes, red', shoes);
+  const low2 = openB('e');
+  await b.press(openB('e'), 'Delete transaction');
+  await b.press(low2, 'Save changes');
+  ok('and doesn’t bring back what was deleted', !b.txs().some((t) => t.id === 'e') && !low2.open, b.txs());
+
+  console.log('tapping twice');
+  await b.DB.bulkDel('transactions', b.txs().map((t) => t.id));
+  await put('f1', { date: '2026-12-01' }); await put('f2', { date: '2026-12-02' });
+  await put('f3', { date: '2026-12-01', note: 'Edicola' }); await put('f4', { date: '2026-12-02', note: 'Edicola' });
+  b.ctx.openTxSheet(null);
+  const chips = b.last().body.all('button').filter((x) => /repeat-chip/.test(x.className));
+  await Promise.all([chips[0].on.click(), chips[0].on.click(), chips[1].on.click()]);
+  ok('a frequent one is added once', b.txs().length === 5, b.txs().length);
+  b.ctx.openTripSheet({ from: '2026-11-01', to: '2026-11-03', name: 'Roma' });
+  const save = b.last().body.all('button').find((x) => x.text === 'Save trip');
+  await Promise.all([save.on.click(), save.on.click()]);
+  ok('a new trip is saved once', b.DB.state.meta.trips.length === 1, b.DB.state.meta.trips);
+  b.ctx.openReconcileSheet(b.acct('Cash'));
+  amountIn(b.last()).value = '50';
+  const adjust = b.last().body.all('button').find((x) => x.text === 'Adjust'), had = b.txs().length;
+  await Promise.all([adjust.on.click(), adjust.on.click()]);
+  ok('a balance is adjusted once', b.txs().length === had + 1 && b.DB.accountBalance(b.acct('Cash').id) === 50, b.txs().length - had);
+  b.ctx.openTxSheet(null);
+  const add = b.last().body.all('button').find((x) => x.text === 'Add transaction');
+  await add.on.click();
+  amountIn(b.last()).value = '3';
+  await b.press(b.last(), b.ctx.orderedCategories()[0].icon);
+  await add.on.click();
+  ok('a tap refused (no amount yet) doesn’t block the next', b.txs().length === had + 2, b.txs().length - had);
 
   if (fails) { console.log('\n' + fails + ' failing'); process.exit(1); }
   console.log('\nall checks passed');

@@ -125,45 +125,52 @@ function subscriptionCard() {
 const subRhythm = (s) =>
   tr('every ~{days} days · {count} charges', { days: s.gap, count: s.count });
 
-function openSubscriptionSheet(s) {
-  openSheet(s.label, (body, api) => {
-    body.append(el('div', { class: 'cat-detail-head' }, [
-      el('div', { class: 'cat-detail-total', text: fmtEUR(s.amount) }),
-      el('div', { class: 'muted', text: subRhythm(s) })
-    ]));
-    if (s.priceChanged) {
-      body.append(el('div', { class: 'banner' }, [
-        el('span', { text: '⚠️', style: 'font-size:1.3rem' }),
-        el('div', { class: 'b-main', html: '<strong>' + tr('Price changed') + '</strong>' +
-          tr('From {from} to {to}.', { from: esc(fmtEUR(s.priceChanged.from)), to: esc(fmtEUR(s.priceChanged.to)) }) })
+function openSubscriptionSheet(sub) {
+  openSheet(sub.label, (body, api) => {
+    api.refresh = () => {
+      const txs = DB.state.transactions
+        .filter((t) => t.type === 'expense' && merchantKey(t.note) === sub.key)
+        .sort((a, b) => b.date.localeCompare(a.date));
+      // An edit can make it stop looking like one: then only the charges are left to show
+      const s = detectSubscriptions().find((x) => x.key === sub.key) || { ...sub, count: txs.length,
+        amount: txs.length ? txs[0].amount : 0, priceChanged: null, missing: false };
+      body.innerHTML = '';
+      body.append(el('div', { class: 'cat-detail-head' }, [
+        el('div', { class: 'cat-detail-total', text: fmtEUR(s.amount) }),
+        el('div', { class: 'muted', text: subRhythm(s) })
       ]));
-    }
-    if (s.missing) {
-      body.append(el('div', { class: 'banner' }, [
-        el('span', { text: '🛑', style: 'font-size:1.3rem' }),
-        el('div', { class: 'b-main', html: '<strong>' + tr('Possibly cancelled') + '</strong>' +
-          tr('Expected around {date} but nothing charged yet.', { date: esc(U.fmtDate(s.nextDue)) }) })
-      ]));
-    }
-    const txs = DB.state.transactions
-      .filter((t) => t.type === 'expense' && merchantKey(t.note) === s.key)
-      .sort((a, b) => b.date.localeCompare(a.date));
-    txs.forEach((t) => {
-      body.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
-        el('div', { class: 'cat-tx-main' }, [
-          el('div', { class: 'cat-tx-note', text: t.note }),
-          el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) })
-        ]),
-        el('div', { class: 'cat-tx-amt', text: '− ' + fmtEUR(t.amount) })
-      ]));
-    });
-    body.append(el('div', { class: 'spacer' }),
-      el('button', { class: 'btn block ghost', text: tr('Not a subscription'), onclick: async () => {
-        const m = subsMeta();
-        delete m.confirmed[s.key];
-        m.dismissed = [...new Set([...m.dismissed, s.key])];
-        await DB.setMeta('subscriptions', m);
-        api.close(); renderStats();
-      } }));
+      if (s.priceChanged) {
+        body.append(el('div', { class: 'banner' }, [
+          el('span', { text: '⚠️', style: 'font-size:1.3rem' }),
+          el('div', { class: 'b-main', html: '<strong>' + tr('Price changed') + '</strong>' +
+            tr('From {from} to {to}.', { from: esc(fmtEUR(s.priceChanged.from)), to: esc(fmtEUR(s.priceChanged.to)) }) })
+        ]));
+      }
+      if (s.missing) {
+        body.append(el('div', { class: 'banner' }, [
+          el('span', { text: '🛑', style: 'font-size:1.3rem' }),
+          el('div', { class: 'b-main', html: '<strong>' + tr('Possibly cancelled') + '</strong>' +
+            tr('Expected around {date} but nothing charged yet.', { date: esc(U.fmtDate(s.nextDue)) }) })
+        ]));
+      }
+      txs.forEach((t) => {
+        body.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
+          el('div', { class: 'cat-tx-main' }, [
+            el('div', { class: 'cat-tx-note', text: t.note }),
+            el('div', { class: 'cat-tx-sub', text: U.fmtDate(t.date) })
+          ]),
+          el('div', { class: 'cat-tx-amt', text: '− ' + fmtEUR(t.amount) })
+        ]));
+      });
+      body.append(el('div', { class: 'spacer' }),
+        el('button', { class: 'btn block ghost', text: tr('Not a subscription'), onclick: async () => {
+          const m = subsMeta();
+          delete m.confirmed[s.key];
+          m.dismissed = [...new Set([...m.dismissed, s.key])];
+          await DB.setMeta('subscriptions', m);
+          api.close(); renderStats();
+        } }));
+    };
+    api.refresh();
   }, { tall: true });
 }

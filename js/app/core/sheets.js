@@ -3,6 +3,19 @@
 
 /* ======================= Sheets & dialogs ======================= */
 
+const openSheets = new Set();     // the api of every sheet on screen, the lowest first
+
+/** Redraw the open sheets that show saved data, which set `api.refresh`: after an edit in a
+    sheet above, the one below would keep the old rows. render() calls it. */
+function refreshSheets() {
+  for (const api of openSheets) {
+    if (!api.refresh) continue;
+    const top = api.body.scrollTop;
+    api.refresh();
+    api.body.scrollTop = top;
+  }
+}
+
 function openSheet(title, build, opts) {
   const z = ++ui.sheetZ;
   const backdrop = el('div', { class: 'sheet-backdrop', style: `z-index:${z}` });
@@ -24,9 +37,12 @@ function openSheet(title, build, opts) {
   const api = {
     body,
     close() {
+      if (!openSheets.delete(api)) return;
+      sheet.inert = true;          // it still takes a moment to slide away: no more taps
       backdrop.classList.remove('show');
       sheet.classList.remove('show');
       setTimeout(() => { backdrop.remove(); sheet.remove(); }, 260);
+      if (api.onClose) api.onClose();
     },
     setTitle(t) { head.querySelector('h2').textContent = t; },
     /** Pin a bar below the scroll area. Pass null to take it away again. */
@@ -48,6 +64,7 @@ function openSheet(title, build, opts) {
     api.close();
   });
   enableDragClose(sheet, backdrop, body, [grip, head], api.close);
+  openSheets.add(api);
   build(body, api);
   return api;
 }
@@ -127,7 +144,8 @@ function confirmSheet(message, confirmLabel, danger) {
         el('div', { class: 'spacer' }),
         el('button', { class: 'btn block', text: tr('Cancel'), onclick: () => done(false) })
       );
-      function done(v) { api.close(); resolve(v); }
+      function done(v) { resolve(v); api.close(); }
     });
+    api.onClose = () => resolve(false);      // swiped away is a no; after an answer it does nothing
   });
 }

@@ -128,6 +128,17 @@ const U = (() => {
     return node;
   }
 
+  /** A tap handler that ignores taps while it's still working: the second of two quick taps
+      on Save would save twice. */
+  function oneTap(fn) {
+    let busy = false;
+    return async (...args) => {
+      if (busy) return;
+      busy = true;
+      try { await fn(...args); } finally { busy = false; }
+    };
+  }
+
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -208,6 +219,6 @@ const U = (() => {
   return {
     uid, parseRate, fmtEUR, fmtCur, fmtEURShort, fmtNum, todayISO, fmtDate, monthLabel, monthRange,
     PALETTE, PALETTE_ORDER, colorOf, tintOf, isDark,
-    $, $$, el, esc, toast, toastAction, download, saveFile, wantsShare
+    $, $$, el, esc, oneTap, toast, toastAction, download, saveFile, wantsShare
   };
 })();

@@ -20,6 +20,7 @@ function render() {
   else if (ui.view === 'transactions') renderTransactions();
   else if (ui.view === 'accounts') renderAccounts();
   else if (ui.view === 'settings') renderSettings();
+  refreshSheets();
 }
 
 /* ======================= Period helpers ======================= */

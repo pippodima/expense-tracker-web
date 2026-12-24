@@ -518,7 +518,7 @@ function openTripSheet(preset) {
       ]),
       preview,
       el('button', { class: 'btn block primary', text: existing ? tr('Save changes') : tr('Save trip'),
-        onclick: async () => {
+        onclick: U.oneTap(async () => {
           if (!name.value.trim()) return toast(tr('Name the trip'));
           if (!from.value || !to.value || from.value > to.value) return toast(tr('Invalid dates'));
           const list = (DB.state.meta.trips || []).filter((x) => x.id !== draft.id);
@@ -543,7 +543,7 @@ function openTripSheet(preset) {
           api.close();
           if (rateChanged) await offerRecompute(saved);
           toast(tr('Trip saved')); renderStats();
-        } })
+        }) })
     );
     if (existing) {
       body.append(el('div', { class: 'spacer' }),

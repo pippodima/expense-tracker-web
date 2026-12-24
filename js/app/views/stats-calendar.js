@@ -94,31 +94,35 @@ function statsShiftMonth(delta) {
 }
 
 function openDayDetail(iso) {
-  const txs = DB.state.transactions.filter((t) => t.date === iso && !isMonthlyTotal(t))
-    .sort((a, b) => b.amount - a.amount);
-  // The rows are the stored ones; the total is what the day really cost
-  const spent = ledger().filter((t) => t.date === iso && t.type === 'expense' && !isMonthlyTotal(t))
-    .reduce((s, t) => s + t.amount, 0);
-  openSheet(U.fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' }), (body) => {
-    body.append(el('div', { class: 'cat-detail-head' }, [
-      el('div', { class: 'cat-detail-total', text: fmtEUR(spent) }),
-      el('div', { class: 'muted', text: trn(txs.length, '{n} transaction', '{n} transactions') })
-    ]));
-    if (!txs.length) {
-      body.append(el('div', { class: 'empty', html: '<span class="big">🌤</span>' + tr('No spending — nice') }));
-      return;
-    }
-    txs.forEach((t) => {
-      const c = DB.category(t.categoryId);
-      body.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
-        el('div', { class: 'cat-tx-main' }, [
-          el('div', { class: 'cat-tx-note', text: t.note || tr('Transaction') }),
-          el('div', { class: 'cat-tx-sub', text: c ? c.icon + ' ' + c.name : '—' }),
-          refundTag(t)
-        ]),
-        el('div', { class: 'cat-tx-amt' + (t.type === 'income' ? ' pos' : ''),
-          text: (t.type === 'income' ? '+ ' : '− ') + fmtEUR(t.amount) })
+  openSheet(U.fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' }), (body, api) => {
+    api.refresh = () => {
+      const txs = DB.state.transactions.filter((t) => t.date === iso && !isMonthlyTotal(t))
+        .sort((a, b) => b.amount - a.amount);
+      // The rows are the stored ones; the total is what the day really cost
+      const spent = ledger().filter((t) => t.date === iso && t.type === 'expense' && !isMonthlyTotal(t))
+        .reduce((s, t) => s + t.amount, 0);
+      body.innerHTML = '';
+      body.append(el('div', { class: 'cat-detail-head' }, [
+        el('div', { class: 'cat-detail-total', text: fmtEUR(spent) }),
+        el('div', { class: 'muted', text: trn(txs.length, '{n} transaction', '{n} transactions') })
       ]));
-    });
+      if (!txs.length) {
+        body.append(el('div', { class: 'empty', html: '<span class="big">🌤</span>' + tr('No spending — nice') }));
+        return;
+      }
+      txs.forEach((t) => {
+        const c = DB.category(t.categoryId);
+        body.append(el('button', { class: 'cat-tx', onclick: () => openTxSheet(t) }, [
+          el('div', { class: 'cat-tx-main' }, [
+            el('div', { class: 'cat-tx-note', text: t.note || tr('Transaction') }),
+            el('div', { class: 'cat-tx-sub', text: c ? c.icon + ' ' + c.name : '—' }),
+            refundTag(t)
+          ]),
+          el('div', { class: 'cat-tx-amt' + (t.type === 'income' ? ' pos' : ''),
+            text: (t.type === 'income' ? '+ ' : '− ') + fmtEUR(t.amount) })
+        ]));
+      });
+    };
+    api.refresh();
   });
 }

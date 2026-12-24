@@ -739,6 +739,7 @@ I18N.IT = {
     'Fuori dal budget giornaliero, ma conta in tutto il resto.',
   'Counts toward the daily budget': 'Conta nel budget giornaliero',
   'Repeat a frequent one': 'Ripeti una spesa frequente',
+  'This transaction was deleted': 'Questo movimento è stato eliminato',
   'Delete transaction': 'Elimina movimento',
 
   /* ---- views/accounts.js ---- */
