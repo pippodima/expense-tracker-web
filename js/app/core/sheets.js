@@ -10,9 +10,10 @@ const openSheets = new Set();     // the api of every sheet on screen, the lowes
 function refreshSheets() {
   for (const api of openSheets) {
     if (!api.refresh) continue;
-    const top = api.body.scrollTop;
+    const top = api.body.scrollTop, stay = () => { api.body.scrollTop = top; };
     api.refresh();
-    api.body.scrollTop = top;
+    stay();
+    requestAnimationFrame(stay);        // charts take their height a frame later
   }
 }
 

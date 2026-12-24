@@ -130,6 +130,36 @@ function tripTotals(trip) {
   };
 }
 
+/** What some trips cost together. Two on the same days share their expenses, and each counts once. */
+function tripsGrandTotal(list) {
+  const cost = new Map();
+  for (const trip of list) {
+    const t = tripTotals(trip);
+    t.txs.concat(t.aheadTxs).forEach((x) => { if (x.type === 'expense') cost.set(x.id, x.amount); });
+  }
+  return [...cost.values()].reduce((s, v) => s + v, 0);
+}
+
+/** Delete a trip. Its expenses stay, and the ones attached to it by hand are free again.
+    One step, all or nothing. Returns an undo, or null if it isn't there. */
+async function deleteTrip(id) {
+  const saved = DB.state.meta.trips || [], at = saved.findIndex((t) => t.id === id);
+  if (at < 0) return null;
+  const mine = DB.state.transactions.filter((t) => t.tripId === id);
+  const freed = mine.map((t) => { const o = { ...t }; delete o.tripId; return o; });
+  await DB.saveAll({ put: { transactions: freed }, meta: { trips: saved.filter((t) => t.id !== id) } });
+  await bumpChanges(Math.max(1, mine.length));
+  return async () => {
+    // Where it was: on days two trips share, the first one takes the expenses
+    const list = (DB.state.meta.trips || []).filter((t) => t.id !== id);
+    list.splice(at, 0, saved[at]);
+    const ids = new Set(mine.map((t) => t.id));
+    const back = DB.state.transactions.filter((t) => ids.has(t.id) && !t.tripId).map((t) => ({ ...t, tripId: id }));
+    await DB.saveAll({ put: { transactions: back }, meta: { trips: list } });
+    await bumpChanges(Math.max(1, mine.length));
+  };
+}
+
 /* Expenses attached to a trip by hand — a flight, a hotel deposit, insurance —
    bought before you left, so no date rule could ever find them. They count toward
    what the trip cost, and deliberately nothing else: the money left in May, so it
@@ -421,9 +451,8 @@ function statsTrips(root) {
         el('span', { class: 's-chev', text: '›' })
       ]));
     });
-    const grand = saved.reduce((s, trip) => s + tripTotals(trip).total, 0);
     card.append(el('p', { class: 'muted', style: 'margin-top:10px;text-align:right', text:
-      tr('Total across trips: {amount}', { amount: fmtEUR(grand) }) }));
+      tr('Total across trips: {amount}', { amount: fmtEUR(tripsGrandTotal(saved)) }) }));
   }
   root.append(card);
 }
@@ -542,16 +571,16 @@ function openTripSheet(preset) {
             Math.abs(existing.rate - saved.rate) > 1e-9;
           api.close();
           if (rateChanged) await offerRecompute(saved);
-          toast(tr('Trip saved')); renderStats();
+          toast(tr('Trip saved')); render();
         }) })
     );
     if (existing) {
       body.append(el('div', { class: 'spacer' }),
-        el('button', { class: 'btn block danger', text: tr('Delete trip'), onclick: async () => {
-          const list = (DB.state.meta.trips || []).filter((x) => x.id !== draft.id);
-          await DB.setMeta('trips', list);
-          api.close(); toast(tr('Trip deleted')); renderStats();
-        } }));
+        el('button', { class: 'btn block danger', text: tr('Delete trip'), onclick: U.oneTap(async () => {
+          const undo = await deleteTrip(draft.id);
+          api.close(); render();
+          if (undo) toastUndo(tr('Trip deleted'), async () => { await undo(); render(); });
+        }) }));
     }
   });
 }
@@ -577,133 +606,137 @@ async function offerRecompute(trip) {
   render();
 }
 
-function openTripDetail(trip) {
-  const t = tripTotals(trip);
-  const groups = groupByMerchant(t.txs.filter((x) => x.type === 'expense' && !isMonthlyTotal(x)));
-  openSheet((trip.emoji || '✈️') + ' ' + trip.name, (body) => {
-    /* With booked-ahead costs the headline is the full cost of the trip. On a
-       foreign-currency trip that has to be euro: the tickets were paid in euro and
-       local currency can't add to them. Without any, nothing changes. */
-    const hasAhead = t.ahead > 0;
-    const headLines = [
-      el('div', { class: 'cat-detail-total',
-        text: hasAhead ? fmtEUR(t.total) : fmtTripMoney(trip, t.spent) })
-    ];
-    if (hasAhead) {
+function openTripDetail(given) {
+  openSheet('', (body, api) => {
+    api.refresh = () => {
+      const trip = (DB.state.meta.trips || []).find((x) => x.id === given.id);
+      if (!trip) return api.close();             // deleted from the sheet above this one
+      const t = tripTotals(trip);
+      const groups = groupByMerchant(t.txs.filter((x) => x.type === 'expense' && !isMonthlyTotal(x)));
+      api.setTitle((trip.emoji || '✈️') + ' ' + trip.name);
+      body.innerHTML = '';
+      /* With booked-ahead costs the headline is the full cost of the trip. On a
+         foreign-currency trip that has to be euro: the tickets were paid in euro and
+         local currency can't add to them. Without any, nothing changes. */
+      const hasAhead = t.ahead > 0;
+      const headLines = [
+        el('div', { class: 'cat-detail-total',
+          text: hasAhead ? fmtEUR(t.total) : fmtTripMoney(trip, t.spent) })
+      ];
+      if (hasAhead) {
+        headLines.push(el('div', { class: 'muted', text:
+          tr('{spent} on the trip · + {ahead} booked ahead',
+            { spent: fmtTripBoth(trip, t.spent), ahead: fmtEUR(t.ahead) }) }));
+      }
       headLines.push(el('div', { class: 'muted', text:
-        tr('{spent} on the trip · + {ahead} booked ahead',
-          { spent: fmtTripBoth(trip, t.spent), ahead: fmtEUR(t.ahead) }) }));
-    }
-    headLines.push(el('div', { class: 'muted', text:
-      (tripHasFx(trip) && !hasAhead ? '≈ ' + fmtEUR(t.spent) + ' · ' : '') +
-      trn(t.days, '{n} day', '{n} days') + ' · ' +
-      tr('{amount} per day', { amount: fmtTripMoney(trip, t.perDay) }) }));
-    body.append(el('div', { class: 'cat-detail-head' }, headLines));
-    const tb = tripBudgetStatus(trip);
-    if (tb) {
-      body.append(el('div', { class: 'catbudget' }, [
-        el('div', { class: 'budget-line' }, [
-          el('span', { text: tr('Trip budget') }),
-          el('span', { class: tb.over ? 'neg' : 'pos',
-            text: fmtTripMoney(trip, tb.spent) + ' / ' + fmtTripMoney(trip, tb.budget) })
-        ]),
-        meter(tb.spent, tb.budget),
-        el('div', { class: 'muted', style: 'margin-top:6px', text: tb.over
-          ? tr('{amount} over', { amount: fmtTripBoth(trip, -tb.remaining) })
-          : tr('{amount} left', { amount: fmtTripBoth(trip, tb.remaining) }) + (tb.active && tb.daysLeft
-              ? ' · ' + tr('{amount} for today', { amount: fmtTripMoney(trip, tb.todayAllowance) }) : '') })
-      ]));
-    }
-    body.append(el('button', { class: 'btn block ghost', style: 'margin-bottom:12px',
-      text: tr('Edit trip'), onclick: () => openTripSheet(trip) }));
-    if (trip.currency && trip.rate) {
-      body.append(el('p', { class: 'muted', style: 'margin-bottom:10px', text:
-        tr('Amounts converted at 1 {currency} = {rate} · {local} spent locally', { currency: trip.currency,
-          rate: fmtEUR(trip.rate), local: U.fmtCur(t.spent / trip.rate, trip.currency) }) }));
-    }
-
-    /* Booked-ahead costs sit apart from the charts on purpose: a flight bought in
-       May has no day inside the trip to be drawn on, and folding it into the donut
-       would make the charts stop adding up to the days you were actually there. */
-    if (trip.id) {
-      const ahead = el('div', { class: 'card' });
-      const drawAhead = () => {
-        ahead.innerHTML = '';
-        const list = tripTagged(trip);
-        const sum = list.reduce((s, x) => s + x.amount, 0);
-        const aheadSum = tripBookedAhead(trip).reduce((s, x) => s + x.amount, 0);
-        const duringSum = sum - aheadSum;
-        ahead.append(el('div', { class: 'card-head' }, [
-          el('h2', { text: tr('Travel & bookings') }),
-          el('button', { class: 'btn small', text: tr('+ Add'),
-            onclick: () => openTripAttachSheet(trip, () => {
-              drawAhead();
-              render();                 // totals above this card moved too
-            }) })
+        (tripHasFx(trip) && !hasAhead ? '≈ ' + fmtEUR(t.spent) + ' · ' : '') +
+        trn(t.days, '{n} day', '{n} days') + ' · ' +
+        tr('{amount} per day', { amount: fmtTripMoney(trip, t.perDay) }) }));
+      body.append(el('div', { class: 'cat-detail-head' }, headLines));
+      const tb = tripBudgetStatus(trip);
+      if (tb) {
+        body.append(el('div', { class: 'catbudget' }, [
+          el('div', { class: 'budget-line' }, [
+            el('span', { text: tr('Trip budget') }),
+            el('span', { class: tb.over ? 'neg' : 'pos',
+              text: fmtTripMoney(trip, tb.spent) + ' / ' + fmtTripMoney(trip, tb.budget) })
+          ]),
+          meter(tb.spent, tb.budget),
+          el('div', { class: 'muted', style: 'margin-top:6px', text: tb.over
+            ? tr('{amount} over', { amount: fmtTripBoth(trip, -tb.remaining) })
+            : tr('{amount} left', { amount: fmtTripBoth(trip, tb.remaining) }) + (tb.active && tb.daysLeft
+                ? ' · ' + tr('{amount} for today', { amount: fmtTripMoney(trip, tb.todayAllowance) }) : '') })
         ]));
-        if (!list.length) {
-          ahead.append(el('p', { class: 'muted', style: 'line-height:1.5', text:
-            tr('Flights, hotels, insurance, the bus home — the cost of getting there and ' +
-            'back. Anything paid before you left is added to what the trip cost, and ' +
-            'stays in the month you actually paid it.') }));
-          return;
-        }
-        list.forEach((x) => {
-          const c = DB.category(x.categoryId);
-          ahead.append(el('div', { class: 'ahead-row' }, [
-            el('span', { class: 'tx-icon', text: c ? c.icon : '🎫',
-              style: 'background:' + U.tintOf(c ? c.color : 'blue') }),
-            el('div', { class: 'ahead-main' }, [
-              el('div', { class: 'ahead-name', text: x.note || (c ? c.name : tr('Expense')) }),
-              el('div', { class: 'ahead-sub muted', text:
-                U.fmtDate(x.date, { day: 'numeric', month: 'short', year: 'numeric' }) +
-                ' · ' + (x.date < trip.from || x.date > trip.to ? tr('booked ahead')
-                  : countsAsTripSpending(trip, x) ? tr('during the trip')
-                  : tr('during the trip · outside its budget')) })
-            ]),
-            // Always euro: these were paid at home, not at the trip's rate
-            el('div', { class: 'ahead-amt', text: fmtEUR(x.amount) }),
-            el('button', { class: 'btn small ghost', text: '✕', 'aria-label': tr('Remove'),
-              onclick: async () => {
-                const next = Object.assign({}, x); delete next.tripId;
-                await DB.put('transactions', next);
-                drawAhead(); render();
-              } })
+      }
+      body.append(el('button', { class: 'btn block ghost', style: 'margin-bottom:12px',
+        text: tr('Edit trip'), onclick: () => openTripSheet(trip) }));
+      if (trip.currency && trip.rate) {
+        body.append(el('p', { class: 'muted', style: 'margin-bottom:10px', text:
+          tr('Amounts converted at 1 {currency} = {rate} · {local} spent locally', { currency: trip.currency,
+            rate: fmtEUR(trip.rate), local: U.fmtCur(t.spent / trip.rate, trip.currency) }) }));
+      }
+
+      /* Booked-ahead costs sit apart from the charts on purpose: a flight bought in
+         May has no day inside the trip to be drawn on, and folding it into the donut
+         would make the charts stop adding up to the days you were actually there. */
+      if (trip.id) {
+        const ahead = el('div', { class: 'card' });
+        const drawAhead = () => {
+          ahead.innerHTML = '';
+          const list = tripTagged(trip);
+          const sum = list.reduce((s, x) => s + x.amount, 0);
+          const aheadSum = tripBookedAhead(trip).reduce((s, x) => s + x.amount, 0);
+          const duringSum = sum - aheadSum;
+          ahead.append(el('div', { class: 'card-head' }, [
+            el('h2', { text: tr('Travel & bookings') }),
+            el('button', { class: 'btn small', text: tr('+ Add'),
+              onclick: () => openTripAttachSheet(trip, render) })
           ]));
-        });
-        ahead.append(el('div', { class: 'budget-line', style: 'margin-top:8px' }, [
-          el('span', { class: 'muted', text: trn(list.length, '{n} item', '{n} items') }),
-          el('span', { text: fmtEUR(sum) })
+          if (!list.length) {
+            ahead.append(el('p', { class: 'muted', style: 'line-height:1.5', text:
+              tr('Flights, hotels, insurance, the bus home — the cost of getting there and ' +
+              'back. Anything paid before you left is added to what the trip cost, and ' +
+              'stays in the month you actually paid it.') }));
+            return;
+          }
+          list.forEach((x) => {
+            const c = DB.category(x.categoryId);
+            ahead.append(el('div', { class: 'ahead-row' }, [
+              el('span', { class: 'tx-icon', text: c ? c.icon : '🎫',
+                style: 'background:' + U.tintOf(c ? c.color : 'blue') }),
+              el('div', { class: 'ahead-main' }, [
+                el('div', { class: 'ahead-name', text: x.note || (c ? c.name : tr('Expense')) }),
+                el('div', { class: 'ahead-sub muted', text:
+                  U.fmtDate(x.date, { day: 'numeric', month: 'short', year: 'numeric' }) +
+                  ' · ' + (x.date < trip.from || x.date > trip.to ? tr('booked ahead')
+                    : countsAsTripSpending(trip, x) ? tr('during the trip')
+                    : tr('during the trip · outside its budget')) })
+              ]),
+              // Always euro: these were paid at home, not at the trip's rate
+              el('div', { class: 'ahead-amt', text: fmtEUR(x.amount) }),
+              el('button', { class: 'btn small ghost', text: '✕', 'aria-label': tr('Remove'),
+                onclick: async () => {
+                  const next = Object.assign({}, x); delete next.tripId;
+                  await DB.put('transactions', next);
+                  render();
+                } })
+            ]));
+          });
+          ahead.append(el('div', { class: 'budget-line', style: 'margin-top:8px' }, [
+            el('span', { class: 'muted', text: trn(list.length, '{n} item', '{n} items') }),
+            el('span', { text: fmtEUR(sum) })
+          ]));
+          /* Two kinds sit in this list and they reach the total differently, so say
+             which is which rather than leaving the arithmetic unexplained. */
+          ahead.append(el('p', { class: 'muted', style: 'margin-top:6px;line-height:1.5',
+            text: duringSum > 0.005
+              ? tr('{ahead} was paid before the trip and is added to its total, outside the trip ' +
+                'budget. {during} was spent during the trip and already counts in both.',
+                { ahead: fmtEUR(aheadSum), during: fmtEUR(duringSum) })
+              : tr('Counted in the trip total, not in the trip budget — this money already ' +
+                'came out of the month you paid it.') }));
+        };
+        drawAhead();
+        body.append(ahead);
+      }
+
+      tripCharts(body, trip);
+
+      body.append(el('div', { class: 'sub-title', style: 'margin-top:16px', text: tr('Places') }));
+      const rg = { from: trip.from, to: trip.to, label: trip.name };
+      groups.forEach((g) => {
+        body.append(el('button', { class: 'place-row',
+          onclick: () => openMerchantDetail(g, rg) }, [
+          el('div', { class: 'place-main' }, [
+            el('div', { class: 'place-name', text: g.label }),
+            el('div', { class: 'place-count', text: trn(g.count, '{n} charge', '{n} charges') })
+          ]),
+          el('div', { class: 'place-total', text: fmtTripMoney(trip, g.total) }),
+          el('span', { class: 'catbar-chev', text: '›' })
         ]));
-        /* Two kinds sit in this list and they reach the total differently, so say
-           which is which rather than leaving the arithmetic unexplained. */
-        ahead.append(el('p', { class: 'muted', style: 'margin-top:6px;line-height:1.5',
-          text: duringSum > 0.005
-            ? tr('{ahead} was paid before the trip and is added to its total, outside the trip ' +
-              'budget. {during} was spent during the trip and already counts in both.',
-              { ahead: fmtEUR(aheadSum), during: fmtEUR(duringSum) })
-            : tr('Counted in the trip total, not in the trip budget — this money already ' +
-              'came out of the month you paid it.') }));
-      };
-      drawAhead();
-      body.append(ahead);
-    }
-
-    tripCharts(body, trip);
-
-    body.append(el('div', { class: 'sub-title', style: 'margin-top:16px', text: tr('Places') }));
-    const rg = { from: trip.from, to: trip.to, label: trip.name };
-    groups.forEach((g) => {
-      body.append(el('button', { class: 'place-row',
-        onclick: () => openMerchantDetail(g, rg) }, [
-        el('div', { class: 'place-main' }, [
-          el('div', { class: 'place-name', text: g.label }),
-          el('div', { class: 'place-count', text: trn(g.count, '{n} charge', '{n} charges') })
-        ]),
-        el('div', { class: 'place-total', text: fmtTripMoney(trip, g.total) }),
-        el('span', { class: 'catbar-chev', text: '›' })
-      ]));
-    });
+      });
+    };
+    api.refresh();
   }, { tall: true });
 }
 

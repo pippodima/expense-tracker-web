@@ -393,10 +393,13 @@ async function repairData() {
     (t) => !t.categoryId || !DB.category(t.categoryId));
   if (needUncat) uncat = await ensureUncategorized();
 
+  const tripIds = new Set((DB.state.meta.trips || []).map((t) => t.id));
   const fixes = [];
   for (const t of DB.state.transactions) {
     const o = { ...t };
     let changed = false;
+    // Deleting a trip used to leave its bookings tied to it, and no other trip could take them
+    if (o.tripId && !tripIds.has(o.tripId)) { delete o.tripId; changed = true; }
     if (o.type === 'transfer') {
       // Transfers legitimately have no category; just ensure both ends exist.
       if (!validAcct.has(o.accountId)) { o.accountId = fallbackAcct; changed = true; }

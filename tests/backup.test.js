@@ -158,6 +158,14 @@ const backup = (transactions, extra) => ({ app: 'expense-tracker', version: 1,
   m = await merged([], [], {}, { withdrawalSettings: { mode: 'transfer', toAccountId: 'a1' } });
   ok('cash withdrawals go to the account as it is called here', m.DB.state.meta.withdrawalSettings.toAccountId === m.acct('Bank').id, m.DB.state.meta.withdrawalSettings);
 
+  console.log('repairing what older versions left behind');
+  m = await merged([], [], { trips: [ist] });
+  await m.DB.bulkPut('transactions', [{ ...coffee('t1', { tripId: 'v1' }), accountId: m.acct('Bank').id }, { ...coffee('t2', { tripId: 'gone' }), accountId: m.acct('Bank').id }]);
+  await m.ctx.repairData();
+  const at = (id) => m.txs().find((t) => t.id === id);
+  ok('a trip that’s gone is let go of', !('tripId' in at('t2')) && at('t2').amount === 1.2, at('t2'));
+  ok('one that’s there isn’t', at('t1').tripId === 'v1', at('t1'));
+
   if (fails) { console.log('\n' + fails + ' failing'); process.exit(1); }
   console.log('\nall checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

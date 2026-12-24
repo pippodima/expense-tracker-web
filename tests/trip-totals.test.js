@@ -248,5 +248,70 @@ console.log('\nincome and transfers never inflate a trip:');
     [api.tripTotals(TRIP).spent, api.chartTotal(TRIP)]);
 }
 
-console.log('\n' + (fails ? fails + ' FAILED' : 'all checks passed'));
-process.exit(fails ? 1 : 0);
+/* The real app from here on */
+const { app } = require('./app-world');
+const NY = { id: 'ny', name: 'New York', emoji: '🗽', from: '2026-09-01', to: '2026-09-10', budget: null };
+const JFK = { ...NY, id: 'jfk', name: 'Business in NY' };
+const OLD = { ...NY, id: 'old', name: 'Lisbona', from: '2026-03-01', to: '2026-03-04' };
+const real = async (trips, rows) => {
+  const a = await app({ now: '2026-10-15T12:00:00' });
+  await a.DB.setMeta('trips', trips);
+  await a.DB.bulkPut('transactions', rows.map((r) => ({ type: 'expense', note: r.id, categoryId: a.DB.state.categories[0].id,
+    accountId: a.acct('Checking').id, ...r })));
+  a.trips = () => a.DB.state.meta.trips.map((t) => t.id).join();
+  a.tagged = () => a.txs().filter((t) => 'tripId' in t).map((t) => t.id + '→' + t.tripId).sort().join();
+  a.undo = null;
+  vm.runInContext('U', a.ctx).toastAction = (msg, label, fn) => { a.undo = { msg, fn }; };
+  a.ctx.renderStats = () => {};
+  return a;
+};
+const DINNER = { id: 'dinner', date: '2026-09-03', amount: 100 }, FLIGHT = { id: 'flight', date: '2026-05-02', amount: 40, tripId: 'jfk' };
+
+(async () => {
+  console.log('\nthe total across trips:');
+  let a = await real([NY, JFK, OLD], [DINNER, FLIGHT, { id: 'fado', date: '2026-03-02', amount: 7 }]);
+  const all = a.DB.state.meta.trips;
+  ok('two trips on the same days don’t double the money', a.ctx.tripsGrandTotal([NY, JFK]) === 140, a.ctx.tripsGrandTotal([NY, JFK]));
+  ok('trips apart are added up', a.ctx.tripsGrandTotal(all) === 147, a.ctx.tripsGrandTotal(all));
+  ok('each one still shows its own', a.ctx.tripTotals(NY).total === 100 && a.ctx.tripTotals(JFK).total === 140);
+  a = await real([NY, OLD], [{ id: 'fado', date: '2026-03-02', amount: 7, tripId: 'ny' }]);
+  ok('paid during one trip for the next: once', a.ctx.tripsGrandTotal([NY, OLD]) === 7, a.ctx.tripsGrandTotal([NY, OLD]));
+
+  console.log('\ndeleting a trip:');
+  a = await real([JFK, NY, OLD], [DINNER, FLIGHT, { id: 'hotel', date: '2026-08-02', amount: 90, tripId: 'jfk' }, { id: 'bus', date: '2026-02-01', amount: 9, tripId: 'old' }]);
+  const undo = await a.ctx.deleteTrip('jfk');
+  ok('takes the trip and lets its bookings go', a.trips() === 'ny,old' && a.tagged() === 'bus→old', [a.trips(), a.tagged()]);
+  ok('the money stays', a.txs().length === 4);
+  a.ctx.openTripAttachSheet(NY);
+  ok('they can be attached to another', /flight/.test(a.last().body.text), a.last().body.text);
+  await a.DB.put('transactions', { ...a.txs().find((t) => t.id === 'hotel'), tripId: 'ny' });
+  await a.DB.del('transactions', 'flight');
+  await undo();
+  ok('undo puts it back in its place', a.trips() === 'jfk,ny,old', a.trips());
+  ok('but not a booking you moved or deleted since', a.tagged() === 'bus→old,hotel→ny', a.tagged());
+  await a.ctx.deleteTrip('old').then((f) => f());
+  ok('undo attaches the bookings again', a.tagged() === 'bus→old,hotel→ny', a.tagged());
+  ok('one that isn’t there: nothing to do', await a.ctx.deleteTrip('nope') === null);
+
+  console.log('\nfrom the trip’s own sheet:');
+  a = await real([NY], [DINNER, { ...FLIGHT, tripId: 'ny' }]);
+  a.ctx.openTripDetail(NY);
+  const sheet = a.last();
+  ok('it says what the trip cost', /140,00/.test(sheet.body.text), sheet.body.text.slice(0, 160));
+  await a.DB.put('transactions', { ...a.txs().find((t) => t.id === 'dinner'), amount: 150 });
+  a.ctx.render();
+  ok('an edit made above it shows', /190,00/.test(sheet.body.text), sheet.body.text.slice(0, 160));
+  await a.press(sheet, 'Edit trip');
+  a.last().body.all('input').find((x) => x.value === 'New York').value = 'NYC';
+  await a.press(a.last(), 'Save changes');
+  ok('a new name too', sheet.open && /NYC/.test(sheet.title), sheet.title);
+  await a.press(sheet, 'Edit trip');
+  await a.press(a.last(), 'Delete trip');
+  ok('deleted: the sheet closes with it', !sheet.open && a.trips() === '', a.trips());
+  ok('and offers Undo', a.undo && a.undo.msg === 'Trip deleted', a.undo);
+  await a.undo.fn();
+  ok('which works', a.trips() === 'ny' && a.tagged() === 'flight→ny', [a.trips(), a.tagged()]);
+
+  console.log('\n' + (fails ? fails + ' FAILED' : 'all checks passed'));
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

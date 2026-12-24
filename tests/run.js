@@ -43,7 +43,7 @@ const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetW
   'budgetSetupCard', 'openBudgetSheet', 'budgetOutlierRows', 'budgetAmountFor', 'budgetSummary',
   'recentSpendMonths', 'fixedCategoryCandidates', 'suggestDailyBudget', 'openHomeMenu', 'budgetStatus', 'tripBudgetStatus',
   'renderStats', 'statsOverview', 'statsTrends', 'trendMonths', 'statsEmptyNote',
-  'statsCalendar', 'statsMerchants', 'statsTrips', 'openTxSheet', 'moneyFields', 'withChanges', 'refreshSheets', 'openTripDetail',
+  'statsCalendar', 'statsMerchants', 'statsTrips', 'openTxSheet', 'moneyFields', 'withChanges', 'refreshSheets', 'openTripDetail', 'deleteTrip', 'tripsGrandTotal',
   'openCategoryDetail', 'renderTransactions', 'renderAccounts', 'renderSettings',
   'tripCharts', 'renderBlocks', 'openArrangeSheet', 'makeSortable', 'blockSequence', 'refreshToday', 'exportJSON', 'exportEncrypted', 'importJSON', 'repairData',
   'openMappingSheet', 'openImportPreview', 'planImportCategories',
