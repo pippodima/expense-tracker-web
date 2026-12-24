@@ -48,6 +48,7 @@ function world(cats, groups, txs) {
   vm.runInContext([
     line('const categoryGroups ='), extract('groupById'), line('const groupOf ='),
     extract('hasGroups'), extract('groupSections'),
+    src.slice(src.indexOf('const BACKUP_VERSION ='), src.indexOf('/* About this device.')),
     extract('buildBackupPayload'), 'async ' + extract('mergeBackup'),
     'globalThis.api = { hasGroups, groupOf, groupSections, buildBackupPayload, mergeBackup };'
   ].join('\n'), ctx);

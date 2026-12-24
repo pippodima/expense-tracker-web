@@ -49,15 +49,20 @@ async function handleBackupText(text) {
     toast(tr('That’s a bank sync file — importing it the right way'));
     return handleBankSyncData(data);
   }
-  if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.accounts)) {
-    return toast(tr('Not an Expense Tracker backup'));
+  const checked = checkBackup(data);
+  if (!checked.ok) {
+    if (checked.why === 'shape') return toast(tr('Not an Expense Tracker backup'));
+    return toast(tr('This backup comes from a newer version of the app. Update the app first.'), 5000);
   }
+  data = checked.data;
   openSheet(tr('Import backup'), (body, api) => {
     body.append(
       el('p', { class: 'muted', style: 'line-height:1.5;margin-bottom:14px', text:
         tr('This file has {what}. Combine it with what’s already on this device, or replace everything?', {
           what: trn(data.transactions.length, '{n} transaction', '{n} transactions') + tr(' and ') +
             trn(data.accounts.length, '{n} account', '{n} accounts') }) }),
+      ...(checked.dropped
+        ? [el('p', { style: 'line-height:1.5;margin-bottom:14px', text: '⚠️ ' + droppedText(checked.dropped) })] : []),
       el('button', {
         class: 'btn block primary', text: tr('Merge with current data'),
         onclick: async () => {

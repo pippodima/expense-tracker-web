@@ -166,7 +166,8 @@ const PERSONAL = ['MENSA', 'CIR UNIV', 'ITACA', 'FACOLTA', 'CAPONNETTO', 'CALAMA
   const pctx = vm.createContext({ ...lang, Date, DB: { state: { accounts: [], categories: [],
     transactions: [], rules: [], presets: [], meta: { exportNaming: 'dated', lastBackup: 1,
       installedAt: 1, changesSinceBackup: 3, starterRulesSeeded: 1 } } } });
-  vm.runInContext(src.slice(start, end) + '\nglobalThis.p = buildBackupPayload();', pctx);
+  const lists = src.slice(src.indexOf('const BACKUP_VERSION ='), src.indexOf('/* About this device.'));
+  vm.runInContext(lists + src.slice(start, end) + '\nglobalThis.p = buildBackupPayload();', pctx);
   ok('exportNaming is in the backup', pctx.p.meta.exportNaming === 'dated', pctx.p.meta);
   ok('device bookkeeping still left out', !['lastBackup', 'installedAt', 'changesSinceBackup',
     'starterRulesSeeded'].some((k) => k in pctx.p.meta));

@@ -45,6 +45,7 @@ const ASSETS = [
   './js/app/views/accounts.js',
   './js/app/views/settings.js',
   './js/app/data/reminders.js',
+  './js/app/data/backup-check.js',
   './js/app/data/autosave.js',
   './js/app/data/encryption.js',
   './js/app/data/backup.js',

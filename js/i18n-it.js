@@ -1070,6 +1070,10 @@ I18N.IT = {
   'That’s a bank sync file — importing it the right way':
     'È un file con i movimenti della banca: lo importo nel modo giusto',
   'Not an Expense Tracker backup': 'Non è un backup di Expense Tracker',
+  'This backup comes from a newer version of the app. Update the app first.':
+    'Questo backup viene da una versione più recente dell’app. Prima aggiorna l’app.',
+  '{n} row can’t be read and will be left out.': '{n} riga illeggibile resterà fuori.',
+  '{n} rows can’t be read and will be left out.': '{n} righe illeggibili resteranno fuori.',
   'Import backup': 'Importa backup',
   'This file has {what}. Combine it with what’s already on this device, or replace everything?':
     'Questo file contiene {what}. Vuoi unirlo a quello che c’è già su questo dispositivo, o sostituire tutto?',

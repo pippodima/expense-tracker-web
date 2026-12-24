@@ -249,7 +249,8 @@ const world = (categories, language) => {
   const ctx = vm.createContext({ DB, U, tr, trn, console, applyLanguage: (l) => applied.push(l), repairData: async () => {},
     bumpChanges: async () => {}, categoryGroups: () => DB.state.meta.categoryGroups || [] });
   const synonyms = src.slice(src.indexOf('const GRID_SYNONYMS ='), src.indexOf('/** URL-ish form'));
-  vm.runInContext([roleSrc, block('ensureUncategorized'), block('buildBackupPayload'), block('restoreAll'),
+  const backupMeta = src.slice(src.indexOf('const BACKUP_VERSION ='), src.indexOf('/* About this device.'));
+  vm.runInContext([roleSrc, backupMeta, block('ensureUncategorized'), block('buildBackupPayload'), block('restoreAll'),
     block('mergeBackup'), block('catKey'), block('catEmojiFor'), block('planImportCategories'), synonyms,
     block('gridMatchCategory'),
     'globalThis.api = { roleCat, builtinRole, tagBuiltinCategories, ensureUncategorized, buildBackupPayload,' +

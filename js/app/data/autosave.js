@@ -30,44 +30,14 @@ function hash32(str) {
   return (h >>> 0).toString(36);
 }
 
-/** The payload used by manual export, snapshots and the linked file alike. */
+/** The payload used by manual export, snapshots and the linked file alike: the data, and
+    every setting of BACKUP_META (backup-check.js), null when it isn't set. */
 function buildBackupPayload() {
-  const m = DB.state.meta;
+  const { accounts, categories, transactions, rules, presets, meta } = DB.state;
   return {
-    app: 'expense-tracker', version: 1, exportedAt: new Date().toISOString(),
-    accounts: DB.state.accounts,
-    categories: DB.state.categories,
-    transactions: DB.state.transactions,
-    rules: DB.state.rules,
-    presets: DB.state.presets,
-    /* Everything the user configured, and nothing about *this device*.
-       `lastBackup`, `changesSinceBackup`, `backupSnoozeUntil` and `installedAt`
-       are local bookkeeping: carrying them over would tell a restored device it
-       had just backed up. Everything else here is work the user did by hand and
-       would otherwise be silently lost on a restore or a device transfer. */
-    meta: {
-      budget: m.budget || null,
-      backupReminder: m.backupReminder || null,
-      bankAccountMap: m.bankAccountMap || null,
-      // Which app a Wallet card belongs to, source names, answers in Review, and what
-      // you deleted: without them a restored phone would ask, and add, it all again
-      notifCards: m.notifCards || null,
-      importNames: m.importNames || null,
-      notifPairs: m.notifPairs || null,
-      deletedImports: m.deletedImports || null,
-      budgetSkip: m.budgetSkip || null,
-      categoryBudgets: m.categoryBudgets || null,
-      plan: m.plan || null,
-      categoryGroups: m.categoryGroups || null,
-      trips: m.trips || null,
-      tripSettings: m.tripSettings || null,
-      subscriptions: m.subscriptions || null,
-      blocks: m.blocks || null,
-      withdrawalSettings: m.withdrawalSettings || null,
-      privacy: m.privacy || null,
-      exportNaming: m.exportNaming || null,
-      language: m.language || null
-    }
+    app: 'expense-tracker', version: BACKUP_VERSION, exportedAt: new Date().toISOString(),
+    accounts, categories, transactions, rules, presets,
+    meta: Object.fromEntries(Object.keys(BACKUP_META).map((k) => [k, meta[k] || null]))
   };
 }
 
@@ -257,13 +227,17 @@ function openSnapshotsSheet() {
           el('button', { class: 'btn small', text: tr('Restore'), onclick: async () => {
             let data;
             try { data = JSON.parse(s.data); } catch { return toast(tr('Snapshot unreadable')); }
+            const checked = checkBackup(data);
+            if (!checked.ok) return toast(tr('Snapshot unreadable'));
             if (!(await confirmSheet(
               tr('Restore the snapshot from {date}? It replaces the current data ({now} transactions) ' +
                 'with {then}. A new snapshot of the current state is taken first.',
-                { date: when.toLocaleString('it-IT'), now: DB.state.transactions.length, then: s.counts.transactions }),
+                { date: when.toLocaleString('it-IT'), now: DB.state.transactions.length,
+                  then: checked.data.transactions.length }) +
+                (checked.dropped ? ' ' + droppedText(checked.dropped) : ''),
               tr('Restore'), true))) return;
             await runAutosave('pre-restore');     // safety net before overwriting
-            await restoreAll(data);
+            await restoreAll(checked.data);
             focusLatestData();
             api.close();
             toast(tr('Snapshot restored'));

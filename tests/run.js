@@ -68,8 +68,8 @@ const GUARDED = ['renderDashboard', 'budgetBlock', 'budgetWhyText', 'openBudgetW
   'planHeadline', 'yearCard', 'spentInBudget', 'planImportDefaults', 'planMatchCategory', 'planFromTable', 'withImportedPlan',
   'importPlanFile', 'openPlanImportSheet', 'routeImportFile',
   'tagBuiltinCategories', 'ensureUncategorized', 'restoreAll', 'languageChoice', 'setLanguage', 'boot', 'start', 'bootFailed', 'saveFailed', 'b64', 'deriveKey', 'encryptPayload', 'decryptPayload',
-  'backupHash', 'snapshotsToKeep', 'runAutosave', 'writeLinkedFile'];
-/* Not guardable here: regex literals (catEmojiFor) read as identifiers because the
+  'backupHash', 'snapshotsToKeep', 'runAutosave', 'writeLinkedFile', 'buildBackupPayload', 'checkBackup', 'numberIn', 'openSnapshotsSheet'];
+/* Not guardable here: regex literals (catEmojiFor, dayIn) read as identifiers because the
    checker strips strings but not regexes, and destructured parameters (makeSwipeable's
    { onTap, onEdit, onDelete }) aren't seen as declarations, and method shorthand
    (openSheet's `close() {`) reads as a call. Those get covered by their own tests
