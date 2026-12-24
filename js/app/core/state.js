@@ -49,15 +49,17 @@ function focusLatestData() {
 }
 
 /** A home-screen PWA sits suspended for days rather than reloading, so the
-    "today" captured at load goes stale. Across a month boundary that leaves
-    Home and Stats sitting on last month while calling it "this month". Roll
+    "today" captured at load goes stale. True when the day has changed and the
+    screen needs redrawing: today's allowance is another. Across a month boundary
+    Home and Stats would also sit on last month while calling it "this month". Roll
     them forward on resume — but only if they were still following the current
     month, never if you deliberately navigated somewhere else. */
 function refreshToday() {
   const fresh = new Date();
   const wasY = now.getFullYear(), wasM = now.getMonth();
-  if (fresh.getFullYear() === wasY && fresh.getMonth() === wasM) return false;
+  if (isoOf(fresh) === isoOf(now)) return false;
   now = fresh;
+  if (now.getFullYear() === wasY && now.getMonth() === wasM) return true;
   if (ui.period.type === 'month' && ui.period.y === wasY && ui.period.m0 === wasM) {
     ui.period = { type: 'month', y: now.getFullYear(), m0: now.getMonth() };
     ui.donutSel = null;

@@ -73,7 +73,7 @@ async function start() {
   if (!launched) maybeRemindBackup();
   window.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      if (refreshToday()) render();      // a new month started while suspended
+      if (refreshToday()) render();      // a new day started while suspended
       if (!handleLaunchAction()) maybeRemindBackup();
     }
   });

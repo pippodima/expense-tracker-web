@@ -35,7 +35,7 @@ function renderAccounts() {
   }
   DB.state.accounts.forEach((a) => {
     const bal = DB.accountBalance(a.id);
-    const n = DB.state.transactions.filter((t) => t.accountId === a.id).length;
+    const n = accountTxs(a.id).length;
     root.append(el('button', { class: 'acct-row', onclick: () => openAccountSheet(a) }, [
       el('span', { class: 'a-icon', text: acctIcon(a.type) }),
       el('span', { class: 'a-main' }, [

@@ -7,7 +7,7 @@ function filteredTransactions() {
   const f = ui.tx;
   const q = f.q.trim().toLowerCase();
   let list = DB.state.transactions.filter((t) => {
-    if (f.accountId && t.accountId !== f.accountId) return false;
+    if (f.accountId && t.accountId !== f.accountId && t.toAccountId !== f.accountId) return false;
     if (f.categoryId && t.categoryId !== f.categoryId) return false;
     if (f.from && t.date < f.from) return false;
     if (f.to && t.date > f.to) return false;

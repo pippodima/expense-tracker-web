@@ -65,5 +65,23 @@ ok('20 become 7 and 13 in Other', s20.top.length === 7 && s20.rest.length === 13
 ok('Other holds the smallest', s20.rest[0].id === 'c7' && s20.rest[12].id === 'c19');
 ok('9 fold two into Other (never an Other of one)', splitOther(e(9)).rest.length === 2);
 
-console.log('\n' + (fails ? fails + ' FAILED' : 'all checks passed'));
-process.exit(fails ? 1 : 0);
+(async () => {
+  console.log('one account');
+  const a = await require('./app-world').app({ now: '2026-12-15T12:00:00' });
+  const [bank, cash] = ['Checking', 'Cash'].map((n) => a.acct(n).id), cat = a.DB.state.categories[0].id;
+  await a.DB.bulkPut('transactions', [
+    { id: 'atm', date: '2026-12-02', type: 'transfer', amount: 50, note: 'ATM', accountId: bank, toAccountId: cash },
+    { id: 'lunch', date: '2026-12-03', type: 'expense', amount: 12, note: 'Lunch', categoryId: cat, accountId: cash },
+    { id: 'rent', date: '2026-12-04', type: 'expense', amount: 500, note: 'Rent', categoryId: cat, accountId: bank }]);
+  const ui = vm.runInContext('ui', a.ctx);
+  const shown = (id, extra) => { Object.assign(ui.tx, { accountId: id, q: '' }, extra); return a.ctx.filteredTransactions().map((t) => t.id).join(); };
+  ok('a transfer shows where the money went', shown(cash) === 'lunch,atm', shown(cash));
+  ok('and where it came from', shown(bank) === 'rent,atm', shown(bank));
+  ok('no filter: each one once', shown('') === 'rent,lunch,atm', shown(''));
+  a.ctx.renderAccounts();
+  const rows = a.document.querySelector('#view-accounts').all('button').map((b) => b.text).join(' | ');
+  ok('Accounts counts the same ones', /Cash[^|]*2 transactions/.test(rows) && /Checking[^|]*2 transactions/.test(rows), rows);
+
+  console.log('\n' + (fails ? fails + ' FAILED' : 'all checks passed'));
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
