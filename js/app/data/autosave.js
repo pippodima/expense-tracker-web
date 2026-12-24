@@ -3,18 +3,20 @@
 
 /* ======================= Autosave (snapshots + linked file) =======================
    Two layers, because no browser lets a web app silently write files on iOS:
-   1) Snapshots — a full copy kept inside this device's database after every change
-      and whenever the app is hidden/closed. Instant, automatic, restorable in-app.
-      Protects against mistakes (bad import, wrong delete); NOT against losing the
-      device or iOS clearing storage — that still needs an exported file.
+   1) Snapshots — a full copy kept inside this device's database after every change,
+      at the latest when the app is hidden/closed. Instant, automatic, restorable in-app.
+      Older ones are thinned out rather than dropped (snapshotsToKeep). Protects against
+      mistakes (bad import, wrong delete); NOT against losing the device or iOS clearing
+      storage — that still needs an exported file.
    2) Linked file — where the browser supports the File System Access API
       (desktop Chrome/Brave/Edge), the same file is silently overwritten on every
       change. Unavailable in Safari/iOS, so the UI hides it there. */
 
-const SNAPSHOT_KEEP = 12;
+const SNAPSHOT_RECENT = 5, SNAPSHOT_DAYS = 7, SNAPSHOT_WEEKS = 4;
 const SNAPSHOT_DEBOUNCE_MS = 15000;
 let snapshotTimer = null;
-let lastSnapshotHash = null;
+let savingHash = null;          // of the snapshot being saved now; the last one's is in meta
+let lastFileHash = null;        // what the linked file holds, since this launch
 let fileHandle = null;          // FileSystemFileHandle when a file is linked
 
 const autosaveCfg = () =>
@@ -69,6 +71,39 @@ function buildBackupPayload() {
   };
 }
 
+/** The same for the same data. Not counted: when the payload was built, whether amounts are
+    hidden, and the order of the rows, which changes when they're read back from the disk. */
+function backupHash(payload) {
+  const same = { ...payload, meta: { ...payload.meta } };
+  delete same.exportedAt;
+  delete same.meta.privacy;
+  for (const [k, v] of Object.entries(same)) {
+    if (Array.isArray(v)) same[k] = [...v].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+  return hash32(JSON.stringify(same));
+}
+
+/** Which snapshots to keep: the newest few, then the last one of each day, then of each
+    week. Days and weeks without any don't count, so a phone left alone for a month loses
+    nothing. Returns a Set of ids. */
+function snapshotsToKeep(snaps) {
+  const newestFirst = [...snaps].sort((a, b) => b.at - a.at);
+  const dayOf = (s, back = 0) => {
+    const d = new Date(s.at);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+  };
+  const mondayOf = (s) => dayOf(s, (new Date(s.at).getDay() + 6) % 7);
+  const lastOfEach = (list, periodOf, n) => {
+    const seen = new Map();
+    for (const s of list) if (!seen.has(periodOf(s))) seen.set(periodOf(s), s);
+    return [...seen.values()].slice(0, n);
+  };
+  const daily = lastOfEach(newestFirst, (s) => dayOf(s), SNAPSHOT_DAYS);
+  const older = newestFirst.filter((s) => dayOf(s) < dayOf(daily[daily.length - 1]));
+  return new Set([...newestFirst.slice(0, SNAPSHOT_RECENT), ...daily,
+    ...lastOfEach(older, mondayOf, SNAPSHOT_WEEKS)].map((s) => s.id));
+}
+
 function scheduleAutosave() {
   clearTimeout(snapshotTimer);
   snapshotTimer = setTimeout(() => runAutosave('change'), SNAPSHOT_DEBOUNCE_MS);
@@ -78,13 +113,15 @@ function scheduleAutosave() {
 async function runAutosave(reason) {
   clearTimeout(snapshotTimer);
   if (!DB.state.transactions.length && !DB.state.accounts.length) return;
-  let json;
-  try { json = JSON.stringify(buildBackupPayload()); } catch { return; }
-  const h = hash32(json);
-  if (h === lastSnapshotHash) return;      // nothing changed since the last save
-  lastSnapshotHash = h;
+  let json, h;
+  try {
+    const payload = buildBackupPayload();
+    json = JSON.stringify(payload);
+    h = backupHash(payload);
+  } catch { return; }
 
-  if (autosaveCfg().snapshots) {
+  if (autosaveCfg().snapshots && h !== savingHash && h !== DB.state.meta.snapshotHash) {
+    savingHash = h;            // closing the app gets here twice in a row
     try {
       await DB.saveSnapshot({
         id: 'snap-' + Date.now().toString(36),
@@ -100,29 +137,34 @@ async function runAutosave(reason) {
         },
         data: json
       });
-      await DB.pruneSnapshots(SNAPSHOT_KEEP);
+      await DB.pruneSnapshots(snapshotsToKeep(await DB.listSnapshots()));
+      await DB.setMeta('snapshotHash', h);
       await DB.setMeta('lastSnapshotAt', Date.now());
     } catch (e) {
-      console.warn('snapshot failed', e);
+      console.warn('snapshot failed', e);            // tried again at the next change or close
     }
+    savingHash = null;
   }
-  await writeLinkedFile(json);
+  if (h !== lastFileHash && await writeLinkedFile(json)) lastFileHash = h;
 }
 
 /* ---- Linked file (File System Access API — desktop Chromium only) ---- */
 
+/** Returns whether the file now holds `json`. */
 async function writeLinkedFile(json) {
-  if (!fileHandle) return;
+  if (!fileHandle) return false;
   try {
     const perm = await fileHandle.queryPermission({ mode: 'readwrite' });
-    if (perm !== 'granted') return;        // needs a user gesture to re-grant
+    if (perm !== 'granted') return false;  // needs a user gesture to re-grant
     const w = await fileHandle.createWritable();
     await w.write(json);
     await w.close();
     await DB.setMeta('lastBackup', Date.now());
     await DB.setMeta('changesSinceBackup', 0);
+    return true;
   } catch (e) {
     console.warn('linked-file write failed', e);
+    return false;
   }
 }
 
@@ -136,7 +178,7 @@ async function linkBackupFile() {
     fileHandle = handle;
     await DB.setMeta('autosaveFile', { name: handle.name, linkedAt: Date.now() });
     await DB.setMeta('autosaveFileHandle', handle);   // structured-cloneable in IDB
-    lastSnapshotHash = null;                          // force an immediate write
+    lastFileHash = null;                              // a new file: write it now
     await runAutosave('link');
     toast(tr('Auto-saving to {file}', { file: handle.name }));
     renderSettings();
@@ -171,7 +213,7 @@ async function reauthorizeFile() {
     const perm = await stored.requestPermission({ mode: 'readwrite' });
     if (perm === 'granted') {
       fileHandle = stored;
-      lastSnapshotHash = null;
+      lastFileHash = null;
       await runAutosave('reauth');
       toast(tr('Auto-save re-enabled'));
       renderSettings();
@@ -223,7 +265,6 @@ function openSnapshotsSheet() {
             await runAutosave('pre-restore');     // safety net before overwriting
             await restoreAll(data);
             focusLatestData();
-            lastSnapshotHash = null;
             api.close();
             toast(tr('Snapshot restored'));
             render();

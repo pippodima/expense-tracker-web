@@ -198,10 +198,9 @@ const DB = (() => {
     await write(['snapshots'], (on) => on('snapshots').delete(id));
   }
 
-  /** Keep only the newest `keep` snapshots. */
+  /** Delete the snapshots whose id isn't in `keep` (a Set). */
   async function pruneSnapshots(keep) {
-    const all = await listSnapshots();
-    for (const s of all.slice(keep)) await deleteSnapshot(s.id);
+    for (const s of await listSnapshots()) if (!keep.has(s.id)) await deleteSnapshot(s.id);
   }
 
   /** Erase everything, snapshots included. */

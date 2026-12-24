@@ -540,7 +540,7 @@ function openBackupOptionsSheet() {
       snapToggle.checked = auto.snapshots;
       snapToggle.addEventListener('change', async () => {
         await DB.setMeta('autosave', Object.assign({}, auto, { snapshots: snapToggle.checked }));
-        if (snapToggle.checked) { lastSnapshotHash = null; await runAutosave('enable'); }
+        if (snapToggle.checked) await runAutosave('enable');
         after();
       });
       b.append(el('label', { class: 'switch-row' }, [
@@ -552,8 +552,8 @@ function openBackupOptionsSheet() {
         snapToggle
       ]));
       b.append(el('p', { class: 'muted', style: 'line-height:1.5;margin:6px 0 10px', text:
-        snapAt ? tr('Last snapshot: {date} · keeping the newest {n}.',
-          { date: new Date(snapAt).toLocaleString('it-IT'), n: SNAPSHOT_KEEP })
+        snapAt ? tr('Last snapshot: {date} · keeping the latest, one a day for a week and one a week for a month.',
+          { date: new Date(snapAt).toLocaleString('it-IT') })
           : tr('No snapshot yet — one is taken shortly after your next change.') }));
       b.append(el('button', { class: 'btn block', text: tr('Restore a snapshot'),
         onclick: openSnapshotsSheet }));

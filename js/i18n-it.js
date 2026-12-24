@@ -964,7 +964,8 @@ I18N.IT = {
   'Save a snapshot automatically': 'Salva una copia in automatico',
   'A full copy after every change and when you close the app.':
     'Una copia completa dopo ogni modifica e quando chiudi l’app.',
-  'Last snapshot: {date} · keeping the newest {n}.': 'Ultima copia: {date} · si tengono le ultime {n}.',
+  'Last snapshot: {date} · keeping the latest, one a day for a week and one a week for a month.':
+    'Ultima copia: {date} · si tengono le più recenti, una al giorno per una settimana e una a settimana per un mese.',
   'No snapshot yet — one is taken shortly after your next change.':
     'Ancora nessuna copia: la prima arriva poco dopo la prossima modifica.',
   'Restore a snapshot': 'Ripristina una copia',
