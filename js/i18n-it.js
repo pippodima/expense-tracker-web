@@ -1310,6 +1310,10 @@ I18N.IT = {
     '<span class="ok">{n} nuovo movimento</span> da importare',
   '<span class="ok">{n} new transactions</span> ready to import':
     '<span class="ok">{n} nuovi movimenti</span> da importare',
+  'Import {n} repeated row': 'Importa {n} riga ripetuta',
+  'Import {n} repeated rows': 'Importa {n} righe ripetute',
+  'Same date, amount and description: usually separate payments.':
+    'Stessa data, importo e descrizione: di solito sono pagamenti distinti.',
   '{n} duplicate skipped (same date + amount + description)':
     '{n} doppione saltato (stessa data, importo e descrizione)',
   '{n} duplicates skipped (same date + amount + description)':

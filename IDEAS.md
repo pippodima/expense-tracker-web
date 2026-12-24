@@ -116,16 +116,15 @@ These aren't exclusive; 1 + 3 is probably the strongest pair, with 2 optional.
 ## Known gaps worth closing
 
 **Duplicate detection** ([`db.js`](js/db.js) `dupKey`) keys on `date + amount + normalized
-description`, with three consequences:
+description`, with two consequences:
 - The **account isn't in the key**, so importing the same file into a second account skips every
   row as a duplicate.
-- **Empty descriptions collide.** For category-column files, two genuinely different €7
-  purchases on the same day are indistinguishable and the second is silently dropped.
 - **Different wording duplicates.** `ESSELUNGA` and `ESSELUNGA SUPERSTORE MILANO 4471` are two
   rows, so re-importing overlapping history duplicates it.
 
-Any fix must change `existingDupKeys()` in step, or previously-stored transactions stop matching.
-The only approach that handles the third case is a review step showing suspected duplicates.
+Equal rows are no longer lost: `dupMatcher()` pairs a file's rows with the saved ones one to one.
+Any fix must change it in step, or previously-stored transactions stop matching. The only
+approach that handles the second case is a review step showing suspected duplicates.
 
 **`txIdentity()` for description-less users.** Three detectors funnel through
 `merchantKey(t.note)`, which returns `'—'` for every empty note — so for someone who only records

@@ -166,6 +166,43 @@ const LOG = [PP, REV, REVW, INT, INTW].join('\n');
   await a.press(a.last(), 'Import 1');
   ok('the deleted one comes back if you ask', a.txs().length === 3 && a.txs().some((t) => t.note === 'LIDL'), a.txs());
 
+  console.log('a CSV with the same row twice');
+  const bars = [['Date', 'What', 'Amount'], ['01/12/2026', 'Bar', '-1,20'], ['01/12/2026', 'Bar', '-1,20']];
+  const read = (rows, extra) => { a.ctx.openImportPreview(rows, { ...st, accountId: a.acct('Checking').id, ...extra }); return a.last(); };
+  const toggle = (sheet, on) => { const cb = sheet.body.all('input').find((x) => x.type === 'checkbox'); cb.checked = on; cb.on.change(); };
+  a = await app();
+  let view = read(bars);
+  ok('it says so, and says why they’re kept', /Import 1 repeated row/.test(view.body.text) && /usually separate payments/.test(view.body.text), view.body.text);
+  await a.press(view, 'Import 2');
+  ok('two equal payments are two', a.txs().length === 2, a.txs());
+  view = read(bars);
+  ok('the same file again: nothing new, nothing to ask', /Nothing to import/.test(view.body.text) && !/repeated/.test(view.body.text), view.body.text);
+  await a.ctx.deleteTransactions([a.txs()[0]]);
+  view = read(bars);
+  ok('one of the two deleted: it stays deleted', /Nothing to import/.test(view.body.text) && /1 you had deleted/.test(view.body.text), view.body.text);
+  await a.press(view, 'Include it');
+  await a.press(a.last(), 'Import 1');
+  ok('unless you ask', a.txs().length === 2);
+  a = await app();
+  await a.DB.put('transactions', { id: 'hand', date: '2026-12-01', amount: 1.2, type: 'expense', categoryId: a.DB.state.categories[0].id, accountId: a.acct('Checking').id, note: 'bar' });
+  view = read(bars);
+  await a.press(view, 'Import 1');
+  ok('one already typed by hand: the other comes in', a.txs().length === 2, a.txs());
+  a = await app();
+  view = read(bars);
+  toggle(view, false);
+  ok('switched off: the button and the summary follow', /Import 1 transaction/.test(view.body.text) &&
+    view.body.all('div').some((d) => /1 duplicate skipped/.test(d.html || '')), view.body.text);
+  await a.press(view, 'Import 1');
+  ok('and only one comes in', a.txs().length === 1, a.txs());
+  a = await app();
+  const cats = a.DB.state.categories.length;
+  await a.DB.put('transactions', { id: 'hand', date: '2026-12-01', amount: 1.2, type: 'expense', categoryId: a.DB.state.categories[0].id, accountId: a.acct('Checking').id, note: 'bar' });
+  view = read([...bars.map((r, i) => [...r, i ? 'Colazioni' : 'Category']), ['02/12/2026', 'Taxi', '-9,00', '']], { catCol: 3 });
+  toggle(view, false);
+  await a.press(view, 'Import 1');
+  ok('no category is made for a row left out', a.DB.state.categories.length === cats && a.txs().length === 2, a.DB.state.categories.slice(cats));
+
   console.log('a yearly sheet');
   const G = { year: 2026, types: ['expense'], skip: new Set() };
   const row = (m, amount) => ({ id: null, externalId: 'grid:2026-0' + m + ':expense:casa/affitto', date: '2026-0' + m + '-28',

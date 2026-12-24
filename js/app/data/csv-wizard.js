@@ -497,7 +497,7 @@ function openMappingSheet(rows, filename) {
 
 function openImportPreview(rows, st, withDeleted) {
   const dataRows = st.hasHeader ? rows.slice(1) : rows;
-  const existing = DB.existingDupKeys();
+  const match = DB.dupMatcher();
   const seen = new Set();
   const good = [], dups = [];
   let invalid = 0, stayedOut = 0;
@@ -530,8 +530,9 @@ function openImportPreview(rows, st, withDeleted) {
     signed = Math.round(signed * 100) / 100;
 
     const key = DB.dupKey(dateISO, signed, desc);
-    if (existing.has(key) || seen.has(key)) { dups.push(r); continue; }
+    const again = seen.has(key);
     seen.add(key);
+    if (match.take(key)) { dups.push(r); continue; }
     // You deleted it after an earlier import: it stays out unless you ask for it
     if (!withDeleted && wasDeleted(['csv:' + key])) { stayedOut++; continue; }
 
@@ -544,11 +545,18 @@ function openImportPreview(rows, st, withDeleted) {
       accountId: st.accountId,
       note: desc,
       importKey: key,                         // finds this row again after you edit it
+      _again: again,                          // the file already had one just like it
       _rawCat: st.catCol == null ? '' : String(r[st.catCol] || '').trim(),
       // Money leaving the bank with a withdrawal wording: probably cash, not spending
       _withdrawal: signed < 0 && Detect.looksWithdrawal(desc)
     });
   }
+
+  /* Two equal rows in one file are usually two payments (two coffees), so they come in
+     unless you switch them off. */
+  const repeats = good.filter((g) => g._again).length;
+  let keepRepeats = true;
+  const taken = () => (keepRepeats ? good : good.filter((g) => !g._again));
 
   /* Categories can't be assigned row by row above: the ones the file names but the
      app doesn't have yet don't exist until the user agrees to create them. */
@@ -588,18 +596,19 @@ function openImportPreview(rows, st, withDeleted) {
   openSheet(tr('Confirm import'), (body, api) => {
     const summary = el('div', { class: 'import-summary card' });
     const drawSummary = () => {
-      const fromFile = good.filter((g) => g._catSource === 'file' || g._catSource === 'new').length;
+      const list = taken(), skipped = dups.length + good.length - list.length;
+      const fromFile = list.filter((g) => g._catSource === 'file' || g._catSource === 'new').length;
       summary.innerHTML =
-        trn(good.length, '<span class="ok">{n} new transaction</span> ready to import',
+        trn(list.length, '<span class="ok">{n} new transaction</span> ready to import',
           '<span class="ok">{n} new transactions</span> ready to import') + '<br>' +
-        '<span class="dup">' + trn(dups.length, '{n} duplicate skipped (same date + amount + description)',
+        '<span class="dup">' + trn(skipped, '{n} duplicate skipped (same date + amount + description)',
           '{n} duplicates skipped (same date + amount + description)') + '</span><br>' +
         (invalid ? '<span class="dup">' + trn(invalid, '{n} row skipped (no valid date/amount)',
           '{n} rows skipped (no valid date/amount)') + '</span><br>' : '') +
         (st.catCol == null ? ''
           : '<span class="dup">' + tr('{n} categorized from the file', { n: fromFile }) + '</span><br>') +
         '<span class="dup">' + tr('{n} auto-categorized by your rules',
-          { n: good.filter((g) => g._catSource === 'rule').length }) + '</span>';
+          { n: list.filter((g) => g._catSource === 'rule').length }) + '</span>';
     };
     drawSummary();
     body.append(summary);
@@ -609,6 +618,19 @@ function openImportPreview(rows, st, withDeleted) {
       el('button', { class: 'btn small', style: 'margin-bottom:14px',
         text: stayedOut === 1 ? tr('Include it') : tr('Include them'),
         onclick: () => { api.close(); openImportPreview(rows, st, true); } }));
+    }
+
+    if (repeats) {
+      const cb = el('input', { type: 'checkbox' });
+      cb.checked = true;
+      cb.addEventListener('change', () => { keepRepeats = cb.checked; drawSummary(); drawPreview(); syncGo(); });
+      body.append(el('label', { class: 'switch-row', style: 'margin-bottom:14px' }, [
+        el('div', { class: 's-main' }, [
+          el('div', { text: trn(repeats, 'Import {n} repeated row', 'Import {n} repeated rows') }),
+          el('div', { class: 's-sub', text: tr('Same date, amount and description: usually separate payments.') })
+        ]),
+        cb
+      ]));
     }
 
     // --- Cash withdrawals: offer to book them as transfers to a cash account ---
@@ -666,12 +688,13 @@ function openImportPreview(rows, st, withDeleted) {
     const previewWrap = el('div');
     const drawPreview = () => {
       previewWrap.innerHTML = '';
-      if (!good.length) return;
+      const list = taken();
+      if (!list.length) return;
       const prev = el('div', { class: 'csv-preview' });
       const table = el('table');
       table.append(el('tr', {}, [tr('Date'), tr('Description'), tr('Amount'), tr('Category')]
         .map((h) => el('th', { text: h }))));
-      good.slice(0, 8).forEach((g) => {
+      list.slice(0, 8).forEach((g) => {
         const row = el('tr');
         row.append(
           el('td', { text: U.fmtDate(g.date, { day: '2-digit', month: '2-digit', year: 'numeric' }) }),
@@ -683,8 +706,8 @@ function openImportPreview(rows, st, withDeleted) {
       });
       prev.append(table);
       previewWrap.append(prev);
-      if (good.length > 8) {
-        previewWrap.append(el('p', { class: 'muted', text: tr('…and {n} more', { n: good.length - 8 }) }));
+      if (list.length > 8) {
+        previewWrap.append(el('p', { class: 'muted', text: tr('…and {n} more', { n: list.length - 8 }) }));
       }
     };
 
@@ -726,54 +749,55 @@ function openImportPreview(rows, st, withDeleted) {
     drawPreview();
     body.append(previewWrap);
 
-    body.append(
-      el('div', { class: 'spacer' }),
-      el('button', {
-        class: 'btn block primary',
-        text: good.length ? trn(good.length, 'Import {n} transaction', 'Import {n} transactions') : tr('Nothing to import'),
-        onclick: async () => {
-          if (!good.length) return;
-          /* Create first, then re-resolve: the withdrawal pass below clears the
-             category on rows it turns into transfers, so it has to run after this. */
-          const creating = plan.fresh.filter((f) => toCreate.has(f.key) && !plan.existing.has(f.key));
-          if (creating.length) {
-            const objs = creating.map((f) => ({ id: null, name: f.name, icon: f.icon, color: f.color }));
-            await DB.bulkPut('categories', objs);        // bulkPut fills in each id
-            creating.forEach((f, i) => plan.existing.set(f.key, objs[i].id));
-            assignCategories();
-          }
-          /* Saved from copies, with ids given here: if a step below fails, the rows on
-             screen are still whole, and importing again writes the same ones. */
-          const put = good.map((g) => {
-            if (!g.id) g.id = U.uid();
-            const t = { ...g };
-            delete t._withdrawal; delete t._rawCat; delete t._catSource;
-            return t;
-          });
-          const wcfg = st._wset;
-          if (wcfg && wcfg.mode === 'transfer' && wcfg.toAccountId) {
-            put.forEach((t, i) => {
-              if (!good[i]._withdrawal || t.type !== 'expense') return;
-              if (wcfg.toAccountId === t.accountId) return;   // can't transfer to itself
-              t.type = 'transfer';
-              t.toAccountId = wcfg.toAccountId;
-              t.categoryId = null;
-              delete t.needsReview;
-            });
-            await DB.setMeta('withdrawalSettings',
-              { mode: wcfg.mode, toAccountId: wcfg.toAccountId });
-          } else if (wcfg) {
-            await DB.setMeta('withdrawalSettings', { mode: 'expense' });
-          }
-          if (withDeleted) await forgetDeleted(good.map((g) => 'csv:' + g.importKey));
-          await DB.bulkPut('transactions', put);
-          await bumpChanges(good.length);
-          await DB.setNote('everImported', true);   // ticks the setup checklist
-          api.close();
-          toast(trn(good.length, '{n} transaction imported', '{n} transactions imported'));
-          show('transactions');
-        }
-      })
-    );
+    const go = el('button', { class: 'btn block primary', onclick: async () => {
+      const list = taken();
+      if (!list.length) return;
+      /* Create first, then re-resolve: the withdrawal pass below clears the
+         category on rows it turns into transfers, so it has to run after this. */
+      const named = new Set(list.map((g) => catKey(g._rawCat)));
+      const creating = plan.fresh.filter((f) => toCreate.has(f.key) && named.has(f.key) && !plan.existing.has(f.key));
+      if (creating.length) {
+        const objs = creating.map((f) => ({ id: null, name: f.name, icon: f.icon, color: f.color }));
+        await DB.bulkPut('categories', objs);        // bulkPut fills in each id
+        creating.forEach((f, i) => plan.existing.set(f.key, objs[i].id));
+        assignCategories();
+      }
+      /* Saved from copies, with ids given here: if a step below fails, the rows on
+         screen are still whole, and importing again writes the same ones. */
+      const put = list.map((g) => {
+        if (!g.id) g.id = U.uid();
+        const t = { ...g };
+        delete t._withdrawal; delete t._rawCat; delete t._catSource; delete t._again;
+        return t;
+      });
+      const wcfg = st._wset;
+      if (wcfg && wcfg.mode === 'transfer' && wcfg.toAccountId) {
+        put.forEach((t, i) => {
+          if (!list[i]._withdrawal || t.type !== 'expense') return;
+          if (wcfg.toAccountId === t.accountId) return;   // can't transfer to itself
+          t.type = 'transfer';
+          t.toAccountId = wcfg.toAccountId;
+          t.categoryId = null;
+          delete t.needsReview;
+        });
+        await DB.setMeta('withdrawalSettings',
+          { mode: wcfg.mode, toAccountId: wcfg.toAccountId });
+      } else if (wcfg) {
+        await DB.setMeta('withdrawalSettings', { mode: 'expense' });
+      }
+      if (withDeleted) await forgetDeleted(list.map((g) => 'csv:' + g.importKey));
+      await DB.bulkPut('transactions', put);
+      await bumpChanges(list.length);
+      await DB.setNote('everImported', true);   // ticks the setup checklist
+      api.close();
+      toast(trn(list.length, '{n} transaction imported', '{n} transactions imported'));
+      show('transactions');
+    } });
+    const syncGo = () => {
+      const n = taken().length;
+      go.textContent = n ? trn(n, 'Import {n} transaction', 'Import {n} transactions') : tr('Nothing to import');
+    };
+    syncGo();
+    body.append(el('div', { class: 'spacer' }), go);
   });
 }

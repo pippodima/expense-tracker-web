@@ -375,16 +375,6 @@ const DB = (() => {
       String(description || '').trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
-  function existingDupKeys() {
-    const set = new Set();
-    for (const t of state.transactions) {
-      const signed = t.type === 'income' ? t.amount : -t.amount;
-      set.add(dupKey(t.date, signed, t.note));
-      if (t.importKey) set.add(t.importKey);     // as the file had it, before your edits
-    }
-    return set;
-  }
-
   /** Pairs the rows of a file with the transactions already saved, one to one: with one
       coffee saved, a file with two equal ones has one to add. take(key) returns the id of a
       saved transaction with that dupKey, as it is now or as its file had it, and won't give
@@ -411,7 +401,7 @@ const DB = (() => {
   return {
     state, init, put, bulkPut, del, bulkDel, saveAll, setMeta, setNote, wipeAll, replaceAll,
     accountBalance, totalBalance, category, account, suggestCategory,
-    dupKey, dupMatcher, existingDupKeys,
+    dupKey, dupMatcher,
     saveSnapshot, listSnapshots, deleteSnapshot, pruneSnapshots,
     connectionLost,
     set onWrite(fn) { onWrite = fn; },
